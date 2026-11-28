@@ -62,6 +62,8 @@ export const BUILTIN_TYPES: EntityType[] = [
       { key: 'due', label: 'Due', type: 'date' },
       { key: 'priority', label: 'Priority', type: 'select', options: ['Low', 'Normal', 'High'] },
       { key: 'completedAt', label: 'Completed at', type: 'text', system: true },
+      { key: 'start', label: 'Scheduled start', type: 'text', system: true },
+      { key: 'duration', label: 'Duration (min)', type: 'number', system: true },
     ],
   },
 ]
@@ -161,6 +163,8 @@ export function seedData(): Data {
 
   const tGift = task("Buy Sam's birthday gift", d(7), false, 'High')
   const tCallGma = task('Call Grandma', d(0))
+  tCallGma.fields.start = at(0, 17, 30)
+  tCallGma.fields.duration = 30
   const tDomain = task('Register domain', d(-3), true)
   const tDesign = task('Sketch homepage layout', d(-1), true)
   const tBlog = task('Write first blog post', d(4))

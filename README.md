@@ -7,7 +7,7 @@ a specialised day planner that keeps a running case file on the people (and proj
 
 | Screen | What it does |
 | --- | --- |
-| **Planner** (`/`) | Day timeline (click an empty slot to add an event), week strip, "plan for the day" note, tasks due today + overdue, upcoming birthdays/project deadlines, goal progress at a glance. |
+| **Planner** (`/`) | Day timeline of events **and time-blocked tasks** (tap an empty slot to add either). Drag to move (long-press on touch, click-drag with a mouse), drag the bottom edge to resize; snaps to 15 min. Week strip, "plan for the day" note, tasks due today + overdue (🕒 puts one on the timeline), upcoming birthdays/deadlines, goal progress. |
 | **Goals** (`/goals`) | Dashboard of goal widgets (progress ring, streak, or bar chart). Drag to reorder. Log check-ins inline. |
 | **Search** (`/entities`) | Search across every record — titles, fields *and notes* — filtered by type. Opens each record's case file. |
 
@@ -22,6 +22,7 @@ linked records, linked tasks, and a timeline of every past/upcoming calendar eve
 - **Links** — undirected many-to-many links between any two entities (e.g. a task ↔ a friend).
 - **Calendar events** — many-to-many linked to entities via `entityIds`; that's what builds each entity's timeline.
 - **Notes** — timestamped, pinnable notes on any entity.
+- **Tasks on the calendar** — a task can carry a time slot (`start` + `duration`), which puts it on the day timeline next to events; without one it's an "any time" task for its due day.
 - **Goals** measure progress per day / week / month / total from one of:
   - *manual check-ins* (e.g. miles run),
   - *calendar events* linked to the goal **or to anything linked to the goal** (link "Connect with friends" to your friends and every hangout counts),

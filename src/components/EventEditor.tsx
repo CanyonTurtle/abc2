@@ -1,60 +1,161 @@
 import { format } from 'date-fns'
 import { useState } from 'react'
-import { uid, useStore } from '../store'
-import type { CalEvent } from '../types'
+import { Link } from 'react-router-dom'
+import { linkedIds, uid, useStore } from '../store'
+import type { CalEvent, Entity } from '../types'
 import { EntityChip, EntityPicker, Modal } from './ui'
 
-export function newEventDraft(start: Date, minutes = 60, entityIds: string[] = []): CalEvent {
-  const end = new Date(start.getTime() + minutes * 60000)
-  return { id: uid(), title: '', start: start.toISOString(), end: end.toISOString(), entityIds }
+export type ItemKind = 'event' | 'task'
+
+/** What the planner editor should open: an existing event/task (id) or a new draft. */
+export interface EditTarget {
+  kind: ItemKind
+  id?: string
+  start: Date
+  end: Date
+  entityIds?: string[]
+  /** new items may switch between event and task */
+  allowKindSwitch?: boolean
 }
 
-const dateStr = (iso: string) => format(new Date(iso), 'yyyy-MM-dd')
-const timeStr = (iso: string) => format(new Date(iso), 'HH:mm')
-const combine = (d: string, t: string) => new Date(`${d}T${t || '00:00'}`).toISOString()
+export const draftTarget = (start: Date, minutes = 60, entityIds: string[] = [], kind: ItemKind = 'event'): EditTarget => ({
+  kind,
+  start,
+  end: new Date(start.getTime() + minutes * 60000),
+  entityIds,
+  allowKindSwitch: true,
+})
 
-export function EventEditor({ event, onClose }: { event: CalEvent; onClose: () => void }) {
-  const exists = useStore((s) => s.events.some((e) => e.id === event.id))
-  const upsert = useStore((s) => s.upsertEvent)
-  const del = useStore((s) => s.deleteEvent)
-  const entities = useStore((s) => s.entities)
-  const [ev, setEv] = useState<CalEvent>(event)
-  const [date, setDate] = useState(dateStr(event.start))
-  const [startT, setStartT] = useState(timeStr(event.start))
-  const [endT, setEndT] = useState(timeStr(event.end))
+export const eventTarget = (ev: CalEvent): EditTarget => ({
+  kind: 'event',
+  id: ev.id,
+  start: new Date(ev.start),
+  end: new Date(ev.end),
+})
+
+export function taskTimes(t: Entity): { start: Date; end: Date } | null {
+  if (!t.fields.start) return null
+  const start = new Date(String(t.fields.start))
+  const dur = Number(t.fields.duration) || 30
+  return { start, end: new Date(start.getTime() + dur * 60000) }
+}
+
+export const taskTarget = (t: Entity, fallbackDay = new Date()): EditTarget => {
+  const times = taskTimes(t)
+  if (times) return { kind: 'task', id: t.id, ...times }
+  const d = t.fields.due ? new Date(String(t.fields.due) + 'T09:00') : new Date(fallbackDay)
+  if (!t.fields.due) d.setHours(9, 0, 0, 0)
+  return { kind: 'task', id: t.id, start: d, end: new Date(d.getTime() + 30 * 60000) }
+}
+
+const combine = (d: string, t: string) => new Date(`${d}T${t || '00:00'}`)
+
+export function PlanItemEditor({ target, onClose }: { target: EditTarget; onClose: () => void }) {
+  const store = useStore()
+  const existingEvent = target.kind === 'event' && target.id ? store.events.find((e) => e.id === target.id) : undefined
+  const existingTask = target.kind === 'task' && target.id ? store.entities.find((e) => e.id === target.id) : undefined
+  const isNew = !existingEvent && !existingTask
+
+  const initialLinks = existingEvent
+    ? existingEvent.entityIds
+    : existingTask
+      ? linkedIds(store.links, existingTask.id).filter((id) => store.entities.find((e) => e.id === id)?.typeId !== 'task')
+      : (target.entityIds ?? [])
+
+  const [kind, setKind] = useState<ItemKind>(target.kind)
+  const [title, setTitle] = useState(existingEvent?.title ?? existingTask?.title ?? '')
+  const [date, setDate] = useState(format(target.start, 'yyyy-MM-dd'))
+  const [startT, setStartT] = useState(format(target.start, 'HH:mm'))
+  const [endT, setEndT] = useState(format(target.end, 'HH:mm'))
+  const [endTouched, setEndTouched] = useState(false)
+  const switchKind = (k: ItemKind) => {
+    setKind(k)
+    if (endTouched) return
+    const s = combine(format(target.start, 'yyyy-MM-dd'), startT)
+    setEndT(format(new Date(s.getTime() + (k === 'task' ? 30 : 60) * 60000), 'HH:mm'))
+  }
+  const [allDay, setAllDay] = useState(!!existingEvent?.allDay)
+  const [noTime, setNoTime] = useState(!!existingTask && !existingTask.fields.start)
+  const [location, setLocation] = useState(existingEvent?.location ?? '')
+  const [description, setDescription] = useState(existingEvent?.description ?? '')
+  const [priority, setPriority] = useState(String(existingTask?.fields.priority ?? 'Normal'))
+  const [done, setDone] = useState(!!existingTask?.fields.done)
+  const [entityIds, setEntityIds] = useState<string[]>(initialLinks)
 
   const save = () => {
-    const start = ev.allDay ? combine(date, '00:00') : combine(date, startT)
-    let end = ev.allDay ? combine(date, '23:59') : combine(date, endT)
-    if (new Date(end) <= new Date(start)) end = new Date(new Date(start).getTime() + 30 * 60000).toISOString()
-    const first = entities.find((e) => e.id === ev.entityIds[0])
-    const title = ev.title.trim() || (first ? `Time with ${first.title}` : 'Untitled event')
-    upsert({ ...ev, title, start, end })
+    const start = combine(date, allDay ? '00:00' : startT)
+    let end = combine(date, allDay ? '23:59' : endT)
+    if (end <= start) end = new Date(start.getTime() + 30 * 60000)
+    const first = store.entities.find((e) => e.id === entityIds[0])
+    const fallbackTitle = kind === 'task' ? 'Untitled task' : first ? `Time with ${first.title}` : 'Untitled event'
+    const t = title.trim() || fallbackTitle
+
+    if (kind === 'event') {
+      store.upsertEvent({
+        id: existingEvent?.id ?? uid(),
+        title: t,
+        start: start.toISOString(),
+        end: end.toISOString(),
+        allDay,
+        location,
+        description,
+        entityIds,
+      })
+    } else {
+      const timeFields = noTime
+        ? { start: null, duration: null }
+        : { start: start.toISOString(), duration: Math.round((end.getTime() - start.getTime()) / 60000) }
+      let taskId: string
+      if (existingTask) {
+        taskId = existingTask.id
+        const becameDone = done && !existingTask.fields.done
+        store.updateEntity(taskId, {
+          title: t,
+          fields: {
+            ...existingTask.fields,
+            ...timeFields,
+            due: date,
+            priority,
+            done,
+            completedAt: done ? (becameDone ? new Date().toISOString() : existingTask.fields.completedAt) : null,
+          },
+        })
+      } else {
+        taskId = store.createEntity('task', t, { done: false, due: date, priority, ...timeFields }).id
+      }
+      // sync links to match the chips
+      const before = new Set(initialLinks)
+      for (const id of entityIds) if (!before.has(id)) store.link(taskId, id)
+      for (const id of before) if (!entityIds.includes(id)) store.unlink(taskId, id)
+    }
     onClose()
   }
 
-  const linked = ev.entityIds
-    .map((id) => entities.find((e) => e.id === id))
-    .filter((e): e is NonNullable<typeof e> => !!e)
+  const remove = () => {
+    if (!confirm(`Delete this ${kind}?`)) return
+    if (existingEvent) store.deleteEvent(existingEvent.id)
+    if (existingTask) store.deleteEntity(existingTask.id)
+    onClose()
+  }
+
+  const linked = entityIds.map((id) => store.entities.find((e) => e.id === id)).filter((e): e is Entity => !!e)
+  const showTimes = kind === 'event' ? !allDay : !noTime
 
   return (
     <Modal
-      title={exists ? 'Edit event' : 'New event'}
+      title={isNew ? (kind === 'task' ? 'New task' : 'New event') : kind === 'task' ? 'Edit task' : 'Edit event'}
       onClose={onClose}
       footer={
         <>
-          {exists && (
-            <button
-              className="btn danger ghost"
-              onClick={() => {
-                if (confirm('Delete this event?')) {
-                  del(ev.id)
-                  onClose()
-                }
-              }}
-            >
+          {!isNew && (
+            <button className="btn danger ghost" onClick={remove}>
               Delete
             </button>
+          )}
+          {existingTask && (
+            <Link className="btn ghost" to={`/entities/${existingTask.id}`} onClick={onClose}>
+              Open page
+            </Link>
           )}
           <span className="spacer" />
           <button className="btn ghost" onClick={onClose}>
@@ -73,67 +174,89 @@ export function EventEditor({ event, onClose }: { event: CalEvent; onClose: () =
           save()
         }}
       >
-        <input
-          className="title-input"
-          autoFocus
-          placeholder="What's happening?"
-          value={ev.title}
-          onChange={(e) => setEv({ ...ev, title: e.target.value })}
-        />
+        {isNew && target.allowKindSwitch && (
+          <div className="seg kind-seg" role="tablist" aria-label="Item type">
+            <button type="button" role="tab" aria-selected={kind === 'event'} className={kind === 'event' ? 'sel' : ''} onClick={() => switchKind('event')}>
+              🗓 Event
+            </button>
+            <button type="button" role="tab" aria-selected={kind === 'task'} className={kind === 'task' ? 'sel' : ''} onClick={() => switchKind('task')}>
+              ✅ Task
+            </button>
+          </div>
+        )}
+        <div className="row">
+          {kind === 'task' && existingTask && (
+            <input type="checkbox" className="task-check big" checked={done} onChange={(e) => setDone(e.target.checked)} aria-label="Done" />
+          )}
+          <input
+            className="title-input"
+            autoFocus
+            placeholder={kind === 'task' ? 'What needs doing?' : "What's happening?"}
+            value={title}
+            onChange={(e) => setTitle(e.target.value)}
+          />
+        </div>
         <div className="row wrap">
           <label>
-            Date
+            {kind === 'task' ? 'Day' : 'Date'}
             <input type="date" value={date} onChange={(e) => setDate(e.target.value)} />
           </label>
-          {!ev.allDay && (
+          {showTimes && (
             <>
               <label>
                 Start
-                <input type="time" value={startT} onChange={(e) => setStartT(e.target.value)} />
+                <input type="time" step={900} value={startT} onChange={(e) => setStartT(e.target.value)} />
               </label>
               <label>
                 End
-                <input type="time" value={endT} onChange={(e) => setEndT(e.target.value)} />
+                <input type="time" step={900} value={endT} onChange={(e) => {
+                    setEndT(e.target.value)
+                    setEndTouched(true)
+                  }} />
               </label>
             </>
           )}
-          <label className="check">
-            <input
-              type="checkbox"
-              checked={!!ev.allDay}
-              onChange={(e) => setEv({ ...ev, allDay: e.target.checked })}
-            />
-            All day
-          </label>
+          {kind === 'event' ? (
+            <label className="check">
+              <input type="checkbox" checked={allDay} onChange={(e) => setAllDay(e.target.checked)} />
+              All day
+            </label>
+          ) : (
+            <label className="check">
+              <input type="checkbox" checked={noTime} onChange={(e) => setNoTime(e.target.checked)} />
+              Any time
+            </label>
+          )}
         </div>
-        <label>
-          Location
-          <input value={ev.location ?? ''} onChange={(e) => setEv({ ...ev, location: e.target.value })} />
-        </label>
-        <label>
-          Notes
-          <textarea
-            rows={3}
-            value={ev.description ?? ''}
-            onChange={(e) => setEv({ ...ev, description: e.target.value })}
-          />
-        </label>
+        {kind === 'event' ? (
+          <>
+            <label>
+              Location
+              <input value={location} onChange={(e) => setLocation(e.target.value)} />
+            </label>
+            <label>
+              Notes
+              <textarea rows={3} value={description} onChange={(e) => setDescription(e.target.value)} />
+            </label>
+          </>
+        ) : (
+          <label>
+            Priority
+            <select value={priority} onChange={(e) => setPriority(e.target.value)}>
+              <option>Low</option>
+              <option>Normal</option>
+              <option>High</option>
+            </select>
+          </label>
+        )}
         <div className="field-block">
           <div className="label">Linked to</div>
           <div className="chips">
             {linked.map((e) => (
-              <EntityChip
-                key={e.id}
-                entity={e}
-                noLink
-                onRemove={() => setEv({ ...ev, entityIds: ev.entityIds.filter((x) => x !== e.id) })}
-              />
+              <EntityChip key={e.id} entity={e} noLink onRemove={() => setEntityIds(entityIds.filter((x) => x !== e.id))} />
             ))}
           </div>
-          <EntityPicker
-            exclude={ev.entityIds}
-            onPick={(id) => setEv((cur) => ({ ...cur, entityIds: [...cur.entityIds, id] }))}
-          />
+          <EntityPicker exclude={[...entityIds, ...(existingTask ? [existingTask.id] : [])]} onPick={(id) => setEntityIds((cur) => [...cur, id])} />
         </div>
         <button type="submit" hidden />
       </form>

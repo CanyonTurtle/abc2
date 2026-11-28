@@ -1,7 +1,7 @@
 import { format, formatDistanceToNow, isFuture, startOfHour, addHours } from 'date-fns'
 import { useMemo, useState } from 'react'
 import { Link, useNavigate, useParams } from 'react-router-dom'
-import { EventEditor, newEventDraft } from '../components/EventEditor'
+import { PlanItemEditor, draftTarget, eventTarget, taskTarget, taskTimes, type EditTarget } from '../components/EventEditor'
 import { GoalSettings } from '../components/GoalSettings'
 import { GoalWidget } from '../components/GoalWidget'
 import { TaskRow } from '../components/TaskRow'
@@ -73,6 +73,8 @@ function Detail({ entity }: { entity: Entity }) {
           Delete
         </button>
       </header>
+
+      {entity.typeId === 'task' && <TaskSchedule task={entity} />}
 
       <div className="detail-cols">
         <div className="detail-main">
@@ -273,7 +275,7 @@ function LinkedTasks({ entity }: { entity: Entity }) {
 
 function Timeline({ entity }: { entity: Entity }) {
   const events = useStore((s) => s.events)
-  const [editing, setEditing] = useState<CalEvent | null>(null)
+  const [editing, setEditing] = useState<EditTarget | null>(null)
   const mine = events
     .filter((e) => e.entityIds.includes(entity.id))
     .sort((a, b) => b.start.localeCompare(a.start))
@@ -282,7 +284,7 @@ function Timeline({ entity }: { entity: Entity }) {
 
   const item = (ev: CalEvent) => (
     <li key={ev.id}>
-      <button className="tl-item" onClick={() => setEditing(ev)}>
+      <button className="tl-item" onClick={() => setEditing(eventTarget(ev))}>
         <span className="tl-date">
           <strong>{format(new Date(ev.start), 'd')}</strong>
           {format(new Date(ev.start), 'MMM')}
@@ -305,7 +307,7 @@ function Timeline({ entity }: { entity: Entity }) {
         Timeline
         <button
           className="btn small"
-          onClick={() => setEditing(newEventDraft(startOfHour(addHours(new Date(), 1)), 60, [entity.id]))}
+          onClick={() => setEditing(draftTarget(startOfHour(addHours(new Date(), 1)), 60, [entity.id]))}
         >
           ＋ Schedule
         </button>
@@ -325,7 +327,7 @@ function Timeline({ entity }: { entity: Entity }) {
           <ul className="timeline-list">{past.map(item)}</ul>
         </>
       )}
-      {editing && <EventEditor event={editing} onClose={() => setEditing(null)} />}
+      {editing && <PlanItemEditor target={editing} onClose={() => setEditing(null)} />}
     </section>
   )
 }
@@ -374,3 +376,33 @@ function GoalLogList({ goal }: { goal: Entity }) {
 }
 
 const isBlank = (v: unknown) => v === null || v === undefined || v === '' || v === false
+
+function TaskSchedule({ task }: { task: Entity }) {
+  const [editing, setEditing] = useState<EditTarget | null>(null)
+  const times = taskTimes(task)
+  const due = task.fields.due ? String(task.fields.due) : null
+  return (
+    <div className="task-schedule">
+      <span>
+        {times ? (
+          <>
+            🕒 {format(times.start, 'EEE, MMM d · h:mm')}–{format(times.end, 'h:mm a')}
+          </>
+        ) : due ? (
+          <>📅 {format(new Date(due + 'T12:00:00'), 'EEE, MMM d')} · any time</>
+        ) : (
+          <span className="muted">Not scheduled</span>
+        )}
+      </span>
+      {(times || due) && (
+        <Link className="small" to={`/?d=${times ? format(times.start, 'yyyy-MM-dd') : due}`}>
+          View day →
+        </Link>
+      )}
+      <button className="btn small" onClick={() => setEditing(taskTarget(task))}>
+        {times ? 'Change time' : 'Schedule'}
+      </button>
+      {editing && <PlanItemEditor target={editing} onClose={() => setEditing(null)} />}
+    </div>
+  )
+}

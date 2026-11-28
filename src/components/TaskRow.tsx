@@ -16,12 +16,25 @@ export function dueLabel(due: string | undefined | null) {
   return { text: format(d, 'MMM d'), cls: '' }
 }
 
-export function TaskRow({ task, hideLinked }: { task: Entity; hideLinked?: string }) {
+export function TaskRow({
+  task,
+  hideLinked,
+  onSchedule,
+  onOpen,
+}: {
+  task: Entity
+  hideLinked?: string
+  /** when given, unscheduled tasks get a "put it on the timeline" button */
+  onSchedule?: (t: Entity) => void
+  /** when given, tapping the title opens this instead of the task page */
+  onOpen?: (t: Entity) => void
+}) {
   const toggle = useStore((s) => s.toggleTask)
   const links = useStore((s) => s.links)
   const entities = useStore((s) => s.entities)
   const done = !!task.fields.done
   const due = dueLabel(task.fields.due as string)
+  const time = task.fields.start ? format(new Date(String(task.fields.start)), 'h:mm a') : null
   const linked = linkedIds(links, task.id)
     .filter((id) => id !== hideLinked)
     .map((id) => entities.find((e) => e.id === id))
@@ -37,11 +50,18 @@ export function TaskRow({ task, hideLinked }: { task: Entity; hideLinked?: strin
         aria-label={`Mark ${task.title} ${done ? 'not done' : 'done'}`}
       />
       <div className="task-main">
-        <Link to={`/entities/${task.id}`} className="task-title">
-          {task.title}
-        </Link>
-        {(linked.length > 0 || due || task.fields.priority === 'High') && (
+        {onOpen ? (
+          <button className="task-title link-like" onClick={() => onOpen(task)}>
+            {task.title}
+          </button>
+        ) : (
+          <Link to={`/entities/${task.id}`} className="task-title">
+            {task.title}
+          </Link>
+        )}
+        {(linked.length > 0 || due || time || task.fields.priority === 'High') && (
           <div className="task-meta">
+            {time && !done && <span className="pill time">🕒 {time}</span>}
             {task.fields.priority === 'High' && !done && <span className="pill high">High</span>}
             {due && !done && <span className={'pill ' + due.cls}>{due.text}</span>}
             {linked.slice(0, 3).map((e) => (
@@ -50,6 +70,11 @@ export function TaskRow({ task, hideLinked }: { task: Entity; hideLinked?: strin
           </div>
         )}
       </div>
+      {onSchedule && !done && !time && (
+        <button className="icon-btn" title="Put on the timeline" aria-label={`Schedule ${task.title}`} onClick={() => onSchedule(task)}>
+          🕒
+        </button>
+      )}
     </div>
   )
 }

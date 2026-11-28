@@ -10,9 +10,25 @@ import {
   startOfDay,
   startOfWeek,
 } from 'date-fns'
-import { useEffect, useMemo, useRef, useState, type MouseEvent, type TouchEvent } from 'react'
+import {
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  type MouseEvent,
+  type PointerEvent as ReactPointerEvent,
+  type TouchEvent,
+} from 'react'
 import { Link, useSearchParams } from 'react-router-dom'
-import { EventEditor, newEventDraft } from '../components/EventEditor'
+import {
+  PlanItemEditor,
+  draftTarget,
+  eventTarget,
+  taskTarget,
+  taskTimes,
+  type EditTarget,
+  type ItemKind,
+} from '../components/EventEditor'
 import { useGoalStats } from '../components/GoalWidget'
 import { TaskRow } from '../components/TaskRow'
 import { Empty } from '../components/ui'
@@ -21,51 +37,81 @@ import { typeOf, useStore } from '../store'
 import type { CalEvent, Entity } from '../types'
 
 const HOUR_PX = 52
+const SNAP_MIN = 15
+const MIN_DUR = 15
+const LONG_PRESS_MS = 350
+
+/** Anything that sits on the timeline. */
+interface Item {
+  key: string
+  kind: ItemKind
+  id: string
+  title: string
+  start: number
+  end: number
+  event?: CalEvent
+  task?: Entity
+}
 
 interface Placed {
-  ev: CalEvent
+  item: Item
   top: number
   height: number
   col: number
   cols: number
 }
 
-/** Lay out overlapping events side by side. */
-function layout(events: CalEvent[], day: Date): Placed[] {
+/** Lay out overlapping items side by side. */
+function layout(items: Item[], day: Date): Placed[] {
   const dayStart = startOfDay(day).getTime()
-  const items = events
-    .map((ev) => {
-      const s = Math.max(new Date(ev.start).getTime(), dayStart)
-      const e = Math.min(new Date(ev.end).getTime(), endOfDay(day).getTime())
-      return { ev, s, e: Math.max(e, s + 15 * 60000) }
+  const dayEnd = endOfDay(day).getTime()
+  const rows = items
+    .map((item) => {
+      const s = Math.max(item.start, dayStart)
+      const e = Math.min(item.end, dayEnd)
+      return { item, s, e: Math.max(e, s + 15 * 60000) }
     })
     .sort((a, b) => a.s - b.s || b.e - a.e)
 
   const out: Placed[] = []
-  let cluster: { item: (typeof items)[0]; col: number }[] = []
+  let cluster: { row: (typeof rows)[0]; col: number }[] = []
   let clusterEnd = -1
   const flush = () => {
     const cols = Math.max(1, ...cluster.map((c) => c.col + 1))
     for (const c of cluster)
       out.push({
-        ev: c.item.ev,
-        top: ((c.item.s - dayStart) / 3600000) * HOUR_PX,
-        height: Math.max(((c.item.e - c.item.s) / 3600000) * HOUR_PX - 2, 20),
+        item: c.row.item,
+        top: ((c.row.s - dayStart) / 3600000) * HOUR_PX,
+        height: Math.max(((c.row.e - c.row.s) / 3600000) * HOUR_PX - 2, 20),
         col: c.col,
         cols,
       })
     cluster = []
   }
-  for (const it of items) {
-    if (it.s >= clusterEnd && cluster.length) flush()
-    const used = new Set(cluster.filter((c) => c.item.e > it.s).map((c) => c.col))
+  for (const r of rows) {
+    if (r.s >= clusterEnd && cluster.length) flush()
+    const used = new Set(cluster.filter((c) => c.row.e > r.s).map((c) => c.col))
     let col = 0
     while (used.has(col)) col++
-    cluster.push({ item: it, col })
-    clusterEnd = Math.max(clusterEnd, it.e)
+    cluster.push({ row: r, col })
+    clusterEnd = Math.max(clusterEnd, r.e)
   }
   if (cluster.length) flush()
   return out
+}
+
+interface Drag {
+  item: Item
+  mode: 'move' | 'resize'
+  pointerId: number
+  pointerType: string
+  x0: number
+  y0: number
+  scroll0: number
+  active: boolean
+  timer?: number
+  start: number
+  end: number
 }
 
 export function Planner() {
@@ -79,18 +125,179 @@ export function Planner() {
   const types = useStore((s) => s.types)
   const dayNotes = useStore((s) => s.dayNotes)
   const setDayNote = useStore((s) => s.setDayNote)
-  const [editing, setEditing] = useState<CalEvent | null>(null)
+  const upsertEvent = useStore((s) => s.upsertEvent)
+  const updateEntity = useStore((s) => s.updateEntity)
+  const toggleTask = useStore((s) => s.toggleTask)
+  const [editing, setEditing] = useState<EditTarget | null>(null)
   const scrollRef = useRef<HTMLDivElement>(null)
 
-  const dayEvents = useMemo(
-    () =>
-      events.filter((e) => new Date(e.start) <= endOfDay(day) && new Date(e.end) >= startOfDay(day)),
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-    [events, dayKey],
-  )
-  const allDay = dayEvents.filter((e) => e.allDay)
-  const timed = useMemo(() => layout(dayEvents.filter((e) => !e.allDay), day), [dayEvents]) // eslint-disable-line
+  const dayStart = startOfDay(day).getTime()
+  const dayEnd = endOfDay(day).getTime()
 
+  const items = useMemo(() => {
+    const out: Item[] = []
+    for (const ev of events) {
+      const s = new Date(ev.start).getTime()
+      const e = new Date(ev.end).getTime()
+      if (s <= dayEnd && e >= dayStart)
+        out.push({ key: 'e:' + ev.id, kind: 'event', id: ev.id, title: ev.title, start: s, end: e, event: ev })
+    }
+    for (const t of entities) {
+      if (t.typeId !== 'task') continue
+      const times = taskTimes(t)
+      if (!times) continue
+      const s = times.start.getTime()
+      const e = times.end.getTime()
+      if (s <= dayEnd && e >= dayStart)
+        out.push({ key: 't:' + t.id, kind: 'task', id: t.id, title: t.title, start: s, end: e, task: t })
+    }
+    return out
+  }, [events, entities, dayStart, dayEnd])
+
+  /* ---------- drag & resize ---------- */
+  const dragRef = useRef<Drag | null>(null)
+  const [preview, setPreview] = useState<{ key: string; start: number; end: number; mode: Drag['mode'] } | null>(null)
+  const suppressClickUntil = useRef(0)
+  // Window listeners need stable identities; they delegate to the latest handlers.
+  const handlers = useRef({ move: (_e: PointerEvent) => {}, up: () => {}, cancel: () => {} })
+  const listeners = useRef({
+    move: (e: PointerEvent) => handlers.current.move(e),
+    up: () => handlers.current.up(),
+    cancel: () => handlers.current.cancel(),
+  }).current
+
+  const allDay = items.filter((i) => i.event?.allDay)
+  const timed = useMemo(
+    () =>
+      layout(
+        items
+          .filter((i) => !i.event?.allDay)
+          .map((i) => (preview && preview.key === i.key ? { ...i, start: preview.start, end: preview.end } : i)),
+        day,
+      ),
+    [items, preview, dayKey], // eslint-disable-line react-hooks/exhaustive-deps
+  )
+
+  const computeTimes = (d: Drag, clientY: number) => {
+    const scroll = scrollRef.current?.scrollTop ?? 0
+    const dy = clientY - d.y0 + (scroll - d.scroll0)
+    const deltaMin = Math.round(((dy / HOUR_PX) * 60) / SNAP_MIN) * SNAP_MIN
+    const delta = deltaMin * 60000
+    if (d.mode === 'move') {
+      const dur = d.item.end - d.item.start
+      let start = d.item.start + delta
+      start = Math.max(dayStart, Math.min(start, dayEnd + 1 - dur))
+      return { start, end: start + dur }
+    }
+    const end = Math.max(d.item.start + MIN_DUR * 60000, Math.min(d.item.end + delta, dayEnd + 1))
+    return { start: d.item.start, end }
+  }
+
+  const activate = (d: Drag) => {
+    d.active = true
+    setPreview({ key: d.item.key, start: d.item.start, end: d.item.end, mode: d.mode })
+    if (d.pointerType !== 'mouse') navigator.vibrate?.(12)
+  }
+
+  const endDrag = (commit: boolean) => {
+    const d = dragRef.current
+    if (!d) return
+    clearTimeout(d.timer)
+    window.removeEventListener('pointermove', listeners.move)
+    window.removeEventListener('pointerup', listeners.up)
+    window.removeEventListener('pointercancel', listeners.cancel)
+    dragRef.current = null
+    if (d.active) {
+      suppressClickUntil.current = Date.now() + 400
+      if (commit && (d.start !== d.item.start || d.end !== d.item.end)) {
+        if (d.item.event) {
+          upsertEvent({ ...d.item.event, start: new Date(d.start).toISOString(), end: new Date(d.end).toISOString() })
+        } else if (d.item.task) {
+          updateEntity(d.item.id, {
+            fields: {
+              ...d.item.task.fields,
+              start: new Date(d.start).toISOString(),
+              duration: Math.round((d.end - d.start) / 60000),
+            },
+          })
+        }
+      }
+    }
+    setPreview(null)
+  }
+
+  handlers.current.move = (e: PointerEvent) => {
+    const d = dragRef.current
+    if (!d || e.pointerId !== d.pointerId) return
+    if (!d.active) {
+      const dist = Math.hypot(e.clientX - d.x0, e.clientY - d.y0)
+      if (d.pointerType === 'mouse') {
+        if (dist > 4) activate(d)
+        else return
+      } else {
+        // finger moved before the long-press fired: it's a scroll, not a drag
+        if (dist > 8) endDrag(false)
+        return
+      }
+    }
+    // auto-scroll near the edges of the timeline
+    const sc = scrollRef.current
+    if (sc) {
+      const r = sc.getBoundingClientRect()
+      if (e.clientY < r.top + 40) sc.scrollTop -= 12
+      else if (e.clientY > r.bottom - 40) sc.scrollTop += 12
+    }
+    const t = computeTimes(d, e.clientY)
+    if (t.start !== d.start || t.end !== d.end) {
+      d.start = t.start
+      d.end = t.end
+      setPreview({ key: d.item.key, start: t.start, end: t.end, mode: d.mode })
+    }
+  }
+  handlers.current.up = () => endDrag(true)
+  handlers.current.cancel = () => endDrag(false)
+
+  const beginPointer = (e: ReactPointerEvent, item: Item, mode: Drag['mode']) => {
+    if (e.button !== 0 || dragRef.current) return
+    if ((e.target as HTMLElement).closest('.ev-check')) return
+    const d: Drag = {
+      item,
+      mode,
+      pointerId: e.pointerId,
+      pointerType: e.pointerType,
+      x0: e.clientX,
+      y0: e.clientY,
+      scroll0: scrollRef.current?.scrollTop ?? 0,
+      active: false,
+      start: item.start,
+      end: item.end,
+    }
+    dragRef.current = d
+    window.addEventListener('pointermove', listeners.move)
+    window.addEventListener('pointerup', listeners.up)
+    window.addEventListener('pointercancel', listeners.cancel)
+    if (mode === 'resize') {
+      e.stopPropagation()
+      e.preventDefault()
+      activate(d)
+    } else if (e.pointerType !== 'mouse') {
+      d.timer = window.setTimeout(() => dragRef.current === d && activate(d), LONG_PRESS_MS)
+    }
+  }
+
+  // While dragging on touch, stop the browser from scrolling the page/timeline.
+  useEffect(() => {
+    const el = scrollRef.current
+    if (!el) return
+    const block = (e: globalThis.TouchEvent) => {
+      if (dragRef.current?.active) e.preventDefault()
+    }
+    el.addEventListener('touchmove', block, { passive: false })
+    return () => el.removeEventListener('touchmove', block)
+  }, [])
+  useEffect(() => () => endDrag(false), []) // eslint-disable-line react-hooks/exhaustive-deps
+
+  /* ---------- misc ---------- */
   useEffect(() => {
     scrollRef.current?.scrollTo({ top: HOUR_PX * 6.5 })
   }, [])
@@ -98,7 +305,8 @@ export function Planner() {
   const weekStart = startOfWeek(day, WEEK_OPTS)
   const week = Array.from({ length: 7 }, (_, i) => addDays(weekStart, i))
   const countOn = (d: Date) =>
-    events.filter((e) => isSameDay(new Date(e.start), d)).length
+    events.filter((e) => isSameDay(new Date(e.start), d)).length +
+    entities.filter((t) => t.typeId === 'task' && t.fields.start && isSameDay(new Date(String(t.fields.start)), d)).length
 
   const [now, setNow] = useState(new Date())
   useEffect(() => {
@@ -107,12 +315,36 @@ export function Planner() {
   }, [])
 
   const onGridClick = (e: MouseEvent<HTMLDivElement>) => {
+    if (Date.now() < suppressClickUntil.current) return
     if ((e.target as HTMLElement).closest('.event')) return
     const rect = e.currentTarget.getBoundingClientRect()
     const y = e.clientY - rect.top
     const halfHours = Math.floor(y / (HOUR_PX / 2))
-    const start = new Date(startOfDay(day).getTime() + halfHours * 30 * 60000)
-    setEditing(newEventDraft(start))
+    const start = new Date(dayStart + halfHours * 30 * 60000)
+    setEditing(draftTarget(start))
+  }
+
+  const openItem = (item: Item) => {
+    if (Date.now() < suppressClickUntil.current) return
+    setEditing(item.event ? eventTarget(item.event) : taskTarget(item.task!))
+  }
+
+  const nextSlot = () => {
+    const start = new Date(day)
+    if (isToday(day)) {
+      const n = new Date()
+      start.setHours(n.getHours(), n.getMinutes() < 30 ? 30 : 60, 0, 0)
+    } else start.setHours(9, 0, 0, 0)
+    return start
+  }
+
+  const scheduleTask = (t: Entity) => {
+    const start = nextSlot()
+    updateEntity(t.id, { fields: { ...t.fields, start: start.toISOString(), duration: 30, due: dayKey } })
+    setTab('schedule')
+    requestAnimationFrame(() =>
+      scrollRef.current?.scrollTo({ top: ((start.getTime() - dayStart) / 3600000 - 1) * HOUR_PX, behavior: 'smooth' }),
+    )
   }
 
   const entityById = (id: string) => entities.find((x) => x.id === id)
@@ -134,6 +366,7 @@ export function Planner() {
     const dx = t.clientX - touch.current.x
     const dy = t.clientY - touch.current.y
     touch.current = null
+    if (Date.now() < suppressClickUntil.current) return
     if (Math.abs(dx) > 70 && Math.abs(dx) > Math.abs(dy) * 2) setDay(addDays(day, dx < 0 ? 1 : -1))
   }
 
@@ -165,17 +398,12 @@ export function Planner() {
             />
           </label>
           <span className="spacer" />
-          <button
-            className="btn primary"
-            aria-label="New event"
-            onClick={() => {
-              const start = new Date(day)
-              const h = isToday(day) ? new Date().getHours() + 1 : 9
-              start.setHours(h, 0, 0, 0)
-              setEditing(newEventDraft(start))
-            }}
-          >
-            ＋ Event
+          <button className="btn wide-only" aria-label="New task" onClick={() => setEditing(draftTarget(nextSlot(), 30, [], 'task'))}>
+            ＋ Task
+          </button>
+          <button className="btn primary" aria-label="New event or task" onClick={() => setEditing(draftTarget(nextSlot()))}>
+            ＋ <span className="wide-only">Event</span>
+            <span className="narrow-only">New</span>
           </button>
         </div>
       </header>
@@ -201,7 +429,7 @@ export function Planner() {
       <div className="seg" role="tablist">
         <button role="tab" aria-selected={tab === 'schedule'} className={tab === 'schedule' ? 'sel' : ''} onClick={() => setTab('schedule')}>
           Schedule
-          {dayEvents.length > 0 && <span className="badge">{dayEvents.length}</span>}
+          {items.length > 0 && <span className="badge">{items.length}</span>}
         </button>
         <button role="tab" aria-selected={tab === 'day'} className={tab === 'day' ? 'sel' : ''} onClick={() => setTab('day')}>
           Tasks &amp; plan
@@ -213,14 +441,14 @@ export function Planner() {
         <section className="timeline-card card">
           {allDay.length > 0 && (
             <div className="all-day">
-              {allDay.map((ev) => (
-                <button key={ev.id} className="all-day-ev" onClick={() => setEditing(ev)}>
-                  {ev.title}
+              {allDay.map((it) => (
+                <button key={it.key} className="all-day-ev" onClick={() => openItem(it)}>
+                  {it.title}
                 </button>
               ))}
             </div>
           )}
-          <div className="timeline-scroll" ref={scrollRef}>
+          <div className={'timeline-scroll' + (preview ? ' dragging' : '')} ref={scrollRef}>
             <div className="timeline" style={{ height: HOUR_PX * 24 }}>
               <div className="hours">
                 {Array.from({ length: 24 }, (_, h) => (
@@ -239,37 +467,79 @@ export function Planner() {
                     style={{ top: ((now.getHours() * 60 + now.getMinutes()) / 60) * HOUR_PX }}
                   />
                 )}
-                {timed.map(({ ev, top, height, col, cols }) => {
-                  const linked = ev.entityIds.map(entityById).filter((x): x is Entity => !!x)
-                  const color = linked[0] ? typeOf(types, linked[0].typeId).color : 'var(--accent)'
+                {timed.map(({ item, top, height, col, cols }) => {
+                  const isTask = item.kind === 'task'
+                  const linkIds = item.event ? item.event.entityIds : []
+                  const linked = linkIds.map(entityById).filter((x): x is Entity => !!x)
+                  const color = isTask
+                    ? typeOf(types, 'task').color
+                    : linked[0]
+                      ? typeOf(types, linked[0].typeId).color
+                      : 'var(--accent)'
+                  const dragging = preview?.key === item.key
+                  const done = isTask && !!item.task?.fields.done
+                  const ev = item.event
                   return (
-                    <button
-                      key={ev.id}
-                      className={'event' + (height < 40 ? ' short' : '')}
+                    <div
+                      key={item.key}
+                      role="button"
+                      tabIndex={0}
+                      aria-label={`${isTask ? 'Task' : 'Event'}: ${item.title}, ${format(item.start, 'h:mm a')}`}
+                      className={
+                        'event' +
+                        (isTask ? ' task' : '') +
+                        (done ? ' done' : '') +
+                        (height < 40 ? ' short' : '') +
+                        (dragging ? ' dragging ' + preview!.mode : '')
+                      }
                       style={{
                         top,
                         height,
-                        left: `calc(${(col / cols) * 100}% + 2px)`,
-                        width: `calc(${100 / cols}% - 4px)`,
+                        left: dragging ? '2px' : `calc(${(col / cols) * 100}% + 2px)`,
+                        width: dragging ? 'calc(100% - 4px)' : `calc(${100 / cols}% - 4px)`,
                         ['--c' as string]: color,
                       }}
-                      onClick={() => setEditing(ev)}
+                      onPointerDown={(e) => beginPointer(e, item, 'move')}
+                      onContextMenu={(e) => e.preventDefault()}
+                      onClick={(e) => {
+                        e.stopPropagation()
+                        openItem(item)
+                      }}
+                      onKeyDown={(e) => e.key === 'Enter' && openItem(item)}
                     >
-                      <span className="ev-title">{ev.title}</span>
-                      <span className="ev-time">
-                        {format(new Date(ev.start), 'h:mm')}–{format(new Date(ev.end), 'h:mm a')}
-                        {ev.location && ` · ${ev.location}`}
-                      </span>
-                      {linked.length > 0 && height >= 56 && (
-                        <span className="ev-links">
-                          {linked.map((l) => (
-                            <span key={l.id}>
-                              {typeOf(types, l.typeId).icon} {l.title}
-                            </span>
-                          ))}
-                        </span>
+                      {isTask && (
+                        <input
+                          type="checkbox"
+                          className="ev-check"
+                          checked={done}
+                          aria-label={`Mark ${item.title} ${done ? 'not done' : 'done'}`}
+                          onClick={(e) => e.stopPropagation()}
+                          onChange={() => toggleTask(item.id)}
+                        />
                       )}
-                    </button>
+                      <span className="ev-body">
+                        <span className="ev-title">{item.title}</span>
+                        <span className="ev-time">
+                          {format(item.start, 'h:mm')}–{format(item.end, 'h:mm a')}
+                          {ev?.location && ` · ${ev.location}`}
+                        </span>
+                        {linked.length > 0 && height >= 56 && (
+                          <span className="ev-links">
+                            {linked.map((l) => (
+                              <span key={l.id}>
+                                {typeOf(types, l.typeId).icon} {l.title}
+                              </span>
+                            ))}
+                          </span>
+                        )}
+                      </span>
+                      <span
+                        className="ev-resize"
+                        aria-hidden
+                        onPointerDown={(e) => beginPointer(e, item, 'resize')}
+                        onClick={(e) => e.stopPropagation()}
+                      />
+                    </div>
                   )
                 })}
               </div>
@@ -288,18 +558,26 @@ export function Planner() {
               onChange={(e) => setDayNote(dayKey, e.target.value)}
             />
           </section>
-          <DayTasks day={day} />
+          <DayTasks day={day} onSchedule={scheduleTask} onOpen={(t) => setEditing(taskTarget(t, day))} />
           <ComingUp day={day} />
           <GoalsGlance />
         </aside>
       </div>
 
-      {editing && <EventEditor event={editing} onClose={() => setEditing(null)} />}
+      {editing && <PlanItemEditor target={editing} onClose={() => setEditing(null)} />}
     </div>
   )
 }
 
-function DayTasks({ day }: { day: Date }) {
+function DayTasks({
+  day,
+  onSchedule,
+  onOpen,
+}: {
+  day: Date
+  onSchedule: (t: Entity) => void
+  onOpen: (t: Entity) => void
+}) {
   const entities = useStore((s) => s.entities)
   const createEntity = useStore((s) => s.createEntity)
   const [title, setTitle] = useState('')
@@ -319,6 +597,7 @@ function DayTasks({ day }: { day: Date }) {
     .sort(
       (a, b) =>
         Number(!!a.fields.done) - Number(!!b.fields.done) ||
+        String(a.fields.start ?? '~').localeCompare(String(b.fields.start ?? '~')) ||
         String(a.fields.due ?? '').localeCompare(String(b.fields.due ?? '')),
     )
 
@@ -338,7 +617,11 @@ function DayTasks({ day }: { day: Date }) {
       >
         <input placeholder="Add a task for this day…" value={title} onChange={(e) => setTitle(e.target.value)} />
       </form>
-      {tasks.length ? tasks.map((t) => <TaskRow key={t.id} task={t} />) : <Empty>Nothing due. 🌤</Empty>}
+      {tasks.length ? (
+        tasks.map((t) => <TaskRow key={t.id} task={t} onSchedule={onSchedule} onOpen={onOpen} />)
+      ) : (
+        <Empty>Nothing due. 🌤</Empty>
+      )}
     </section>
   )
 }
