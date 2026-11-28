@@ -19,8 +19,21 @@ export function initPwa() {
     onNeedRefresh: () => emit({ needRefresh: true }),
     onOfflineReady: () => emit({ offlineReady: true }),
     onRegisteredSW: (_url, reg) => {
-      // check for a new deploy every hour while the app stays open
-      if (reg) setInterval(() => reg.update().catch(() => {}), 60 * 60 * 1000)
+      if (!reg) return
+      // Look for a new deploy whenever the app comes back to the foreground: a Home Screen app on
+      // iPhone resumes rather than restarting (and its timers stop in the background), so a check
+      // only at launch would rarely run. At most once a minute.
+      let last = 0
+      const check = () => {
+        if (Date.now() - last < 60_000 || !navigator.onLine) return
+        last = Date.now()
+        reg.update().catch(() => {})
+      }
+      document.addEventListener('visibilitychange', () => document.visibilityState === 'visible' && check())
+      window.addEventListener('focus', check)
+      window.addEventListener('online', check)
+      window.addEventListener('pageshow', check)
+      setInterval(check, 15 * 60 * 1000)
     },
   })
   // Ask the browser not to evict our localStorage/IndexedDB under storage pressure.
