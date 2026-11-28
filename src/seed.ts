@@ -2,6 +2,14 @@ import { addDays, format, setHours, setMinutes, startOfDay, subDays } from 'date
 import type { Data } from './store'
 import type { CalEvent, Entity, EntityType, GoalLog, Link, Note, SavedView } from './types'
 
+const PHONE_LABELS = ['mobile', 'home', 'work', 'other']
+const EMAIL_LABELS = ['personal', 'work', 'other']
+
+/**
+ * Built-in types. `core` fields are part of the data model (the app relies on them, imports fill
+ * them): they're defined here and can't be renamed, retyped or deleted. `system` fields are managed
+ * by dedicated UI. The rest are starting suggestions you can edit or remove.
+ */
 export const BUILTIN_TYPES: EntityType[] = [
   {
     id: 'person',
@@ -11,11 +19,12 @@ export const BUILTIN_TYPES: EntityType[] = [
     color: '#2f7dd1',
     builtin: true,
     fields: [
+      { key: 'phones', label: 'Phone', type: 'phones', labels: PHONE_LABELS, core: true, hint: 'Call and text buttons; matching when importing contacts' },
+      { key: 'emails', label: 'Email', type: 'emails', labels: EMAIL_LABELS, core: true, hint: 'Email button; matching when importing contacts' },
+      { key: 'birthday', label: 'Birthday', type: 'date', core: true, hint: 'Upcoming birthdays on the planner and in calendar reminders' },
+      { key: 'address', label: 'Address', type: 'longtext', core: true, hint: 'Filled in by contact imports' },
+      { key: 'company', label: 'Company', type: 'text', core: true, hint: 'Filled in by contact imports' },
       { key: 'relationship', label: 'Relationship', type: 'select', options: ['Friend', 'Family', 'Colleague', 'Client', 'Neighbor', 'Other'] },
-      { key: 'phone', label: 'Phone', type: 'phone' },
-      { key: 'email', label: 'Email', type: 'email' },
-      { key: 'birthday', label: 'Birthday', type: 'date' },
-      { key: 'address', label: 'Address', type: 'text' },
       { key: 'howWeMet', label: 'How we met', type: 'longtext' },
     ],
   },
@@ -27,8 +36,8 @@ export const BUILTIN_TYPES: EntityType[] = [
     color: '#8a56cc',
     builtin: true,
     fields: [
-      { key: 'status', label: 'Status', type: 'select', options: ['Planning', 'Active', 'On hold', 'Done'] },
-      { key: 'dueDate', label: 'Due date', type: 'date' },
+      { key: 'status', label: 'Status', type: 'select', options: ['Planning', 'Active', 'On hold', 'Done'], core: true, hint: '“Done” projects drop off upcoming deadlines' },
+      { key: 'dueDate', label: 'Due date', type: 'date', core: true, hint: 'Upcoming deadlines on the planner' },
       { key: 'summary', label: 'Summary', type: 'longtext' },
     ],
   },
@@ -59,8 +68,8 @@ export const BUILTIN_TYPES: EntityType[] = [
     builtin: true,
     fields: [
       { key: 'done', label: 'Done', type: 'checkbox', system: true },
-      { key: 'due', label: 'Due', type: 'date' },
-      { key: 'priority', label: 'Priority', type: 'select', options: ['Low', 'Normal', 'High'] },
+      { key: 'due', label: 'Due', type: 'date', core: true, hint: 'Today, overdue and the calendar entry for “any time” tasks' },
+      { key: 'priority', label: 'Priority', type: 'select', options: ['Low', 'Normal', 'High'], core: true, hint: 'High priority is highlighted' },
       { key: 'completedAt', label: 'Completed at', type: 'text', system: true },
       { key: 'start', label: 'Scheduled start', type: 'text', system: true },
       { key: 'duration', label: 'Duration (min)', type: 'number', system: true },
@@ -81,7 +90,9 @@ const CUSTOM_EXAMPLE: EntityType = {
   ],
 }
 
-/** Demo records, all tagged `demo` and kept on this device, so they never sync and can be removed in one go. */
+export const DEMO = 'demo'
+
+/** Demo records, all in batch `demo` and kept on this device, so they never sync and can be removed in one go. */
 export type DemoData = Pick<Data, 'types' | 'entities' | 'notes' | 'events' | 'links' | 'goalLogs' | 'dayNotes' | 'dashboardOrder' | 'views'>
 
 export function demoData(): DemoData {
@@ -108,16 +119,16 @@ export function demoData(): DemoData {
 
   const sam = ent('person', 'Sam Rivera', {
     relationship: 'Friend',
-    phone: '555-0142',
+    phones: [{ label: 'mobile', value: '555-0142' }],
     birthday: format(addDays(today, 12), 'yyyy-MM-dd'),
     howWeMet: 'College roommate. Bonded over terrible pickup basketball.',
   })
   const jordan = ent('person', 'Jordan Lee', {
     relationship: 'Colleague',
-    email: 'jordan@example.com',
+    emails: [{ label: 'work', value: 'jordan@example.com' }],
     howWeMet: 'Started on the same team in 2023.',
   })
-  const grandma = ent('person', 'Grandma Ruth', { relationship: 'Family', phone: '555-0199' })
+  const grandma = ent('person', 'Grandma Ruth', { relationship: 'Family', phones: [{ label: 'home', value: '555-0199' }] })
 
   const website = ent('project', 'Personal website', {
     status: 'Active',
@@ -249,19 +260,19 @@ export function demoData(): DemoData {
   }
   goalLogs.push({ id: id('log'), goalId: goalWater.id, date: d(0), value: 3 })
 
-  const tag = <T extends object>(xs: T[]) => xs.map((x) => ({ ...x, demo: true, space: 'local' }))
+  const tag = <T extends object>(xs: T[]) => xs.map((x) => ({ ...x, batch: DEMO, space: 'local' }))
   return {
-    types: [{ ...CUSTOM_EXAMPLE, demo: true }],
+    types: [{ ...CUSTOM_EXAMPLE, batch: DEMO }],
     entities: tag(entities),
     notes: tag(notes),
     events: tag(events),
     links: tag(links),
     goalLogs: tag(goalLogs),
     dayNotes: {
-      [d(0)]: { text: 'Focus: finish homepage sketch, be present with Sam.', demo: true, space: 'local' },
+      [d(0)]: { text: 'Focus: finish homepage sketch, be present with Sam.', batch: DEMO, space: 'local' },
     },
     dashboardOrder: [goalFriends.id, goalRun.id, goalWater.id, goalSite.id],
-    views: DEMO_VIEWS.map((v) => ({ ...v, demo: true })),
+    views: DEMO_VIEWS.map((v) => ({ ...v, batch: DEMO })),
   }
 }
 

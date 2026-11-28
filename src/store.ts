@@ -13,10 +13,12 @@ import type {
   NotifySettings,
   SavedView,
   DayNote,
+  ImportBatch,
   Space,
   Tombstones,
 } from './types'
-import { BUILTIN_TYPES, demoData } from './seed'
+import { BUILTIN_TYPES, DEMO, demoData } from './seed'
+import { normalizeEntity, normalizeType, normalizeTypes } from './lib/fields'
 
 export const DEFAULT_NOTIFY: NotifySettings = {
   enabled: false,
@@ -90,6 +92,8 @@ export interface Data {
   defaultSpace: string
   /** deletions/moves waiting to reach other devices */
   deleted: Tombstones
+  /** imports run on this device (undo list); not synced */
+  imports: ImportBatch[]
 }
 
 interface Actions {
@@ -142,6 +146,10 @@ interface Actions {
   importData: (d: Data) => void
   /** add the demo records (tagged, kept on this device) or remove every demo record */
   setDemo: (on: boolean) => void
+  /** remove every record an import (or the demo data) added */
+  removeBatch: (id: string) => void
+  /** add/update records from an import as one batch */
+  applyImport: (batch: ImportBatch, add: Entity[], update: Entity[], notes: Note[]) => void
   clearAll: () => void
 }
 
@@ -165,6 +173,7 @@ const emptyData = (): Data => ({
   spaces: [LOCAL_SPACE],
   defaultSpace: 'local',
   deleted: {},
+  imports: [],
 })
 
 export const useStore = create<Store>()(
@@ -184,8 +193,8 @@ export const useStore = create<Store>()(
       upsertType: (t) =>
         set((s) => ({
           types: s.types.some((x) => x.id === t.id)
-            ? s.types.map((x) => (x.id === t.id ? t : x))
-            : [...s.types, t],
+            ? s.types.map((x) => (x.id === t.id ? normalizeType(t) : x))
+            : [...s.types, normalizeType(t)],
         })),
       deleteType: (id) =>
         set((s) => {
@@ -343,16 +352,20 @@ export const useStore = create<Store>()(
       adoptLocalRecords: (spaceId) =>
         set((s) => {
           // demo records stay on this device
-          const move = <T extends { space?: string; demo?: boolean }>(list: T[]) => list.map((r) => ((r.space ?? 'local') === 'local' && !r.demo ? { ...r, space: spaceId } : r))
+          const move = <T extends { space?: string; batch?: string }>(list: T[]) => list.map((r) => ((r.space ?? 'local') === 'local' && r.batch !== DEMO ? { ...r, space: spaceId } : r))
           const dayNotes = Object.fromEntries(
-            Object.entries(s.dayNotes).map(([d, n]) => [d, (n.space ?? 'local') === 'local' && !n.demo ? { ...n, space: spaceId, updatedAt: stampTime() } : n]),
+            Object.entries(s.dayNotes).map(([d, n]) => [d, (n.space ?? 'local') === 'local' && n.batch !== DEMO ? { ...n, space: spaceId, updatedAt: stampTime() } : n]),
           )
           return { entities: move(s.entities), events: move(s.events), notes: move(s.notes), links: move(s.links), goalLogs: move(s.goalLogs), dayNotes }
         }),
       applyRemote: (patch) => {
         applyingRemote = true
         try {
-          rawSet(patch)
+          rawSet({
+            ...patch,
+            ...(patch.types && { types: normalizeTypes(patch.types) }),
+            ...(patch.entities && { entities: patch.entities.map(normalizeEntity) }),
+          })
         } finally {
           applyingRemote = false
         }
@@ -364,6 +377,9 @@ export const useStore = create<Store>()(
         set((s) => ({
           ...emptyData(),
           ...d,
+          types: normalizeTypes(d.types ?? []),
+          entities: (d.entities ?? []).map(normalizeEntity),
+          imports: s.imports,
           dayNotes: normalizeDayNotes(d.dayNotes),
           notify: { ...DEFAULT_NOTIFY, ...(d.notify ?? {}) },
           calExport: { ...DEFAULT_CAL_EXPORT, ...(d.calExport ?? {}) },
@@ -391,24 +407,20 @@ export const useStore = create<Store>()(
               dashboardOrder: [...s.dashboardOrder, ...d.dashboardOrder],
             }
           }
-          // removals go through the stamping setter, so demo records that ended up in a synced space
-          // are removed on other devices too
-          const doomed = new Set(s.entities.filter((e) => e.demo).map((e) => e.id))
-          const base = purgeEntities(s, doomed)
-          const keep = <T extends { demo?: boolean }>(xs: T[]) => xs.filter((x) => !x.demo)
-          const used = new Set(base.entities!.map((e) => e.typeId))
+          return withoutBatch(s, DEMO)
+        }),
+      applyImport: (batch, add, update, notes) =>
+        set((s) => {
+          const upd = new Map(update.map((e) => [e.id, e]))
           return {
-            ...base,
-            notes: keep(base.notes!),
-            links: keep(base.links!),
-            goalLogs: keep(base.goalLogs!),
-            events: keep(base.events!),
-            views: keep(s.views),
-            types: s.types.filter((t) => !t.demo || used.has(t.id)),
-            dayNotes: Object.fromEntries(Object.entries(s.dayNotes).filter(([, n]) => !n.demo)),
+            entities: [...s.entities.map((e) => upd.get(e.id) ?? e), ...add],
+            notes: [...s.notes, ...notes],
+            imports: [batch, ...s.imports],
           }
         }),
-      clearAll: () => set((s) => ({ ...emptyData(), gcal: s.gcal, spaces: s.spaces, defaultSpace: s.defaultSpace, deleted: s.deleted })),
+      removeBatch: (id) =>
+        set((s) => ({ ...withoutBatch(s, id), imports: s.imports.filter((b) => b.id !== id) })),
+      clearAll: () => set((s) => ({ ...emptyData(), gcal: s.gcal, spaces: s.spaces, defaultSpace: s.defaultSpace, deleted: s.deleted, imports: [] })),
       }
     },
     {
@@ -432,6 +444,7 @@ export const useStore = create<Store>()(
         spaces: s.spaces,
         defaultSpace: s.defaultSpace,
         deleted: s.deleted,
+        imports: s.imports,
       }),
       // fill in settings added after the user's data was first saved
       merge: (persisted, current) => {
@@ -439,6 +452,9 @@ export const useStore = create<Store>()(
         const merged: Store = {
           ...current,
           ...p,
+          types: normalizeTypes(p.types ?? current.types),
+          entities: (p.entities ?? current.entities).map(normalizeEntity),
+          imports: p.imports ?? [],
           dayNotes: normalizeDayNotes(p.dayNotes ?? current.dayNotes),
           notify: { ...DEFAULT_NOTIFY, ...(p.notify ?? {}) },
           calExport: { ...DEFAULT_CAL_EXPORT, ...(p.calExport ?? {}) },
@@ -498,6 +514,7 @@ export function exportData(): Data {
     spaces: s.spaces,
     defaultSpace: s.defaultSpace,
     deleted: s.deleted,
+    imports: s.imports,
   }
 }
 
@@ -600,7 +617,29 @@ let migratedOnLoad = false
 
 /** Does any demo record remain? */
 export function hasDemo(s: Pick<Data, 'entities' | 'events' | 'notes' | 'views'>) {
-  return s.entities.some((e) => e.demo) || s.events.some((e) => e.demo) || s.notes.some((n) => n.demo) || s.views.some((v) => v.demo)
+  const d = (x: { batch?: string }) => x.batch === DEMO
+  return s.entities.some(d) || s.events.some(d) || s.notes.some(d) || s.views.some(d)
+}
+
+/**
+ * Remove every record of a batch (and whatever hangs off its entities). Goes through the stamping
+ * setter, so batch records that reached a synced space are removed on other devices too.
+ */
+function withoutBatch(s: Data, id: string): Partial<Data> {
+  const doomed = new Set(s.entities.filter((e) => e.batch === id).map((e) => e.id))
+  const base = purgeEntities(s, doomed)
+  const keep = <T extends { batch?: string }>(xs: T[]) => xs.filter((x) => x.batch !== id)
+  const used = new Set(base.entities!.map((e) => e.typeId))
+  return {
+    ...base,
+    notes: keep(base.notes!),
+    links: keep(base.links!),
+    goalLogs: keep(base.goalLogs!),
+    events: keep(base.events!),
+    views: keep(s.views),
+    types: s.types.filter((t) => t.batch !== id || used.has(t.id)),
+    dayNotes: Object.fromEntries(Object.entries(s.dayNotes).filter(([, n]) => n.batch !== id)),
+  }
 }
 
 function migrateSingleAccount(s: Store): Store {

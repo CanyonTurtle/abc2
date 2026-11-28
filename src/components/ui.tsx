@@ -1,6 +1,8 @@
 import { useEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from "react"
 import { Link as RouterLink } from 'react-router-dom'
 import { buildCtx, emptyFilter, matchesFilter, sortEntities } from '../lib/views'
+import { isListType, NO_YEAR } from '../lib/fields'
+import { ListDisplay, ListInput } from './ListField'
 import { chipList, lookOf, typeOf, useStore } from '../store'
 import type { Entity, FieldDef, FieldValue, SavedView, ViewFilter } from '../types'
 
@@ -304,7 +306,8 @@ export function FieldInput({
   value: FieldValue
   onChange: (v: FieldValue) => void
 }) {
-  const v = value ?? ''
+  if (isListType(def.type)) return <ListInput def={def} value={value} onChange={onChange} />
+  const v = Array.isArray(value) ? '' : (value ?? '')
   switch (def.type) {
     case 'longtext':
       return <textarea rows={3} value={String(v)} onChange={(e) => onChange(e.target.value)} />
@@ -344,6 +347,7 @@ export function FieldInput({
 
 export function FieldDisplay({ def, value }: { def: FieldDef; value: FieldValue }) {
   if (value === null || value === undefined || value === '') return <span className="muted">—</span>
+  if (isListType(def.type) || Array.isArray(value)) return <ListDisplay def={def} value={value} />
   switch (def.type) {
     case 'checkbox':
       return <>{value ? 'Yes' : 'No'}</>
@@ -357,8 +361,11 @@ export function FieldDisplay({ def, value }: { def: FieldDef; value: FieldValue 
       return <a href={`mailto:${value}`}>{String(value)}</a>
     case 'phone':
       return <a href={`tel:${value}`}>{String(value)}</a>
-    case 'date':
-      return <>{new Date(String(value) + 'T12:00:00').toLocaleDateString(undefined, { month: 'short', day: 'numeric', year: 'numeric' })}</>
+    case 'date': {
+      // birthdays imported without a year use 1604
+      const noYear = String(value).startsWith(NO_YEAR + '-')
+      return <>{new Date(String(value) + 'T12:00:00').toLocaleDateString(undefined, { month: 'short', day: 'numeric', ...(noYear ? {} : { year: 'numeric' }) })}</>
+    }
     default:
       return <span className="pre">{String(value)}</span>
   }

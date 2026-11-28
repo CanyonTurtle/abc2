@@ -17,7 +17,13 @@ linked records, linked tasks, and a timeline of every past/upcoming calendar eve
 ## Data model
 
 - **Entity types** — built-in `Person`, `Project`, `Goal`, `Task`, plus custom types with your own fields
-  (text, number, date, choice, checkbox, phone, email, link). Manage them from Library → *Manage types*.
+  (text, number, date, choice, checkbox, phone, email, link, and labeled lists). Manage them from Library → *Types*.
+  Built-in types have 🔒 **core fields** that the app relies on (Person: phones, emails, birthday, address, company;
+  Task: due, priority; Project: status, due date). They're defined in code and can't be renamed, retyped or deleted,
+  only hidden or reordered, so app updates can evolve them. You can add your own fields to any type (e.g. *Discord*
+  on Person).
+- **List fields** — ordered, labeled entries (`[{ label: 'mobile', value: '…' }]`): phones, emails, or any labeled
+  list. The first entry is the preferred one; a person's page offers Call / Text / Email for it.
 - **Entities** — records of a type. Each can have its own emoji and color (tap the icon on its page); otherwise it uses its type's. That look follows it everywhere: planner events/tasks linked to it, the Library, tags/chips and goal widgets.
 - **Links** — undirected many-to-many links between any two entities (e.g. a task ↔ a friend).
 - **Calendar events** — many-to-many linked to entities via `entityIds`; that's what builds each entity's timeline.
@@ -32,6 +38,12 @@ linked records, linked tasks, and a timeline of every past/upcoming calendar eve
 - **Spaces** — every record (entity, event, note, link, check-in, day note) belongs to one space: *This device*
   or a Google account (see below). A link between records in different spaces is stored in the more private one.
   Types and saved views aren't tied to a space; they go to every space so all devices share them.
+- **Imports** — *Library → Import* reads a contacts file (.vcf from iCloud, Google, Outlook or Android). Each
+  contact is matched to people you already have: the same contact imported before, then the same phone or email,
+  then the same name (only merged if you choose). New people are tagged with the import's batch so the whole import
+  can be undone (Settings → Your data). Imported people remember their contact (`sources`, with a snapshot of the
+  imported values), so re-importing updates contact fields except ones you've changed in Casebook. The demo data is
+  just another batch (`demo`).
 - **Sync metadata** — each record carries `updatedAt` (and `space`); deleted records leave a tombstone
   (`deleted`, keyed `collection:id`) so the deletion syncs instead of the record coming back.
 

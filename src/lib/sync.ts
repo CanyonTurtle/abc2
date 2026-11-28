@@ -394,7 +394,7 @@ export async function finishAddingAccount(email: string): Promise<AddedSpace> {
   }
   s.upsertSpace(space)
   const localCount = ['entities', 'events', 'notes', 'links', 'goalLogs'].reduce(
-    (n, col) => n + (s[col as 'entities'] as { space?: string; demo?: boolean }[]).filter((r) => spaceOf(r) === 'local' && !r.demo).length,
+    (n, col) => n + (s[col as 'entities'] as { space?: string; batch?: string }[]).filter((r) => spaceOf(r) === 'local' && r.batch !== 'demo').length,
     0,
   )
   if (g === 0 && !found) s.setDefaultSpace(space.id)

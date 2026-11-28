@@ -4,9 +4,11 @@ import { Link, useSearchParams } from 'react-router-dom'
 import { LookFields } from '../components/Appearance'
 import { FilterEditor } from '../components/FilterEditor'
 import { NewEntityModal } from '../components/NewEntity'
+import { ImportContacts } from '../components/ImportContacts'
 import { SpaceBadge } from '../components/Spaces'
 import { Empty, Modal, chipFilter } from '../components/ui'
 import { COLORS } from '../lib/palette'
+import { isBlankValue, normPhone } from '../lib/fields'
 import {
   buildCtx,
   describeCondition,
@@ -42,6 +44,7 @@ export function Library() {
   const upsertView = useStore((s) => s.upsertView)
 
   const [creating, setCreating] = useState(false)
+  const [importing, setImporting] = useState(false)
   const [funnel, setFunnel] = useState(false)
   const [viewEditor, setViewEditor] = useState<SavedView | null>(null)
   const [editingChips, setEditingChips] = useState(false)
@@ -101,6 +104,9 @@ export function Library() {
           <div className="muted">The people, projects and things you care about</div>
         </div>
         <div className="row">
+          <button className="btn ghost small" onClick={() => setImporting(true)}>
+            Import
+          </button>
           <Link className="btn ghost small" to="/types">
             Types
           </Link>
@@ -210,6 +216,7 @@ export function Library() {
         </ul>
       )}
 
+      {importing && <ImportContacts onClose={() => setImporting(false)} />}
       {creating && <NewEntityModal defaultType={newDefaultType} onClose={() => setCreating(false)} />}
       {viewEditor && (
         <ViewEditor
@@ -265,9 +272,11 @@ function search(entities: Entity[], filter: ViewFilter, q: string, ctx: FilterCt
       scored.push({ e, hit: '', score: t.startsWith(ql) ? 3 : 2 })
       continue
     }
-    const fieldHit = Object.values(e.fields).find((v) => typeof v === 'string' && v.toLowerCase().includes(ql))
+    const fieldHit = Object.values(e.fields)
+      .flatMap((v) => (Array.isArray(v) ? v.map((x) => x.value) : typeof v === 'string' ? [v] : []))
+      .find((v) => v.toLowerCase().includes(ql) || (/\d{3}/.test(ql) && normPhone(v).includes(normPhone(ql))))
     if (fieldHit) {
-      scored.push({ e, hit: String(fieldHit), score: 1 })
+      scored.push({ e, hit: fieldHit, score: 1 })
       continue
     }
     const noteHit = (ctx.notesBy.get(e.id) ?? []).find((t) => t.toLowerCase().includes(ql))
@@ -291,8 +300,8 @@ function ResultRow({ e, hit, q, ctx, sort }: { e: Entity; hit: string; q: string
     for (const f of t.fields) {
       if (f.system || f.type === 'longtext') continue
       const v = e.fields[f.key]
-      if (v === null || v === undefined || v === '' || v === false) continue
-      parts.push(f.type === 'date' ? `${f.label}: ${format(new Date(String(v) + 'T12:00:00'), 'MMM d')}` : String(v))
+      if (f.hidden || isBlankValue(v)) continue
+      parts.push(f.type === 'date' ? `${f.label}: ${format(new Date(String(v) + 'T12:00:00'), 'MMM d')}` : Array.isArray(v) ? (v.find((x) => x.value.trim())?.value ?? '') : String(v))
       if (parts.length >= 2) break
     }
     return parts.join(' · ')

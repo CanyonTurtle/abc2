@@ -1,3 +1,4 @@
+import { fieldText, normPhone } from './fields'
 import { addYears, differenceInCalendarDays, parseISO, setYear, startOfDay } from 'date-fns'
 import { linkedIds } from '../store'
 import type {
@@ -98,6 +99,9 @@ export const OPS: Record<FilterField['type'], { op: CondOp; label: string; needs
     url: text,
     phone: text,
     email: text,
+    phones: text,
+    emails: text,
+    list: text,
     select: [
       { op: 'is', label: 'is', needs: 'option' },
       { op: 'isNot', label: 'is not', needs: 'option' },
@@ -139,7 +143,8 @@ function fieldValue(e: Entity, field: string, ctx: FilterCtx): unknown {
   return e.fields[field]
 }
 
-const blank = (v: unknown) => v === null || v === undefined || v === '' || v === false
+const blank = (v: unknown) =>
+  v === null || v === undefined || v === '' || v === false || (Array.isArray(v) && !v.some((x) => x?.value?.trim()))
 
 export function testCondition(e: Entity, c: Condition, ctx: FilterCtx): boolean {
   const n = Number(c.value)
@@ -151,7 +156,17 @@ export function testCondition(e: Entity, c: Condition, ctx: FilterCtx): boolean 
     return true
   }
   const v = fieldValue(e, c.field, ctx)
-  const s = blank(v) ? '' : String(v)
+  const s = blank(v) ? '' : Array.isArray(v) ? fieldText(v) : String(v)
+  // list fields (phones, emails…): match any entry; phone numbers also match ignoring formatting
+  if (Array.isArray(v) && (c.op === 'contains' || c.op === 'is')) {
+    const q = (c.value ?? '').toLowerCase()
+    const digits = normPhone(q)
+    return v.some((x) => {
+      const val = String(x?.value ?? '').toLowerCase()
+      if (c.op === 'is') return val === q || (!!digits && normPhone(val) === digits)
+      return val.includes(q) || (digits.length >= 3 && normPhone(val).includes(digits))
+    })
+  }
   switch (c.op) {
     case 'empty':
       return blank(v)

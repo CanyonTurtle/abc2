@@ -8,6 +8,10 @@ export type FieldType =
   | 'url'
   | 'phone'
   | 'email'
+  /** ordered, labeled lists; the first entry is the preferred one */
+  | 'phones'
+  | 'emails'
+  | 'list'
 
 export interface FieldDef {
   key: string
@@ -16,11 +20,35 @@ export interface FieldDef {
   options?: string[]
   /** hidden from generic field editors (managed by specialised UI) */
   system?: boolean
+  /** part of a built-in type's data model: can't be renamed, retyped or deleted (it can be hidden) */
+  core?: boolean
+  /** what the app uses a core field for, shown in the type editor */
+  hint?: string
+  /** not shown on records (the data is kept) */
+  hidden?: boolean
+  /** list fields: suggested labels, e.g. mobile / home / work */
+  labels?: string[]
+}
+
+/** One entry of a list field, e.g. { label: 'mobile', value: '+1 555 0142' }. */
+export interface ListEntry {
+  label: string
+  value: string
+}
+
+/** Where an imported record came from, and what the import wrote (to tell later edits apart). */
+export interface EntitySource {
+  kind: 'vcard'
+  /** the contact's UID (or a fingerprint of it when the file has none) */
+  id: string
+  importedAt: string
+  /** contact-owned values as last imported */
+  snap: Record<string, FieldValue>
 }
 
 export interface EntityType {
-  /** part of the demo data (Settings → Data can remove it all) */
-  demo?: boolean
+  /** added by an import (or `demo` for the demo data); the whole batch can be removed at once */
+  batch?: string
   id: string
   name: string
   plural: string
@@ -31,11 +59,22 @@ export interface EntityType {
   updatedAt?: string
 }
 
-export type FieldValue = string | number | boolean | null | undefined
+/** One import (e.g. a contacts file), so it can be undone. Kept on the device that ran it. */
+export interface ImportBatch {
+  id: string
+  name: string
+  at: string
+  /** records created */
+  added: number
+  /** existing records updated */
+  updated: number
+}
+
+export type FieldValue = string | number | boolean | null | undefined | ListEntry[]
 
 export interface Entity {
-  /** part of the demo data (Settings → Data can remove it all) */
-  demo?: boolean
+  /** added by an import (or `demo` for the demo data); the whole batch can be removed at once */
+  batch?: string
   id: string
   typeId: string
   title: string
@@ -52,11 +91,13 @@ export interface Entity {
   reminders?: number[]
   /** which space (storage source) this record lives in; undefined = this device only */
   space?: string
+  /** contacts this record was imported from */
+  sources?: EntitySource[]
 }
 
 export interface Note {
-  /** part of the demo data (Settings → Data can remove it all) */
-  demo?: boolean
+  /** added by an import (or `demo` for the demo data); the whole batch can be removed at once */
+  batch?: string
   id: string
   entityId: string
   text: string
@@ -67,8 +108,8 @@ export interface Note {
 }
 
 export interface CalEvent {
-  /** part of the demo data (Settings → Data can remove it all) */
-  demo?: boolean
+  /** added by an import (or `demo` for the demo data); the whole batch can be removed at once */
+  batch?: string
   id: string
   title: string
   /** ISO datetime */
@@ -87,8 +128,8 @@ export interface CalEvent {
 
 /** Undirected link between two entities */
 export interface Link {
-  /** part of the demo data (Settings → Data can remove it all) */
-  demo?: boolean
+  /** added by an import (or `demo` for the demo data); the whole batch can be removed at once */
+  batch?: string
   id: string
   a: string
   b: string
@@ -97,8 +138,8 @@ export interface Link {
 }
 
 export interface GoalLog {
-  /** part of the demo data (Settings → Data can remove it all) */
-  demo?: boolean
+  /** added by an import (or `demo` for the demo data); the whole batch can be removed at once */
+  batch?: string
   id: string
   goalId: string
   /** yyyy-MM-dd */
@@ -158,8 +199,8 @@ export interface ViewFilter {
 }
 
 export interface SavedView {
-  /** part of the demo data (Settings → Data can remove it all) */
-  demo?: boolean
+  /** added by an import (or `demo` for the demo data); the whole batch can be removed at once */
+  batch?: string
   id: string
   name: string
   icon: string
@@ -213,8 +254,8 @@ export interface GcalState {
 
 /** A day's plan note. */
 export interface DayNote {
-  /** part of the demo data (Settings → Data can remove it all) */
-  demo?: boolean
+  /** added by an import (or `demo` for the demo data); the whole batch can be removed at once */
+  batch?: string
   text: string
   updatedAt?: string
   space?: string

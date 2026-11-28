@@ -6,6 +6,7 @@ import { Modal } from '../components/ui'
 import { preloadGoogle } from '../lib/google'
 import { addGoogleAccount, clientIdOf, removeGoogleSpace, syncAll, useSyncStatus, type AddedSpace } from '../lib/sync'
 import { exportData, hasDemo, useStore, type Data } from '../store'
+import { ImportContacts } from '../components/ImportContacts'
 import type { Space } from '../types'
 
 const SETUP_GUIDE = 'https://github.com/CanyonTurtle/abc2#google-calendar-sync-setup'
@@ -392,6 +393,9 @@ function DataCard() {
   const importData = useStore((s) => s.importData)
   const demo = useStore(hasDemo)
   const setDemo = useStore((s) => s.setDemo)
+  const imports = useStore((s) => s.imports)
+  const removeBatch = useStore((s) => s.removeBatch)
+  const [importing, setImporting] = useState(false)
   const clearAll = useStore((s) => s.clearAll)
   const fileRef = useRef<HTMLInputElement>(null)
   const [msg, setMsg] = useState('')
@@ -444,6 +448,9 @@ function DataCard() {
             e.target.value = ''
           }}
         />
+        <button className="btn" onClick={() => setImporting(true)}>
+          👥 Import contacts (.vcf)…
+        </button>
         <label className="check">
           <input
             type="checkbox"
@@ -457,6 +464,34 @@ function DataCard() {
         </button>
         {msg && <div className="small">{msg}</div>}
       </div>
+      {imports.length > 0 && (
+        <>
+          <div className="label">Imports on this device</div>
+          <ul className="imports-list">
+            {imports.map((b) => (
+              <li key={b.id}>
+                <span className="grow">
+                  {b.name}
+                  <span className="muted small">
+                    {' '}
+                    · {new Date(b.at).toLocaleDateString()} · {b.added} added{b.updated ? `, ${b.updated} updated` : ''}
+                  </span>
+                </span>
+                <button
+                  className="btn small ghost"
+                  onClick={() =>
+                    confirm(`Remove the ${b.added} people this import added (and their notes and links)? People it updated keep their changes.`) &&
+                    removeBatch(b.id)
+                  }
+                >
+                  Undo
+                </button>
+              </li>
+            ))}
+          </ul>
+        </>
+      )}
+      {importing && <ImportContacts onClose={() => setImporting(false)} />}
     </section>
   )
 }

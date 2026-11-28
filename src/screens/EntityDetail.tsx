@@ -9,7 +9,9 @@ import { GoalWidget } from '../components/GoalWidget'
 import { TaskRow } from '../components/TaskRow'
 import { DateButton, Empty, EntityChip, EntityPicker, FieldDisplay, FieldInput, TypeBadge } from '../components/ui'
 import { linkedIds, lookOf, spaceOf, typeOf, useStore } from '../store'
-import type { CalEvent, Entity } from '../types'
+import type { CalEvent, Entity, FieldValue } from '../types'
+import { ReachButtons } from '../components/ListField'
+import { isBlankValue } from '../lib/fields'
 
 export function EntityDetail() {
   const { id } = useParams()
@@ -37,7 +39,7 @@ function Detail({ entity }: { entity: Entity }) {
   const [editing, setEditing] = useState(false)
   const [styling, setStyling] = useState(false)
 
-  const fields = t.fields.filter((f) => !f.system)
+  const fields = t.fields.filter((f) => !f.system && !f.hidden)
 
   return (
     <div className="screen detail">
@@ -87,6 +89,7 @@ function Detail({ entity }: { entity: Entity }) {
         </button>
       </header>
 
+      <ReachButtons fields={entity.fields} defs={fields} />
       {entity.typeId === 'task' && <TaskSchedule task={entity} />}
       {styling && <AppearancePicker entity={entity} onClose={() => setStyling(false)} />}
 
@@ -396,7 +399,7 @@ function GoalLogList({ goal }: { goal: Entity }) {
   )
 }
 
-const isBlank = (v: unknown) => v === null || v === undefined || v === '' || v === false
+const isBlank = (v: FieldValue) => isBlankValue(v)
 
 function TaskSchedule({ task }: { task: Entity }) {
   const [editing, setEditing] = useState<EditTarget | null>(null)

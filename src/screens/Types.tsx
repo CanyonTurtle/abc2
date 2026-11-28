@@ -15,7 +15,11 @@ const FIELD_TYPES: { v: FieldType; label: string }[] = [
   { v: 'phone', label: 'Phone' },
   { v: 'email', label: 'Email' },
   { v: 'url', label: 'Link' },
+  { v: 'list', label: 'Labeled list' },
+  { v: 'phones', label: 'Phone numbers (list)' },
+  { v: 'emails', label: 'Emails (list)' },
 ]
+const typeLabel = (v: FieldType) => FIELD_TYPES.find((x) => x.v === v)?.label ?? v
 
 
 export function Types() {
@@ -90,10 +94,10 @@ function TypeEditor({ initial, onClose }: { initial: EntityType; onClose: () => 
       name: t.name.trim(),
       plural: t.plural.trim() || t.name.trim() + 's',
       fields: t.fields
-        .filter((f) => f.label.trim())
-        .map((f) => ({
+        .filter((f) => f.core || f.system || f.label.trim())
+        .map((f, _, all) => ({
           ...f,
-          key: f.key || slug(f.label),
+          key: f.key || uniqueKey(slug(f.label), all.map((x) => x.key)),
           options: f.type === 'select' ? (f.options ?? []).map((o) => o.trim()).filter(Boolean) : undefined,
         })),
     })
@@ -169,9 +173,36 @@ function TypeEditor({ initial, onClose }: { initial: EntityType; onClose: () => 
         </div>
 
         <div className="label">Fields</div>
+        {t.builtin && (
+          <p className="muted small">
+            🔒 fields are part of Casebook’s data model (the app and contact imports rely on them), so they can’t be
+            renamed, changed or deleted; you can hide them or reorder them. Add your own fields below.
+          </p>
+        )}
         <div className="field-editor">
           {t.fields.map((f, i) =>
-            f.system ? null : (
+            f.system ? null : f.core ? (
+              <div key={i} className={'fe-row core' + (f.hidden ? ' is-hidden' : '')}>
+                <span className="fe-core">
+                  <span>
+                    🔒 <b>{f.label}</b> <span className="muted small">· {typeLabel(f.type)}</span>
+                  </span>
+                  {f.hint && <span className="muted small">{f.hint}</span>}
+                </span>
+                <span className="fe-actions">
+                  <label className="check small" title="Hidden fields keep their data but don't show on records">
+                    <input type="checkbox" checked={!f.hidden} onChange={(e) => setField(i, { hidden: !e.target.checked })} />
+                    Show
+                  </label>
+                  <button type="button" className="icon-btn" onClick={() => move(i, -1)} aria-label="Move up">
+                    ↑
+                  </button>
+                  <button type="button" className="icon-btn" onClick={() => move(i, 1)} aria-label="Move down">
+                    ↓
+                  </button>
+                </span>
+              </div>
+            ) : (
               <div key={i} className="fe-row">
                 <input
                   placeholder="Field label"
@@ -222,6 +253,14 @@ function TypeEditor({ initial, onClose }: { initial: EntityType; onClose: () => 
       </div>
     </Modal>
   )
+}
+
+/** A key for a new field that doesn't collide with existing ones (or with ones older versions used). */
+function uniqueKey(base: string, taken: string[]) {
+  const used = new Set([...taken, 'phone', 'email'])
+  let k = base || 'field'
+  for (let n = 2; used.has(k); n++) k = `${base}${n}`
+  return k
 }
 
 function slug(s: string) {
