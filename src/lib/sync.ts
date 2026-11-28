@@ -20,6 +20,13 @@ export const useSyncStatus = create<{ spaces: Record<string, SpaceStatus> }>(() 
 const setSpaceStatus = (id: string, p: Partial<SpaceStatus>) =>
   useSyncStatus.setState((s) => ({ spaces: { ...s.spaces, [id]: { ...(s.spaces[id] ?? { state: 'idle', pending: 0 }), ...p } } }))
 
+const dropStatus = (id: string) =>
+  useSyncStatus.setState((s) => {
+    const spaces = { ...s.spaces }
+    delete spaces[id]
+    return { spaces }
+  })
+
 export const googleSpaces = (s: Pick<Data, 'spaces'>) => s.spaces.filter((x) => x.kind === 'google' && x.email)
 
 /** Summary for the sync button: the space that most needs attention. */
@@ -143,14 +150,15 @@ function pendingFor(s: Data, space: Space): number {
 
 const verifiedCal = new Set<string>()
 
-async function ensureCalendar(space: Space): Promise<string> {
+/** Make sure the space has a calendar; `created` = we just made one (record it in Drive right away). */
+async function ensureCalendar(space: Space): Promise<{ id: string; created: boolean }> {
   const email = space.email!
-  if (space.calendarId && verifiedCal.has(space.calendarId)) return space.calendarId
+  if (space.calendarId && verifiedCal.has(space.calendarId)) return { id: space.calendarId, created: false }
   if (space.calendarId) {
     try {
       await gapi(email, `/calendars/${encodeURIComponent(space.calendarId)}`)
       verifiedCal.add(space.calendarId)
-      return space.calendarId
+      return { id: space.calendarId, created: false }
     } catch (e) {
       if (!(e instanceof GoogleError) || (e.status !== 404 && e.status !== 410)) throw e
     }
@@ -165,13 +173,13 @@ async function ensureCalendar(space: Space): Promise<string> {
   })
   useStore.getState().patchSpace(space.id, { calendarId: cal.id, calSynced: {} })
   verifiedCal.add(cal.id)
-  return cal.id
+  return { id: cal.id, created: true }
 }
 
 async function syncCalendar(spaceId: string) {
   const s0 = useStore.getState()
   const space0 = s0.spaces.find((x) => x.id === spaceId)!
-  const calId = await ensureCalendar(space0)
+  const { id: calId } = await ensureCalendar(space0)
   const space = useStore.getState().spaces.find((x) => x.id === spaceId)!
   const email = space.email!
   const before = space.calSynced ?? {}
@@ -272,19 +280,30 @@ async function doSyncAll(interactive: boolean) {
       await signIn(clientIdOf(useStore.getState()), { hint: space.email, prompt: needConsent ? 'consent' : '' })
     }
     setSpaceStatus(id, { state: 'syncing', message: undefined })
+    let sid = id
     try {
-      if (space.drive) await syncSpaceData(id)
-      if (space.calendar) await syncCalendar(id)
-      const fresh = useStore.getState().spaces.find((x) => x.id === id)
-      if (fresh) setSpaceStatus(id, { state: 'idle', pending: pendingFor(useStore.getState(), fresh) })
+      if (space.drive) {
+        sid = (await syncSpaceData(id)).spaceId // the file may give this space another device's identity
+        if (sid !== id) dropStatus(id)
+      }
+      const sp = useStore.getState().spaces.find((x) => x.id === sid)!
+      if (sp.calendar) {
+        // pull first (above), so a calendar another device already made is adopted, not duplicated;
+        // a newly made calendar is written to Drive straight away so other devices find it
+        const { created } = await ensureCalendar(sp)
+        if (created && sp.drive) await syncSpaceData(sid)
+        await syncCalendar(sid)
+      }
+      const fresh = useStore.getState().spaces.find((x) => x.id === sid)
+      if (fresh) setSpaceStatus(sid, { state: 'idle', pending: pendingFor(useStore.getState(), fresh) })
     } catch (e) {
       if (e instanceof GoogleError && e.status === 401) {
-        setSpaceStatus(id, { state: 'needs-auth', pending: pendingFor(useStore.getState(), space) })
+        setSpaceStatus(sid, { state: 'needs-auth', pending: pendingFor(useStore.getState(), space) })
         continue
       }
       if (e instanceof GoogleError && e.status === 404) verifiedCal.clear()
       const msg = explain(e)
-      setSpaceStatus(id, { state: msg.includes('permission') ? 'needs-auth' : 'error', message: msg, pending: pendingFor(useStore.getState(), space) })
+      setSpaceStatus(sid, { state: msg.includes('permission') ? 'needs-auth' : 'error', message: msg, pending: pendingFor(useStore.getState(), space) })
     }
   }
 }
@@ -344,10 +363,12 @@ export async function finishAddingAccount(email: string): Promise<AddedSpace> {
     icon: found?.file.space.icon ?? (g === 0 ? '🙋' : '👫'),
     color: found?.file.space.color ?? COLORS[(g * 3) % COLORS.length],
     shared: found?.file.space.shared ?? false,
+    metaUpdatedAt: found?.file.space.metaUpdatedAt,
     kind: 'google',
     email,
     drive: driveOk,
     calendar: true,
+    calendarId: found?.file.space.calendarId ?? null,
     driveFileId: found?.meta.id ?? null,
   }
   s.upsertSpace(space)
@@ -410,7 +431,7 @@ export function startAutoSync() {
       s.deleted !== prev.deleted ||
       s.notify !== prev.notify ||
       s.calExport !== prev.calExport
-    const spacesChanged = s.spaces.length !== prev.spaces.length || s.spaces.some((x, i) => x.drive !== prev.spaces[i]?.drive || x.calendar !== prev.spaces[i]?.calendar || x.shared !== prev.spaces[i]?.shared)
+    const spacesChanged = s.spaces.length !== prev.spaces.length || s.spaces.some((x, i) => x.drive !== prev.spaces[i]?.drive || x.calendar !== prev.spaces[i]?.calendar || x.shared !== prev.spaces[i]?.shared || x.metaUpdatedAt !== prev.spaces[i]?.metaUpdatedAt)
     prev = s
     if (isApplyingRemote()) return // came from another device; nothing to push
     if (dataChanged || spacesChanged) {

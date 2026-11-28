@@ -210,6 +210,11 @@ function SpaceRow({ space, isDefault, onDefault, onError }: { space: Space; isDe
           Edit
         </button>
       </div>
+      {google && space.calendar && !space.drive && (
+        <p className="muted small space-hint">
+          Turn on <strong>Sync records</strong> so every device (and the browser vs. the Home Screen app) shares one Casebook calendar for this account.
+        </p>
+      )}
       {editing && <SpaceEditor space={space} onClose={() => setEditing(false)} />}
     </li>
   )

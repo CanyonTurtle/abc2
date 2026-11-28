@@ -60,7 +60,7 @@ export async function readSpaceFile(email: string): Promise<{ meta: DriveFileMet
  * still slips in, nothing is lost: that device keeps its edits locally and merges them back on its
  * next sync.
  */
-export async function syncSpaceData(spaceId: string): Promise<{ pulled: boolean; pushed: boolean }> {
+export async function syncSpaceData(spaceId: string): Promise<{ spaceId: string; pulled: boolean; pushed: boolean }> {
   let pulled = false
   for (let attempt = 0; attempt < 3; attempt++) {
     const space = useStore.getState().spaces.find((x) => x.id === spaceId) as Space
@@ -78,6 +78,12 @@ export async function syncSpaceData(spaceId: string): Promise<{ pulled: boolean;
     let remote: SpaceFile | null = null
     if (m) {
       remote = await download(email, m.id)
+      // another device (or the browser vs. the Home Screen app) set this account up first: use its identity
+      if (remote.space?.id && remote.space.id !== spaceId) {
+        useStore.getState().rekeySpace(spaceId, remote.space.id)
+        spaceId = remote.space.id
+      }
+      await adoptSpaceInfo(spaceId, remote.space, email)
       const { patch, changed } = mergeSpaceFile(useStore.getState(), remote, spaceId)
       if (Object.keys(patch).length) useStore.getState().applyRemote(patch)
       pulled ||= changed
@@ -87,7 +93,7 @@ export async function syncSpaceData(spaceId: string): Promise<{ pulled: boolean;
     const local = buildSpaceFile(s, s.spaces.find((x) => x.id === spaceId)!)
     if (remote && fileFingerprint(local) === fileFingerprint(remote)) {
       s.patchSpace(spaceId, { driveFileId: m!.id, lastDataSync: new Date().toISOString() })
-      return { pulled, pushed: false }
+      return { spaceId, pulled, pushed: false }
     }
     if (m) {
       const now = await meta(email, m.id)
@@ -95,7 +101,36 @@ export async function syncSpaceData(spaceId: string): Promise<{ pulled: boolean;
     }
     const saved = m ? await update(email, m.id, local) : await create(email, local)
     s.patchSpace(spaceId, { driveFileId: saved.id, lastDataSync: new Date().toISOString() })
-    return { pulled, pushed: true }
+    return { spaceId, pulled, pushed: true }
   }
   throw new Error('The space kept changing while saving; will retry shortly')
+}
+
+/**
+ * Space details live in the file so every device agrees:
+ * - name/icon/color/shared: the latest change wins;
+ * - calendar: the first one recorded wins. If this device made its own (e.g. the Home Screen app and
+ *   the browser each set up the account before either had synced), adopt the recorded one and delete
+ *   the duplicate, which is a calendar Casebook created, so it's ours to remove.
+ */
+async function adoptSpaceInfo(spaceId: string, r: SpaceFile['space'] | undefined, email: string) {
+  if (!r) return
+  const sp = useStore.getState().spaces.find((x) => x.id === spaceId)
+  if (!sp) return
+  const patch: Partial<Space> = {}
+  if ((r.metaUpdatedAt ?? '') > (sp.metaUpdatedAt ?? ''))
+    Object.assign(patch, { name: r.name, icon: r.icon, color: r.color, shared: r.shared, metaUpdatedAt: r.metaUpdatedAt })
+  let duplicate: string | null = null
+  if (r.calendarId && r.calendarId !== sp.calendarId) {
+    duplicate = sp.calendarId ?? null
+    Object.assign(patch, { calendarId: r.calendarId, calSynced: {} })
+  }
+  if (Object.keys(patch).length) useStore.getState().patchSpace(spaceId, patch)
+  if (duplicate) {
+    try {
+      await gapi(email, `/calendars/${encodeURIComponent(duplicate)}`, { method: 'DELETE' })
+    } catch {
+      /* already gone, or no calendar permission yet: harmless */
+    }
+  }
 }

@@ -2559,3 +2559,7 @@ html.modal-open body {
     flex: 1 1 200px;
   }
 }
+
+.space-hint {
+  margin: 8px 0 0 50px;
+}

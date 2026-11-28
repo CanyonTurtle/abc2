@@ -131,6 +131,8 @@ interface Actions {
   // spaces
   upsertSpace: (sp: Space) => void
   patchSpace: (id: string, patch: Partial<Space> | ((sp: Space) => Partial<Space>)) => void
+  /** give a space the identity another device already uses for the same account */
+  rekeySpace: (from: string, to: string) => void
   /** forget a space on this device; its records are removed here (they stay in that account) or kept on this device */
   removeSpace: (id: string, keepRecords: boolean) => void
   setDefaultSpace: (id: string) => void
@@ -298,8 +300,31 @@ export const useStore = create<Store>()(
         rawSet((s) => ({ spaces: s.spaces.some((x) => x.id === sp.id) ? s.spaces.map((x) => (x.id === sp.id ? sp : x)) : [...s.spaces, sp] })),
       patchSpace: (id, patch) =>
         rawSet((s) => ({
-          spaces: s.spaces.map((x) => (x.id === id ? { ...x, ...(typeof patch === 'function' ? patch(x) : patch) } : x)),
+          spaces: s.spaces.map((x) => {
+            if (x.id !== id) return x
+            const p = typeof patch === 'function' ? patch(x) : patch
+            // name/icon/color/shared are shared with every device using this account
+            const meta = (['name', 'icon', 'color', 'shared'] as const).some((k) => k in p && p[k] !== x[k])
+            return { ...x, ...p, ...(meta && !('metaUpdatedAt' in p) ? { metaUpdatedAt: stampTime() } : {}) }
+          }),
         })),
+      rekeySpace: (from, to) =>
+        rawSet((s) => {
+          if (from === to || from === 'local') return s
+          const rk = <T extends { space?: string }>(list: T[]) => list.map((r) => (r.space === from ? { ...r, space: to } : r))
+          return {
+            spaces: s.spaces.map((x) => (x.id === from ? { ...x, id: to } : x)),
+            defaultSpace: s.defaultSpace === from ? to : s.defaultSpace,
+            entities: rk(s.entities),
+            events: rk(s.events),
+            notes: rk(s.notes),
+            links: rk(s.links),
+            goalLogs: rk(s.goalLogs),
+            dayNotes: Object.fromEntries(Object.entries(s.dayNotes).map(([d, n]) => [d, n.space === from ? { ...n, space: to } : n])),
+            deleted: Object.fromEntries(Object.entries(s.deleted).map(([k, t]) => [k, t.space === from ? { ...t, space: to } : t])),
+            views: s.views.map((v) => (v.filter.spaces?.includes(from) ? { ...v, filter: { ...v.filter, spaces: v.filter.spaces.map((x) => (x === from ? to : x)) } } : v)),
+          }
+        }),
       removeSpace: (id, keepRecords) =>
         rawSet((s) => {
           if (id === 'local') return s

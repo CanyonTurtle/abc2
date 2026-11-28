@@ -11,7 +11,7 @@ import type { DayNote, Space, Tombstones } from '../types'
  */
 export interface SpaceFile {
   format: 1
-  space: Pick<Space, 'id' | 'name' | 'icon' | 'color' | 'shared'>
+  space: Pick<Space, 'id' | 'name' | 'icon' | 'color' | 'shared' | 'metaUpdatedAt'> & { calendarId?: string | null }
   savedAt: string
   records: { [K in SyncedCollection]: Data[K] } & { dayNotes: (DayNote & { id: string })[] }
   deleted: Record<string, string>
@@ -32,7 +32,15 @@ export function buildSpaceFile(s: Data, space: Space): SpaceFile {
   for (const [key, t] of Object.entries(s.deleted)) if (t.space === space.id || t.space === '*') deleted[key] = t.at
   return {
     format: 1,
-    space: { id: space.id, name: space.name, icon: space.icon, color: space.color, shared: space.shared },
+    space: {
+      id: space.id,
+      name: space.name,
+      icon: space.icon,
+      color: space.color,
+      shared: space.shared,
+      metaUpdatedAt: space.metaUpdatedAt,
+      calendarId: space.calendarId ?? null,
+    },
     savedAt: new Date().toISOString(),
     records,
     deleted,

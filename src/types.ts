@@ -226,6 +226,8 @@ export interface Space {
   driveFileId?: string | null
   lastDataSync?: string | null
   lastCalSync?: string | null
+  /** when name/icon/color/shared last changed (these sync, latest change wins) */
+  metaUpdatedAt?: string
 }
 
 /** A deletion (or move away) that must reach other devices: collection:id → when, and from which space. */
