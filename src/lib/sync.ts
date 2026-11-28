@@ -134,7 +134,12 @@ export function calendarPlan(s: Data, space: Space, now = new Date()) {
 function inSpace(s: Data, calUid: string, spaceId: string) {
   const [kind, rest] = calUid.split(/-(.+)/)
   const id = rest.replace(/@casebook$/, '')
-  const r = kind === 'event' ? s.events.find((e) => e.id === id) : s.entities.find((e) => e.id === id)
+  const r =
+    kind === 'event'
+      ? s.events.find((e) => e.id === id)
+      : kind === 'routine'
+        ? s.routines.find((x) => x.id === id.split('~')[0])
+        : s.entities.find((e) => e.id === id)
   return !!r && spaceOf(r) === spaceId
 }
 

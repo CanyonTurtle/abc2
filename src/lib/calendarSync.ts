@@ -4,6 +4,7 @@ import type { CalEvent, Entity, EventKind } from '../types'
 import { deepLink } from './deeplink'
 import { fieldText } from './fields'
 import { kindOf } from './outcomes'
+import { occurrences } from './routines'
 import { buildCalendar, hash, veventLines, type IcsAlarm, type IcsEvent } from './ics'
 
 /** One item as it would be written to the calendar, plus its fingerprint. */
@@ -191,6 +192,33 @@ export function exportItems(s: Data, now = new Date(), space?: string): ExportIt
       )
     }
 
+  // planning routines: one entry per occurrence, opening the session
+  for (const r of s.routines ?? []) {
+    if (!r.calendar || (space && spaceOf(r) !== space)) continue
+    for (const start of occurrences(r.cadence, from, to)) {
+      const key = format(start, 'yyyy-MM-dd')
+      const title = `${r.icon} ${r.name}`
+      const link = deepLink(`/routines/${encodeURIComponent(r.id)}`, title)
+      const steps = r.steps.map((st, i) => `${i + 1}. ${st.title}`)
+      push(
+        'event',
+        {
+          uid: `routine-${r.id}~${key}@casebook`,
+          sequence: 0,
+          title,
+          start,
+          end: new Date(start.getTime() + (r.minutes ?? 30) * 60000),
+          description: [...steps, '', `Start in Casebook: ${link}`].join('\n'),
+          url: link,
+          alarms: s.notify.defaultEvent.map((m) => ({ minutesBefore: m, text: title })),
+        },
+        r.icon,
+        r.name,
+        r.color,
+      )
+    }
+  }
+
   return out.sort((a, b) => a.start.getTime() - b.start.getTime())
 }
 
@@ -213,6 +241,7 @@ export function stillExists(s: Data, uid: string) {
   const [kind, rest] = uid.split(/-(.+)/)
   const id = rest.replace(/@casebook$/, '')
   if (kind === 'event') return s.events.some((e) => e.id === id)
+  if (kind === 'routine') return s.routines.some((r) => r.id === id.split('~')[0] && r.calendar)
   const t = s.entities.find((e) => e.id === id)
   return !!t && (!!t.fields.start || !!t.fields.due)
 }

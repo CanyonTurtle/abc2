@@ -10,6 +10,8 @@ import { Planner } from './screens/Planner'
 import { Library } from './screens/Library'
 import { Settings } from './screens/Settings'
 import { Types } from './screens/Types'
+import { Routines } from './screens/Routines'
+import { Session } from './screens/Session'
 
 export default function App({ openedFromLink = null }: { openedFromLink?: DeepLink | null }) {
   return (
@@ -24,6 +26,8 @@ export default function App({ openedFromLink = null }: { openedFromLink?: DeepLi
             <Route path="/entities" element={<LegacyLibrary />} />
             <Route path="/entities/:id" element={<EntityDetail />} />
             <Route path="/types" element={<Types />} />
+            <Route path="/routines" element={<Routines />} />
+            <Route path="/routines/:id" element={<Session />} />
             <Route path="/settings" element={<Settings />} />
             <Route path="*" element={<Navigate to="/" replace />} />
           </Routes>
@@ -57,6 +61,10 @@ function Nav() {
         <NavLink to="/goals" className="nav-item">
           <span className="nav-icon">🎯</span>
           <span>Goals</span>
+        </NavLink>
+        <NavLink to="/routines" className="nav-item">
+          <span className="nav-icon">🧭</span>
+          <span>Routines</span>
         </NavLink>
         <NavLink
           to="/library"

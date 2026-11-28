@@ -39,6 +39,7 @@ import { overallStatus, syncAll, useSyncStatus } from '../lib/sync'
 import { WEEK_OPTS } from '../lib/goals'
 import { linkedIds, lookOf, typeOf, useStore } from '../store'
 import { eventStatus, kindOf, OUTCOME_LABEL, OUTCOME_MARK } from '../lib/outcomes'
+import { routineState } from '../lib/routines'
 import type { CalEvent, Entity } from '../types'
 
 const HOUR_PX = 52
@@ -448,6 +449,7 @@ export function Planner() {
       </header>
 
       {entities.length === 0 && events.length === 0 && <Welcome />}
+      <RoutinesDue />
 
       <div className="week-strip">
         {week.map((d) => (
@@ -852,6 +854,30 @@ function SyncButton() {
       <span className="sync-label">{label}</span>
       {pending > 0 && st !== 'syncing' && <span className="sync-badge">{pending}</span>}
     </button>
+  )
+}
+
+/** Routines whose time has come this period (and aren't finished). */
+function RoutinesDue() {
+  const routines = useStore((s) => s.routines)
+  const sessions = useStore((s) => s.sessions)
+  const due = routines
+    .map((r) => ({ r, st: routineState(r, sessions) }))
+    .filter(({ st }) => st.state === 'due' || st.state === 'inProgress')
+  if (!due.length) return null
+  return (
+    <div className="routines-due">
+      {due.map(({ r, st }) => (
+        <Link key={r.id} to={`/routines/${r.id}`} className="routine-due" style={{ '--c': r.color } as CSSProperties}>
+          <span aria-hidden>{r.icon}</span>
+          <span className="grow">
+            <b>{r.name}</b>{' '}
+            <span className="muted small">{st.state === 'inProgress' ? `· step ${(st.session?.step ?? 0) + 1} of ${r.steps.length}` : '· time to plan'}</span>
+          </span>
+          <span className="btn small primary">{st.state === 'inProgress' ? 'Resume' : 'Start'}</span>
+        </Link>
+      ))}
+    </div>
   )
 }
 

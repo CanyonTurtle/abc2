@@ -2868,3 +2868,216 @@ li.st-cancelled .tl-title > :not(.tl-outcome),
 li.st-missed .tl-title > :not(.tl-outcome) {
   opacity: 0.6;
 }
+
+/* ---------- routines & planning sessions ---------- */
+.routine-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+.routine-top,
+.routine-status {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.routine-status {
+  margin-top: 10px;
+  flex-wrap: wrap;
+}
+.routine-card .result-icon {
+  background: color-mix(in srgb, var(--c) 15%, transparent);
+}
+.pill.st-due,
+.pill.st-inProgress {
+  background: color-mix(in srgb, var(--c) 22%, transparent);
+  font-weight: 600;
+}
+.cadence-row label {
+  flex: 1 1 110px;
+}
+.step-editor {
+  margin: 0;
+  padding-left: 22px;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+.step-edit {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.step-edit .row {
+  align-items: center;
+  gap: 6px;
+}
+.step-kind {
+  width: 24px;
+  text-align: center;
+}
+.add-steps {
+  gap: 6px;
+}
+label.inline {
+  display: inline-flex;
+  flex-direction: row-reverse;
+  align-items: center;
+  gap: 6px;
+}
+.session-head {
+  display: flex;
+  gap: 12px;
+  align-items: center;
+  margin-bottom: 10px;
+}
+.session-head h1 {
+  margin: 0;
+}
+.session-head .result-icon {
+  background: color-mix(in srgb, var(--c) 15%, transparent);
+}
+.step-dots {
+  display: flex;
+  gap: 6px;
+  margin: 4px 0 14px;
+  flex-wrap: wrap;
+}
+.step-dot {
+  width: 22px;
+  height: 6px;
+  border-radius: 3px;
+  border: none;
+  padding: 0;
+  background: color-mix(in srgb, var(--text) 14%, transparent);
+  cursor: pointer;
+}
+.step-dot.past {
+  background: color-mix(in srgb, var(--c) 55%, transparent);
+}
+.step-dot.cur {
+  background: var(--c);
+  width: 34px;
+}
+.step-card h2 {
+  margin: 2px 0 6px;
+}
+.guidance {
+  color: var(--muted, #666);
+  border-left: 3px solid color-mix(in srgb, var(--c) 50%, transparent);
+  padding: 2px 0 2px 10px;
+  margin: 0 0 14px;
+  white-space: pre-wrap;
+}
+.step-nav {
+  display: flex;
+  gap: 8px;
+  margin-top: 18px;
+  align-items: center;
+  flex-wrap: wrap;
+}
+textarea.reflect {
+  width: 100%;
+}
+.review-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+.review-list > li {
+  padding: 8px 0;
+  border-bottom: 1px solid var(--border);
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.review-list > li.handled .review-label {
+  opacity: 0.5;
+}
+.review-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.review-label {
+  flex: 1 1 180px;
+  min-width: 0;
+}
+.review-label a {
+  color: inherit;
+  text-decoration: none;
+}
+.review-actions {
+  display: flex;
+  gap: 4px;
+  align-items: center;
+  flex-wrap: wrap;
+}
+.done-btn.on {
+  color: var(--accent);
+  font-weight: 700;
+}
+.quick-task {
+  display: flex;
+  gap: 6px;
+  align-items: center;
+}
+.quick-task input {
+  flex: 1;
+  min-width: 0;
+}
+.goal-bar {
+  display: block;
+  height: 4px;
+  border-radius: 2px;
+  margin-top: 4px;
+  background: color-mix(in srgb, var(--text) 10%, transparent);
+  overflow: hidden;
+}
+.goal-bar i {
+  display: block;
+  height: 100%;
+  background: var(--c);
+}
+.goal-plan {
+  width: 100%;
+}
+.last-said {
+  margin: 8px 0;
+  padding: 8px 12px;
+  border-radius: 10px;
+  background: color-mix(in srgb, var(--c) 8%, transparent);
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.planned-list li {
+  padding: 3px 0;
+}
+.planned-list li.ok {
+  opacity: 0.75;
+}
+.routines-due {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin-bottom: 12px;
+}
+.routine-due {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 10px 12px;
+  border-radius: 12px;
+  text-decoration: none;
+  color: var(--text);
+  background: color-mix(in srgb, var(--c) 12%, var(--card, #fff));
+  border: 1px solid color-mix(in srgb, var(--c) 35%, transparent);
+}
+.history-list li {
+  padding: 6px 0;
+}

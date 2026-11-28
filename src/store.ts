@@ -15,6 +15,8 @@ import type {
   DayNote,
   ImportBatch,
   EventKind,
+  PlanSession,
+  Routine,
   Space,
   Tombstones,
 } from './types'
@@ -74,6 +76,9 @@ export interface Data {
   types: EntityType[]
   /** kinds of event (Workout, Time together…), shared by every space */
   eventKinds: EventKind[]
+  /** planning routines and their sessions */
+  routines: Routine[]
+  sessions: PlanSession[]
   entities: Entity[]
   notes: Note[]
   events: CalEvent[]
@@ -147,6 +152,9 @@ interface Actions {
   applyRemote: (patch: Partial<Data>) => void
   // data
   importData: (d: Data) => void
+  upsertRoutine: (r: Routine) => void
+  deleteRoutine: (id: string) => void
+  upsertSession: (s: PlanSession) => void
   upsertKind: (k: EventKind) => void
   /** delete a kind; its events keep their details but lose the kind */
   deleteKind: (id: string) => void
@@ -164,6 +172,8 @@ export type Store = Data & Actions
 const emptyData = (): Data => ({
   types: BUILTIN_TYPES,
   eventKinds: STARTER_KINDS,
+  routines: [],
+  sessions: [],
   entities: [],
   notes: [],
   events: [],
@@ -203,6 +213,12 @@ export const useStore = create<Store>()(
             ? s.types.map((x) => (x.id === t.id ? normalizeType(t) : x))
             : [...s.types, normalizeType(t)],
         })),
+      upsertRoutine: (r) =>
+        set((s) => ({ routines: s.routines.some((x) => x.id === r.id) ? s.routines.map((x) => (x.id === r.id ? r : x)) : [...s.routines, r] })),
+      deleteRoutine: (id) =>
+        set((s) => ({ routines: s.routines.filter((x) => x.id !== id), sessions: s.sessions.filter((x) => x.routineId !== id) })),
+      upsertSession: (ps) =>
+        set((s) => ({ sessions: s.sessions.some((x) => x.id === ps.id) ? s.sessions.map((x) => (x.id === ps.id ? ps : x)) : [...s.sessions, ps] })),
       upsertKind: (k) =>
         set((s) => ({
           eventKinds: s.eventKinds.some((x) => x.id === k.id) ? s.eventKinds.map((x) => (x.id === k.id ? k : x)) : [...s.eventKinds, k],
@@ -395,6 +411,8 @@ export const useStore = create<Store>()(
           ...d,
           types: normalizeTypes(d.types ?? []),
           eventKinds: d.eventKinds ?? s.eventKinds,
+          routines: d.routines ?? s.routines,
+          sessions: d.sessions ?? s.sessions,
           entities: (d.entities ?? []).map(normalizeEntity),
           imports: s.imports,
           dayNotes: normalizeDayNotes(d.dayNotes),
@@ -446,6 +464,8 @@ export const useStore = create<Store>()(
       partialize: (s) => ({
         types: s.types,
         eventKinds: s.eventKinds,
+        routines: s.routines,
+        sessions: s.sessions,
         entities: s.entities,
         notes: s.notes,
         events: s.events,
@@ -472,6 +492,8 @@ export const useStore = create<Store>()(
           ...p,
           types: normalizeTypes(p.types ?? current.types),
           eventKinds: p.eventKinds ?? STARTER_KINDS,
+          routines: p.routines ?? [],
+          sessions: p.sessions ?? [],
           entities: (p.entities ?? current.entities).map(normalizeEntity),
           imports: p.imports ?? [],
           dayNotes: normalizeDayNotes(p.dayNotes ?? current.dayNotes),
@@ -518,6 +540,8 @@ export function exportData(): Data {
   return {
     types: s.types,
     eventKinds: s.eventKinds,
+    routines: s.routines,
+    sessions: s.sessions,
     entities: s.entities,
     notes: s.notes,
     events: s.events,
@@ -541,7 +565,7 @@ export function exportData(): Data {
 /* ---------- change stamping (local edits → sync metadata) ---------- */
 
 /** Collections that sync. Types and views are shared by every space ("*"). */
-export const SYNCED = ['entities', 'events', 'notes', 'links', 'goalLogs', 'types', 'views', 'eventKinds'] as const
+export const SYNCED = ['entities', 'events', 'notes', 'links', 'goalLogs', 'types', 'views', 'eventKinds', 'routines', 'sessions'] as const
 export type SyncedCollection = (typeof SYNCED)[number]
 export const SPACELESS: ReadonlySet<SyncedCollection> = new Set(['types', 'views', 'eventKinds'])
 
@@ -562,6 +586,8 @@ function defaultSpaceFor(col: SyncedCollection, r: Rec, s: Data): string {
   const byId = (id: string) => s.entities.find((e) => e.id === id)
   if (col === 'notes') return spaceOf(byId((r as unknown as Note).entityId) ?? { space: s.defaultSpace })
   if (col === 'goalLogs') return spaceOf(byId((r as unknown as GoalLog).goalId) ?? { space: s.defaultSpace })
+  // a session lives with its routine, so planning together in a shared space stays shared
+  if (col === 'sessions') return spaceOf(s.routines.find((x) => x.id === (r as unknown as PlanSession).routineId) ?? { space: s.defaultSpace })
   if (col === 'links') {
     const l = r as unknown as Link
     return linkSpace(s, byId(l.a), byId(l.b))

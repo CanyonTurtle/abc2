@@ -325,3 +325,83 @@ export interface Space {
 
 /** A deletion (or move away) that must reach other devices: collection:id → when, and from which space. */
 export type Tombstones = Record<string, { at: string; space: string }>
+
+/* ---------- routines: structured planning on a cadence ---------- */
+
+export interface Cadence {
+  unit: 'day' | 'week' | 'month'
+  /** week: 0 = Sunday … 6 = Saturday */
+  weekday?: number
+  /** month: 1–28 */
+  monthDay?: number
+  /** HH:MM */
+  time: string
+}
+
+/** Where a review step's list comes from. */
+export type ReviewSource =
+  | { type: 'view'; viewId: string }
+  | { type: 'birthdays'; days: number }
+  | { type: 'noContact'; days: number }
+  | { type: 'openTasks' }
+  | { type: 'awaiting' }
+  | { type: 'upcoming'; days: number }
+  | { type: 'deadlines'; days: number }
+
+export type StepKind = 'reflect' | 'checklist' | 'review' | 'goals' | 'lastTime'
+
+export interface RoutineStep {
+  id: string
+  kind: StepKind
+  title: string
+  /** the "handbook" text: what to consider and why */
+  guidance?: string
+  /** checklist items */
+  items?: string[]
+  /** review: what to list */
+  source?: ReviewSource
+}
+
+export interface Routine {
+  batch?: string
+  id: string
+  name: string
+  icon: string
+  color: string
+  cadence: Cadence
+  /** put each occurrence in this space's Casebook calendar, as the reminder */
+  calendar?: boolean
+  /** minutes the calendar entry blocks */
+  minutes?: number
+  steps: RoutineStep[]
+  space?: string
+  updatedAt?: string
+}
+
+export interface StepAnswer {
+  text?: string
+  /** checklist: items ticked */
+  checked?: string[]
+  /** review/goals: items dealt with (by id) */
+  handled?: string[]
+  /** goals: what you'll do this period, per goal */
+  notes?: Record<string, string>
+}
+
+/** One run of a routine for one period; resumable until finished. */
+export interface PlanSession {
+  batch?: string
+  id: string
+  routineId: string
+  /** first day of the period, YYYY-MM-DD */
+  period: string
+  startedAt: string
+  completedAt?: string
+  /** step to resume at */
+  step: number
+  answers: Record<string, StepAnswer>
+  /** tasks and events created during the session */
+  created: string[]
+  space?: string
+  updatedAt?: string
+}
