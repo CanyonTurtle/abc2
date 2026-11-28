@@ -4,6 +4,7 @@ import { COLORS } from './palette'
 import { isApplyingRemote, spaceOf, uid, useStore, type Data } from '../store'
 import type { Space } from '../types'
 import { exportItems, stillExists, type ExportItem } from './calendarSync'
+import { pullCalendar, snapOf } from './calendarPull'
 import { readSpaceFile, syncSpaceData } from './driveSync'
 import { currentToken, gapi, GoogleError, onTokenChange, signIn, signInWithRedirect, signOut } from './google'
 
@@ -86,9 +87,10 @@ export function toGoogleEvent(i: ExportItem) {
   const day = (d: Date) => format(d, 'yyyy-MM-dd')
   let start, end
   if (e.allDay) {
-    const endDay = day(e.end) === day(e.start) ? addDays(startOfDay(e.start), 1) : e.end
+    // Google's end date is exclusive: the day after the last day (unless already given as a midnight)
+    const endEx = e.end > e.start && format(e.end, 'HH:mm') === '00:00' ? e.end : addDays(startOfDay(e.end), 1)
     start = { date: day(e.start) }
-    end = { date: day(endDay) }
+    end = { date: day(endEx) }
   } else {
     start = { dateTime: e.start.toISOString(), timeZone: tz() }
     end = { dateTime: e.end.toISOString(), timeZone: tz() }
@@ -96,7 +98,7 @@ export function toGoogleEvent(i: ExportItem) {
   const overrides = e.alarms
     .map((a) => Math.round(a.at ? (e.start.getTime() - a.at.getTime()) / 60000 : (a.minutesBefore ?? 0)))
     .filter((m) => m >= 0 && m <= 40320)
-  return {
+  const body = {
     id: googleEventId(i.uid),
     status: 'confirmed',
     summary: e.title,
@@ -108,15 +110,21 @@ export function toGoogleEvent(i: ExportItem) {
     colorId: nearestGoogleColor(i.color),
     reminders: { useDefault: false, overrides: [...new Set(overrides)].slice(0, 5).map((minutes) => ({ method: 'popup', minutes })) },
     source: e.url ? { title: 'Open in Casebook', url: e.url } : undefined,
-    extendedProperties: { private: { casebook: i.uid } },
+    extendedProperties: { private: { casebook: i.uid } as Record<string, string> },
   }
+  // what we wrote, so edits made in Google can be told apart (see calendarPull)
+  Object.assign(body.extendedProperties.private, snapOf(body))
+  return body
 }
+
+/** Bump to rewrite every entry once (e.g. when the written format changes). */
+const PUSH_V = 'v2:'
 
 /** Calendar entries a space needs to add/update/remove. */
 export function calendarPlan(s: Data, space: Space, now = new Date()) {
   const items = exportItems(s, now, space.id)
   const synced = space.calSynced ?? {}
-  const upserts = items.filter((i) => synced[i.uid]?.h !== i.hash)
+  const upserts = items.filter((i) => synced[i.uid]?.h !== PUSH_V + i.hash)
   const current = new Set(items.map((i) => i.uid))
   // gone, or moved to another space; items that merely scrolled into the past stay
   const deletes = Object.keys(synced).filter((u) => !current.has(u) && (!stillExists(s, u) || !inSpace(s, u, space.id)))
@@ -149,6 +157,8 @@ function pendingFor(s: Data, space: Space): number {
 /* ---------- calendar per space ---------- */
 
 const verifiedCal = new Set<string>()
+const CAL_DESCRIPTION =
+  'Events and tasks from Casebook. Edits here (times, titles, reminders, deleting) sync back to Casebook; new events added here become Casebook events.'
 
 /** Make sure the space has a calendar; `created` = we just made one (record it in Drive right away). */
 async function ensureCalendar(space: Space): Promise<{ id: string; created: boolean }> {
@@ -156,7 +166,9 @@ async function ensureCalendar(space: Space): Promise<{ id: string; created: bool
   if (space.calendarId && verifiedCal.has(space.calendarId)) return { id: space.calendarId, created: false }
   if (space.calendarId) {
     try {
-      await gapi(email, `/calendars/${encodeURIComponent(space.calendarId)}`)
+      const cal = await gapi<{ description?: string }>(email, `/calendars/${encodeURIComponent(space.calendarId)}`)
+      if (cal.description?.includes('overwritten'))
+        await gapi(email, `/calendars/${encodeURIComponent(space.calendarId)}`, { method: 'PATCH', body: JSON.stringify({ description: CAL_DESCRIPTION }) })
       verifiedCal.add(space.calendarId)
       return { id: space.calendarId, created: false }
     } catch (e) {
@@ -167,7 +179,7 @@ async function ensureCalendar(space: Space): Promise<{ id: string; created: bool
     method: 'POST',
     body: JSON.stringify({
       summary: space.shared ? `Casebook · ${space.name}` : 'Casebook',
-      description: 'Events and tasks from Casebook. Managed by the app: changes made here are overwritten by the next sync.',
+      description: CAL_DESCRIPTION,
       timeZone: tz(),
     }),
   })
@@ -180,6 +192,15 @@ async function syncCalendar(spaceId: string) {
   const s0 = useStore.getState()
   const space0 = s0.spaces.find((x) => x.id === spaceId)!
   const { id: calId } = await ensureCalendar(space0)
+  // Google → Casebook first, so the write below carries both sides' changes
+  const pulled = await pullCalendar(spaceId, calId)
+  if (pulled.rewrite.length || pulled.forget.length)
+    useStore.getState().patchSpace(spaceId, (sp) => {
+      const m = { ...(sp.calSynced ?? {}) }
+      for (const u of pulled.rewrite) if (m[u]) m[u] = { ...m[u], h: '' }
+      for (const u of pulled.forget) delete m[u]
+      return { calSynced: m }
+    })
   const space = useStore.getState().spaces.find((x) => x.id === spaceId)!
   const email = space.email!
   const before = space.calSynced ?? {}
@@ -205,7 +226,7 @@ async function syncCalendar(spaceId: string) {
         else if (!known && e.status === 409) await update()
         else throw e
       }
-      mark((m) => (m[i.uid] = { h: i.hash, start: i.start.toISOString(), title: i.label }))
+      mark((m) => (m[i.uid] = { h: PUSH_V + i.hash, start: i.start.toISOString(), title: i.label }))
     }),
     ...deletes.map((u) => async () => {
       try {

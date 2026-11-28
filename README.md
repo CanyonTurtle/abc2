@@ -76,8 +76,14 @@ reminders from, and allow notifications. Calendar links open in Safari (iOS does
 links); sign in there too and it works like another device.
 
 All-day events remind the day before at your "all-day time" (default 9:00); "any time" tasks appear as a short
-entry at that time on their day. Changes made inside a Casebook calendar in Google are overwritten by the next
-sync (calendars are one-way; records sync both ways through Drive).
+entry at that time on their day.
+
+Calendars sync **both ways**. Edits made to a Casebook calendar in Google Calendar (or the iPhone Calendar app)
+come back on the next sync: moving or resizing an entry, renaming it, changing its reminders or location, and
+ticking a task's ☐ to ✅. Deleting an event deletes it in Casebook; deleting a task's entry only unschedules the
+task. Events created directly in a Casebook calendar become Casebook events in that space. Repeating events and
+description edits stay Google-only. If the record also changed in Casebook after the Google edit, Casebook's
+version wins.
 
 ## Install & offline
 

@@ -223,6 +223,8 @@ export interface Space {
   calendar: boolean
   calendarId?: string | null
   calSynced?: Record<string, { h: string; start: string; title: string }>
+  /** where this device left off reading changes from the space's calendar (device-only) */
+  calPull?: { cal: string; token: string }
   driveFileId?: string | null
   lastDataSync?: string | null
   lastCalSync?: string | null
