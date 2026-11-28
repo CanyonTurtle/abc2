@@ -4,6 +4,11 @@ import './index.css'
 import App from './App.tsx'
 import { initPwa } from './components/PwaStatus'
 import { initViewport } from './lib/viewport'
+import { completeRedirectSignIn } from './lib/google'
+import { finishConnect, startAutoSync } from './lib/gcalSync'
+
+// back from Google's full-page sign-in? take the token out of the URL before the router sees it
+const fromGoogle = completeRedirectSignIn()
 
 initPwa()
 initViewport()
@@ -13,3 +18,6 @@ createRoot(document.getElementById('root')!).render(
     <App />
   </StrictMode>,
 )
+
+startAutoSync()
+if (fromGoogle) finishConnect().catch(() => {})

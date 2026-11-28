@@ -2306,3 +2306,124 @@ html.modal-open body {
   flex-wrap: nowrap;
   flex-shrink: 0;
 }
+
+/* ---------- settings ---------- */
+.settings-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 12px;
+  align-items: start;
+}
+@media (min-width: 900px) {
+  .settings-grid {
+    grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr);
+    gap: 16px;
+  }
+  .settings-grid .gcal-card {
+    grid-row: span 2;
+  }
+}
+.gcal-status {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 12px;
+  margin: 12px 0;
+  border-radius: 10px;
+  background: var(--surface-2);
+}
+.gcal-options {
+  margin-bottom: 10px;
+}
+.gcal-options label:not(.check),
+.stack-label {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  font-size: 0.82rem;
+  color: var(--muted);
+}
+.sync-pill.idle {
+  background: var(--accent-soft);
+  color: var(--accent);
+}
+.sync-pill.needs-auth,
+.sync-pill.error {
+  background: color-mix(in srgb, var(--warn) 18%, transparent);
+  color: var(--warn);
+}
+.form-error {
+  color: var(--danger);
+  margin-top: 8px;
+}
+.settings code {
+  font-size: 0.78rem;
+  background: var(--surface-2);
+  padding: 1px 5px;
+  border-radius: 4px;
+  word-break: break-all;
+}
+.reminders {
+  margin-top: 4px;
+}
+.reminders .label {
+  margin-top: 6px;
+}
+.reminder-chip {
+  --c: var(--warn);
+}
+.reminder-chip > span:first-child {
+  padding: 2px 4px 2px 10px !important;
+}
+.reminder-chip.is-default {
+  opacity: 0.75;
+}
+.reminders select {
+  max-width: 260px;
+}
+
+/* ---------- planner sync button ---------- */
+.sync-btn {
+  position: relative;
+  gap: 6px;
+  color: var(--muted);
+}
+.sync-btn.attention {
+  color: var(--warn);
+  border-color: color-mix(in srgb, var(--warn) 50%, var(--border));
+}
+.sync-label {
+  display: none;
+}
+.sync-badge {
+  position: absolute;
+  top: -6px;
+  right: -6px;
+  min-width: 18px;
+  height: 18px;
+  padding: 0 5px;
+  border-radius: 9px;
+  background: var(--warn);
+  color: #fff;
+  font-size: 0.7rem;
+  line-height: 18px;
+  font-weight: 700;
+}
+.spin {
+  display: inline-block;
+  animation: spin 1s linear infinite;
+}
+@keyframes spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+@media (min-width: 1100px) {
+  .sync-label {
+    display: inline;
+  }
+  .sync-btn .sync-badge {
+    display: none;
+  }
+}

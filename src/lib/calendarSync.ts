@@ -11,6 +11,8 @@ export interface ExportItem {
   /** for the UI */
   label: string
   icon: string
+  /** the record's color (from its own look or its first linked record) */
+  color: string
   start: Date
   kind: 'event' | 'task'
 }
@@ -25,12 +27,21 @@ export interface ExportDiff {
 
 const appUrl = (hashPath: string) => `${location.origin}${import.meta.env.BASE_URL}#${hashPath}`
 
-export const reminderLabel = (m: number, anyTime = false, allDayTime = '09:00') => {
-  if (m === 0) return anyTime ? `At ${fmtTime(allDayTime)}` : 'At start'
+/**
+ * `mode`: 'timed' (relative to start), 'anyTime' (task with no time: relative to the all-day time
+ * that day) or 'allDay' (all-day event: relative to the all-day time the day before).
+ */
+export const reminderLabel = (m: number, mode: 'timed' | 'anyTime' | 'allDay' = 'timed', allDayTime = '09:00') => {
+  if (mode === 'allDay') {
+    const t = fmtTime(allDayTime)
+    return m === 0 ? `Day before at ${t}` : `${shortOffset(m)} before ${t} the day before`
+  }
+  if (m === 0) return mode === 'anyTime' ? `At ${fmtTime(allDayTime)}` : 'At start'
   if (m % 1440 === 0) return `${m / 1440} day${m === 1440 ? '' : 's'} before`
   if (m % 60 === 0) return `${m / 60} hour${m === 60 ? '' : 's'} before`
   return `${m} min before`
 }
+const shortOffset = (m: number) => (m % 1440 === 0 ? `${m / 1440}d` : m % 60 === 0 ? `${m / 60}h` : `${m}m`)
 const fmtTime = (hhmm: string) => format(parseISO(`2000-01-01T${hhmm}`), 'h:mm a')
 
 /** Build everything that should be in the calendar for the export window. */
@@ -61,13 +72,26 @@ export function exportItems(s: Data, now = new Date()): ExportItem[] {
     return lines
   }
 
+  /**
+   * All-day items have no time of day, and calendar reminders can only point *before* the start
+   * (midnight), so an all-day reminder fires the day before at the "all-day time" (minus the offset).
+   */
   const allDayAlarm = (day: Date, minutesBefore: number, text: string): IcsAlarm => {
-    const at = parseISO(`${format(day, 'yyyy-MM-dd')}T${s.notify.allDayTime}`)
+    const at = parseISO(`${format(addDays(day, -1), 'yyyy-MM-dd')}T${s.notify.allDayTime}`)
     return { at: new Date(at.getTime() - minutesBefore * 60000), text }
   }
 
-  const push = (kind: ExportItem['kind'], event: IcsEvent, icon: string, label: string) =>
-    out.push({ uid: event.uid, hash: hash(veventLines(event).join('\n')), event, label, icon, start: event.start, kind })
+  const push = (kind: ExportItem['kind'], event: IcsEvent, icon: string, label: string, color: string) =>
+    out.push({
+      uid: event.uid,
+      hash: hash(veventLines(event).join('\n') + color),
+      event,
+      label,
+      icon,
+      color,
+      start: event.start,
+      kind,
+    })
 
   for (const ev of s.events as CalEvent[]) {
     const start = new Date(ev.start)
@@ -75,6 +99,7 @@ export function exportItems(s: Data, now = new Date()): ExportItem[] {
     if (end < from || start > to) continue
     const linked = people(ev.entityIds)
     const icon = linked[0] ? lookOf(s.types, linked[0]).icon : '🗓'
+    const color = linked[0] ? lookOf(s.types, linked[0]).color : '#1f6f5c'
     const offsets = ev.reminders ?? s.notify.defaultEvent
     const title = `${icon} ${ev.title}`
     const desc = [...context(linked, start), ...(ev.description ? ['', ev.description] : []), '', `Open in Casebook: ${appUrl('/?d=' + format(start, 'yyyy-MM-dd'))}`]
@@ -94,22 +119,27 @@ export function exportItems(s: Data, now = new Date()): ExportItem[] {
       },
       icon,
       ev.title,
+      color,
     )
   }
 
   if (s.calExport.includeTasks)
     for (const t of s.entities) {
       if (t.typeId !== 'task' || (!t.fields.start && !t.fields.due)) continue
+      // "any time" tasks become a short entry at the all-day time, so their reminder can fire that morning
       const timed = !!t.fields.start
-      const start = timed ? new Date(String(t.fields.start)) : parseISO(String(t.fields.due))
-      const end = timed ? new Date(start.getTime() + (Number(t.fields.duration) || 30) * 60000) : start
+      const start = timed
+        ? new Date(String(t.fields.start))
+        : parseISO(`${String(t.fields.due).slice(0, 10)}T${s.notify.allDayTime}`)
+      const end = new Date(start.getTime() + (timed ? Number(t.fields.duration) || 30 : 15) * 60000)
       if (end < from || start > to) continue
       const linked = people(linkedIds(s.links, t.id))
       const done = !!t.fields.done
       const icon = t.icon || (linked[0] ? lookOf(s.types, linked[0]).icon : '')
+      const color = t.color || (linked[0] ? lookOf(s.types, linked[0]).color : '#1f8a5c')
       const title = `${done ? '✅' : '☐'} ${icon ? icon + ' ' : ''}${t.title}`
       const offsets = done ? [] : (t.reminders ?? s.notify.defaultTask)
-      const meta = [`Task${t.fields.priority === 'High' ? ' · High priority' : ''}${done ? ' · done' : ''}`]
+      const meta = [`Task${t.fields.priority === 'High' ? ' · High priority' : ''}${done ? ' · done' : ''}${timed ? '' : ' · any time today'}`]
       const desc = [...meta, ...context(linked, start), '', `Open in Casebook: ${appUrl('/entities/' + t.id)}`]
       push(
         'task',
@@ -119,14 +149,14 @@ export function exportItems(s: Data, now = new Date()): ExportItem[] {
           title,
           start,
           end,
-          allDay: !timed,
           description: desc.join('\n').trim(),
           url: appUrl('/entities/' + t.id),
           transparent: true,
-          alarms: offsets.map((m) => (timed ? { minutesBefore: m, text: title } : allDayAlarm(start, m, title))),
+          alarms: offsets.map((m) => ({ minutesBefore: m, text: title })),
         },
         icon || '✅',
         t.title,
+        color,
       )
     }
 
@@ -148,7 +178,7 @@ export function diffExport(s: Data, now = new Date()): ExportDiff {
 }
 
 /** An item that merely scrolled out of the window (or out of "include tasks") isn't "removed". */
-function stillExists(s: Data, uid: string) {
+export function stillExists(s: Data, uid: string) {
   const [kind, rest] = uid.split(/-(.+)/)
   const id = rest.replace(/@casebook$/, '')
   if (kind === 'event') return s.events.some((e) => e.id === id)

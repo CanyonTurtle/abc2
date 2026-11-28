@@ -36,6 +36,8 @@ jobs:
         env:
           # e.g. "/abc2/" for a project site, "/" for a user/org site or custom domain
           BASE_PATH: ${{ steps.pages.outputs.base_path }}/
+          # optional: Settings → Secrets and variables → Actions → Variables → GOOGLE_CLIENT_ID
+          VITE_GOOGLE_CLIENT_ID: ${{ vars.GOOGLE_CLIENT_ID }}
 
       - name: SPA fallback
         run: cp dist/index.html dist/404.html

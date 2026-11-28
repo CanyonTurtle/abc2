@@ -3,6 +3,7 @@ import { useState } from 'react'
 import { Link } from 'react-router-dom'
 import { linkedIds, uid, useStore } from '../store'
 import type { CalEvent, Entity } from '../types'
+import { ReminderPicker } from './Reminders'
 import { EntityChip, EntityPicker, Modal } from './ui'
 
 export type ItemKind = 'event' | 'task'
@@ -81,6 +82,7 @@ export function PlanItemEditor({ target, onClose }: { target: EditTarget; onClos
   const [priority, setPriority] = useState(String(existingTask?.fields.priority ?? 'Normal'))
   const [done, setDone] = useState(!!existingTask?.fields.done)
   const [entityIds, setEntityIds] = useState<string[]>(initialLinks)
+  const [reminders, setReminders] = useState<number[] | undefined>(existingEvent ? existingEvent.reminders : existingTask?.reminders)
 
   const save = () => {
     const start = combine(date, allDay ? '00:00' : startT)
@@ -100,6 +102,7 @@ export function PlanItemEditor({ target, onClose }: { target: EditTarget; onClos
         location,
         description,
         entityIds,
+        reminders,
       })
     } else {
       const timeFields = noTime
@@ -111,6 +114,7 @@ export function PlanItemEditor({ target, onClose }: { target: EditTarget; onClos
         const becameDone = done && !existingTask.fields.done
         store.updateEntity(taskId, {
           title: t,
+          reminders,
           fields: {
             ...existingTask.fields,
             ...timeFields,
@@ -122,6 +126,7 @@ export function PlanItemEditor({ target, onClose }: { target: EditTarget; onClos
         })
       } else {
         taskId = store.createEntity('task', t, { done: false, due: date, priority, ...timeFields }).id
+        if (reminders !== undefined) store.updateEntity(taskId, { reminders })
       }
       // sync links to match the chips
       const before = new Set(initialLinks)
@@ -249,6 +254,15 @@ export function PlanItemEditor({ target, onClose }: { target: EditTarget; onClos
               <option>High</option>
             </select>
           </label>
+        )}
+        {!(kind === 'task' && done) && (
+          <ReminderPicker
+            value={reminders}
+            defaultValue={kind === 'task' ? store.notify.defaultTask : store.notify.defaultEvent}
+            onChange={setReminders}
+            mode={kind === 'task' ? (noTime ? 'anyTime' : 'timed') : allDay ? 'allDay' : 'timed'}
+            allDayTime={store.notify.allDayTime}
+          />
         )}
         <div className="field-block">
           <div className="label">Linked to</div>

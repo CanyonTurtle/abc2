@@ -9,6 +9,7 @@ import type {
   Link,
   Note,
   CalExportState,
+  GcalState,
   NotifySettings,
   SavedView,
 } from './types'
@@ -31,6 +32,15 @@ export const DEFAULT_CAL_EXPORT: CalExportState = {
   includeTasks: true,
   lastAt: null,
   items: {},
+}
+
+export const DEFAULT_GCAL: GcalState = {
+  clientId: '',
+  connected: false,
+  calendarId: null,
+  email: null,
+  lastSync: null,
+  synced: {},
 }
 
 export const uid = () =>
@@ -56,6 +66,7 @@ export interface Data {
   hiddenChips: string[]
   notify: NotifySettings
   calExport: CalExportState
+  gcal: GcalState
 }
 
 interface Actions {
@@ -89,6 +100,7 @@ interface Actions {
   // notifications
   setNotify: (patch: Partial<NotifySettings>) => void
   setCalExport: (patch: Partial<CalExportState>) => void
+  setGcal: (patch: Partial<GcalState> | ((g: GcalState) => Partial<GcalState>)) => void
   // planner
   setDayNote: (date: string, text: string) => void
   // data
@@ -113,6 +125,7 @@ const emptyData = (): Data => ({
   hiddenChips: [],
   notify: DEFAULT_NOTIFY,
   calExport: DEFAULT_CAL_EXPORT,
+  gcal: DEFAULT_GCAL,
 })
 
 export const useStore = create<Store>()(
@@ -217,6 +230,7 @@ export const useStore = create<Store>()(
       setChips: (chipOrder, hiddenChips) => set({ chipOrder, hiddenChips }),
       setNotify: (patch) => set((s) => ({ notify: { ...s.notify, ...patch } })),
       setCalExport: (patch) => set((s) => ({ calExport: { ...s.calExport, ...patch } })),
+      setGcal: (patch) => set((s) => ({ gcal: { ...s.gcal, ...(typeof patch === 'function' ? patch(s.gcal) : patch) } })),
 
       setDayNote: (date, text) => set((s) => ({ dayNotes: { ...s.dayNotes, [date]: text } })),
 
@@ -226,9 +240,11 @@ export const useStore = create<Store>()(
           ...d,
           notify: { ...DEFAULT_NOTIFY, ...(d.notify ?? {}) },
           calExport: { ...DEFAULT_CAL_EXPORT, ...(d.calExport ?? {}) },
+          gcal: get().gcal,
         }),
-      resetDemo: () => set(seedData()),
-      clearAll: () => set(emptyData()),
+      // keep the Google connection (and what it holds) when replacing data, so the next sync cleans up
+      resetDemo: () => set((s) => ({ ...seedData(), gcal: s.gcal })),
+      clearAll: () => set((s) => ({ ...emptyData(), gcal: s.gcal })),
     }),
     {
       name: 'casebook-v1',
@@ -247,6 +263,7 @@ export const useStore = create<Store>()(
         hiddenChips: s.hiddenChips,
         notify: s.notify,
         calExport: s.calExport,
+        gcal: s.gcal,
       }),
       // fill in settings added after the user's data was first saved
       merge: (persisted, current) => {
@@ -256,6 +273,7 @@ export const useStore = create<Store>()(
           ...p,
           notify: { ...DEFAULT_NOTIFY, ...(p.notify ?? {}) },
           calExport: { ...DEFAULT_CAL_EXPORT, ...(p.calExport ?? {}) },
+          gcal: { ...DEFAULT_GCAL, ...(p.gcal ?? {}) },
         }
       },
     },
@@ -298,6 +316,7 @@ export function exportData(): Data {
     hiddenChips: s.hiddenChips,
     notify: s.notify,
     calExport: s.calExport,
+    gcal: s.gcal,
   }
 }
 

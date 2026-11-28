@@ -167,3 +167,16 @@ export interface CalExportState {
   lastAt: string | null
   items: Record<string, { h: string; seq: number; start: string; title: string }>
 }
+
+/** Google Calendar sync settings and bookkeeping. */
+export interface GcalState {
+  /** OAuth client ID (from Google Cloud); falls back to the build-time VITE_GOOGLE_CLIENT_ID */
+  clientId: string
+  /** the user connected sync (stays true across token expiry) */
+  connected: boolean
+  calendarId: string | null
+  email: string | null
+  lastSync: string | null
+  /** what Google currently holds, per item UID */
+  synced: Record<string, { h: string; start: string; title: string }>
+}

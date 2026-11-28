@@ -32,6 +32,7 @@ import {
 import { useGoalStats } from '../components/GoalWidget'
 import { TaskRow } from '../components/TaskRow'
 import { Empty } from '../components/ui'
+import { syncNow, useSyncStatus } from '../lib/gcalSync'
 import { WEEK_OPTS } from '../lib/goals'
 import { linkedIds, lookOf, typeOf, useStore } from '../store'
 import type { CalEvent, Entity } from '../types'
@@ -401,6 +402,7 @@ export function Planner() {
             />
           </label>
           <span className="spacer" />
+          <SyncButton />
           <button className="btn wide-only" aria-label="New task" onClick={() => setEditing(draftTarget(nextSlot(), 30, [], 'task'))}>
             ＋ Task
           </button>
@@ -714,3 +716,43 @@ function GoalMini({ goal }: { goal: Entity }) {
   )
 }
 
+
+/** Google Calendar sync status; tap to sync (and to renew Google sign-in when it has expired). */
+function SyncButton() {
+  const connected = useStore((s) => s.gcal.connected)
+  const status = useSyncStatus()
+  const [err, setErr] = useState('')
+  if (!connected) return null
+  const pending = status.pending
+  const label =
+    status.state === 'syncing'
+      ? 'Syncing…'
+      : status.state === 'needs-auth'
+        ? 'Sign in to sync'
+        : status.state === 'error'
+          ? 'Sync failed'
+          : status.state === 'offline'
+            ? 'Offline'
+            : pending
+              ? `${pending} to sync`
+              : 'Synced'
+  const needsYou = status.state === 'needs-auth' || status.state === 'error'
+  return (
+    <button
+      className={'btn sync-btn ' + status.state + (needsYou ? ' attention' : '')}
+      title={err || status.message || `Google Calendar: ${label}`}
+      aria-label={`Google Calendar: ${label}`}
+      disabled={status.state === 'syncing'}
+      onClick={() => {
+        setErr('')
+        syncNow(true).catch((e: Error) => setErr(e.message))
+      }}
+    >
+      <span aria-hidden className={status.state === 'syncing' ? 'spin' : ''}>
+        {status.state === 'error' ? '⚠️' : status.state === 'syncing' ? '⟳' : '☁️'}
+      </span>
+      <span className="sync-label">{label}</span>
+      {pending > 0 && status.state !== 'syncing' && <span className="sync-badge">{pending}</span>}
+    </button>
+  )
+}

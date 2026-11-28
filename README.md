@@ -32,6 +32,42 @@ linked records, linked tasks, and a timeline of every past/upcoming calendar eve
 Data lives in the browser's `localStorage` (no server). Use **Data → Export** to back up or move devices.
 First launch loads demo data; **Data → Start fresh** clears it.
 
+## Google Calendar sync (setup)
+
+Casebook keeps a **Casebook** calendar in your Google account in sync with your events and tasks,
+including reminders (15 min before by default; per item in its editor). Google Calendar then
+notifies you on your phone, even when Casebook is closed. There's no Casebook server: the app talks
+to Google directly, and it can only see and change the calendar it creates
+(`calendar.app.created` scope, plus your email address for display).
+
+<a id="google-calendar-sync-setup"></a>
+### One-time setup: get an OAuth client ID (about 10 minutes, free)
+
+1. Open the [Google Cloud console](https://console.cloud.google.com/) and create a project (e.g. "Casebook").
+2. **APIs & Services → Library**: enable **Google Calendar API**.
+3. **Google Auth Platform → Branding**: app name "Casebook", your email as support and developer contact.
+   **Audience**: External, keep it in **Testing**, and add your own Google account under **Test users**.
+   **Data access**: add the scopes `.../auth/calendar.app.created` and `email`.
+4. **Google Auth Platform → Clients → Create client → Web application**:
+   - Authorized JavaScript origins: `https://canyonturtle.github.io` (add `http://localhost:5173` for local development)
+   - Authorized redirect URIs: `https://canyonturtle.github.io/abc2/` (used by the "full-page redirect" sign-in fallback)
+5. Copy the **Client ID** (`…apps.googleusercontent.com`) and either
+   - paste it in **Casebook → Settings → Google Calendar → Google OAuth client ID**, or
+   - build it in: GitHub repo **Settings → Secrets and variables → Actions → Variables** → `GOOGLE_CLIENT_ID`,
+     then re-run the deploy workflow. (A client ID isn't a secret.)
+6. In Casebook: **Settings → Connect Google Calendar**. Because the app is in Testing, Google shows
+   "Google hasn't verified this app" → *Continue*.
+
+**On your iPhone:** install the Google Calendar app, sign in, make sure the *Casebook* calendar is shown and
+notifications are allowed. (Or add your Google account under iOS Settings → Calendar → Accounts.)
+
+**How syncing works:** a few seconds after each change, while you're online and signed in. Google sign-ins last
+about an hour and need a tap to renew (browser rule), so after that the planner shows **Sign in to sync**;
+one tap renews and pushes everything waiting. Each item has a stable Google event ID, so edits update in place
+and deletions delete — no duplicates. All-day events remind the day before at your "all-day time" (default 9:00);
+"any time" tasks appear as a short entry at that time on their day. Changes made inside the Casebook calendar in
+Google are overwritten by the next sync (it's one-way).
+
 ## Install & offline
 
 Casebook is a **mobile-first PWA**. Open it on your phone and use *Add to Home Screen* (iOS Safari: Share → Add to
@@ -59,4 +95,4 @@ npm run dev      # http://localhost:5173
 npm run build    # static site in dist/ (hash routing, deploy anywhere)
 ```
 
-Stack: Vite, React 19, TypeScript, zustand (persisted store), react-router, date-fns.
+Stack: Vite, React 19, TypeScript, zustand (persisted store), react-router, date-fns. Google sync: Google Identity Services (token model) + Calendar API v3, called from the browser.
