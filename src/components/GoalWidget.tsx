@@ -1,5 +1,5 @@
 import { format } from 'date-fns'
-import { useMemo, useState } from 'react'
+import { useMemo, useState, useId } from 'react'
 import { Link } from 'react-router-dom'
 import { goalStats, periodLabel } from '../lib/goals'
 import { lookOf, useStore, typeOf } from '../store'
@@ -17,12 +17,23 @@ export function useGoalStats(goal: Entity) {
   )
 }
 
-function Ring({ pct, color }: { pct: number; color: string }) {
+function Ring({ pct, planned = pct, color }: { pct: number; planned?: number; color: string }) {
   const r = 34
   const c = 2 * Math.PI * r
+  const id = useId()
+  // the planned part: a dotted arc from where progress ends to where it would be if the plan holds
+  const seg = Math.max(0, planned - pct) * c
   return (
     <svg viewBox="0 0 80 80" className="ring" aria-hidden>
       <circle cx="40" cy="40" r={r} className="ring-track" />
+      {seg > 0.5 && (
+        <>
+          <mask id={id}>
+            <circle cx="40" cy="40" r={r} fill="none" stroke="#fff" strokeWidth="10" strokeDasharray={`${seg} ${c}`} strokeDashoffset={-pct * c} />
+          </mask>
+          <circle cx="40" cy="40" r={r} className="ring-planned" style={{ stroke: color }} mask={`url(#${id})`} />
+        </>
+      )}
       <circle
         cx="40"
         cy="40"
@@ -34,13 +45,21 @@ function Ring({ pct, color }: { pct: number; color: string }) {
   )
 }
 
-function Bars({ history, target, color }: { history: ReturnType<typeof goalStats>['history']; target: number; color: string }) {
-  const max = Math.max(target, ...history.map((h) => h.value), 1)
+function Bars({ history, target, color, planned = 0 }: { history: ReturnType<typeof goalStats>['history']; target: number; color: string; planned?: number }) {
+  // a little headroom so the target line never sits on the heading
+  const max = Math.max(target, ...history.map((h) => h.value + (h.current ? planned : 0)), 1) * 1.1
   return (
     <div className="bars">
       <div className="bars-target" style={{ bottom: `${(target / max) * 100}%` }} title={`Target ${target}`} />
       {history.map((h, i) => (
         <div key={i} className="bar-col" title={`${h.label}: ${h.value}`}>
+          {h.current && planned > 0 && (
+            <div
+              className={'bar-planned' + (target && h.value + planned >= target ? ' meets' : '')}
+              style={{ height: `${(planned / max) * 100}%`, borderColor: color }}
+              title={`${planned} scheduled`}
+            />
+          )}
           <div
             className={'bar' + (h.current ? ' current' : '')}
             style={{ height: `${(h.value / max) * 100}%`, background: h.met ? color : undefined }}
@@ -66,6 +85,9 @@ export function GoalWidget({ goal, compact, hideHead }: { goal: Entity; compact?
   const fmt = (n: number) => (Number.isInteger(n) ? n : n.toFixed(1))
   const today = format(new Date(), 'yyyy-MM-dd')
   const met = stats.current >= cfg.target
+  // scheduled events still ahead this period: shown dotted
+  const plannedPct = Math.min(1, (stats.current + stats.scheduled) / cfg.target)
+  const willMeet = !met && stats.scheduled > 0 && stats.current + stats.scheduled >= cfg.target
 
   const quick = cfg.target <= 10 ? 1 : Math.max(1, Math.round(cfg.target / 10))
 
@@ -90,7 +112,12 @@ export function GoalWidget({ goal, compact, hideHead }: { goal: Entity; compact?
           </div>
           <div className="dots">
             {stats.history.map((h, i) => (
-              <span key={i} className={'dot' + (h.met ? ' met' : '') + (h.current ? ' current' : '')} title={`${h.label}: ${h.value}`} />
+              <span
+              key={i}
+              className={'dot' + (h.met ? ' met' : '') + (h.current ? ' current' : '') + (h.current && !h.met && willMeet ? ' planned' : '')}
+              title={`${h.label}: ${h.value}${h.current && stats.scheduled ? ` (+${stats.scheduled} scheduled)` : ''}`}
+              style={h.current && !h.met && willMeet ? { borderColor: color } : undefined}
+            />
             ))}
           </div>
         </div>
@@ -100,18 +127,23 @@ export function GoalWidget({ goal, compact, hideHead }: { goal: Entity; compact?
             <strong>{fmt(stats.current)}</strong> / {fmt(cfg.target)} {cfg.unit}
             <span className="muted small"> {periodLabel(cfg.period)}</span>
           </div>
-          <Bars history={stats.history} target={cfg.period === 'total' ? 0 : cfg.target} color={color} />
+          <Bars history={stats.history} target={cfg.period === 'total' ? 0 : cfg.target} color={color} planned={stats.scheduled} />
         </div>
       ) : (
         <div className="gw-progress">
           <div className="ring-wrap">
-            <Ring pct={stats.pct} color={color} />
+            <Ring pct={stats.pct} planned={plannedPct} color={color} />
             <div className="ring-text">{Math.round(stats.pct * 100)}%</div>
           </div>
           <div>
             <div className="gw-big">
               <strong>{fmt(stats.current)}</strong> / {fmt(cfg.target)} {cfg.unit}
             </div>
+            {stats.scheduled > 0 && (
+              <div className={'gw-planned small' + (willMeet ? ' meets' : '')}>
+                +{fmt(stats.scheduled)} planned{willMeet ? ' · on track' : ''}
+              </div>
+            )}
             <div className="muted small">
               {periodLabel(cfg.period)}
               {stats.streak > 1 && ` · ${stats.streak} ${cfg.period} streak 🔥`}

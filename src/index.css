@@ -3213,3 +3213,33 @@ textarea.reflect {
 .goal-gap.ok {
   color: #1f6f4a;
 }
+
+/* planned (scheduled, not yet happened) progress: dotted */
+.ring-planned {
+  fill: none;
+  stroke-width: 5;
+  stroke-dasharray: 0.1 7.5;
+  stroke-linecap: round;
+}
+.bar-planned {
+  border: 2px dashed;
+  border-bottom: none;
+  border-radius: 3px 3px 0 0;
+  opacity: 0.8;
+  box-sizing: border-box;
+}
+.bar-planned.meets {
+  opacity: 1;
+}
+.dot.planned {
+  background: transparent;
+  border: 2px dotted;
+  box-sizing: border-box;
+}
+.gw-planned {
+  color: var(--muted, #777);
+}
+.gw-planned.meets {
+  color: #1f6f4a;
+  font-weight: 600;
+}
