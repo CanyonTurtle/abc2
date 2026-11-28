@@ -301,7 +301,14 @@ function ResultRow({ e, hit, q, ctx, sort }: { e: Entity; hit: string; q: string
   return (
     <li>
       <Link to={`/entities/${e.id}`} className="result" style={{ '--c': look.color } as CSSProperties}>
-        <span className="result-icon">{look.icon}</span>
+        {look.icon || e.typeId !== 'task' ? (
+          <span className="result-icon">{look.icon}</span>
+        ) : (
+          // no icon of its own: show whether it's actually done
+          <span className={'result-icon task-box' + (e.fields.done ? ' done' : '')} aria-label={e.fields.done ? 'Done' : 'Not done'}>
+            {e.fields.done ? '✓' : ''}
+          </span>
+        )}
         <span className="result-main">
           <span className={'result-title' + (e.typeId === 'task' && e.fields.done ? ' done' : '')}>
             {e.title} <SpaceBadge record={e} />

@@ -2563,3 +2563,28 @@ html.modal-open body {
 .space-hint {
   margin: 8px 0 0 50px;
 }
+
+/* a task without its own icon shows its real state instead */
+.result-icon.task-box {
+  background: none;
+  border: 2px solid color-mix(in srgb, var(--c) 55%, transparent);
+  width: 24px;
+  height: 24px;
+  margin: 5px;
+  border-radius: 7px;
+  color: #fff;
+  font-weight: 700;
+  font-size: 0.9rem;
+}
+.result-icon.task-box.done {
+  background: var(--c);
+  border-color: var(--c);
+}
+.welcome {
+  margin: 0 0 12px;
+}
+.welcome .row {
+  gap: 8px;
+  flex-wrap: wrap;
+  margin: 8px 0;
+}

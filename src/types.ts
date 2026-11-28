@@ -19,6 +19,8 @@ export interface FieldDef {
 }
 
 export interface EntityType {
+  /** part of the demo data (Settings → Data can remove it all) */
+  demo?: boolean
   id: string
   name: string
   plural: string
@@ -32,6 +34,8 @@ export interface EntityType {
 export type FieldValue = string | number | boolean | null | undefined
 
 export interface Entity {
+  /** part of the demo data (Settings → Data can remove it all) */
+  demo?: boolean
   id: string
   typeId: string
   title: string
@@ -51,6 +55,8 @@ export interface Entity {
 }
 
 export interface Note {
+  /** part of the demo data (Settings → Data can remove it all) */
+  demo?: boolean
   id: string
   entityId: string
   text: string
@@ -61,6 +67,8 @@ export interface Note {
 }
 
 export interface CalEvent {
+  /** part of the demo data (Settings → Data can remove it all) */
+  demo?: boolean
   id: string
   title: string
   /** ISO datetime */
@@ -79,6 +87,8 @@ export interface CalEvent {
 
 /** Undirected link between two entities */
 export interface Link {
+  /** part of the demo data (Settings → Data can remove it all) */
+  demo?: boolean
   id: string
   a: string
   b: string
@@ -87,6 +97,8 @@ export interface Link {
 }
 
 export interface GoalLog {
+  /** part of the demo data (Settings → Data can remove it all) */
+  demo?: boolean
   id: string
   goalId: string
   /** yyyy-MM-dd */
@@ -146,6 +158,8 @@ export interface ViewFilter {
 }
 
 export interface SavedView {
+  /** part of the demo data (Settings → Data can remove it all) */
+  demo?: boolean
   id: string
   name: string
   icon: string
@@ -199,6 +213,8 @@ export interface GcalState {
 
 /** A day's plan note. */
 export interface DayNote {
+  /** part of the demo data (Settings → Data can remove it all) */
+  demo?: boolean
   text: string
   updatedAt?: string
   space?: string

@@ -5,7 +5,7 @@ import { ReminderPicker } from '../components/Reminders'
 import { Modal } from '../components/ui'
 import { preloadGoogle } from '../lib/google'
 import { addGoogleAccount, clientIdOf, removeGoogleSpace, syncAll, useSyncStatus, type AddedSpace } from '../lib/sync'
-import { exportData, useStore, type Data } from '../store'
+import { exportData, hasDemo, useStore, type Data } from '../store'
 import type { Space } from '../types'
 
 const SETUP_GUIDE = 'https://github.com/CanyonTurtle/abc2#google-calendar-sync-setup'
@@ -283,14 +283,14 @@ function SpaceSetup({ added, onClose }: { added: AddedSpace; onClose: () => void
   const [name, setName] = useState(space.name)
   const [adopt, setAdopt] = useState(added.localCount > 0 && !added.existing)
   const [makeDefault, setMakeDefault] = useState(useStore.getState().defaultSpace === space.id || added.existing)
-  const isDemo = useStore((s) => !!s.isDemo)
-  const clearLocalRecords = useStore((s) => s.clearLocalRecords)
-  const [clearDemo, setClearDemo] = useState(isDemo && added.localCount > 0)
+  const demo = useStore(hasDemo)
+  const setDemo = useStore((s) => s.setDemo)
+  const [clearDemo, setClearDemo] = useState(demo)
 
   const done = () => {
     patchSpace(space.id, { name: name.trim() || space.name })
-    if (clearDemo) clearLocalRecords()
-    else if (adopt) adoptLocalRecords(space.id)
+    if (clearDemo && demo) setDemo(false)
+    if (adopt && added.localCount > 0 && !added.existing) adoptLocalRecords(space.id)
     if (makeDefault) setDefaultSpace(space.id)
     onClose()
     void syncAll(false)
@@ -334,13 +334,13 @@ function SpaceSetup({ added, onClose }: { added: AddedSpace; onClose: () => void
           <input type="checkbox" checked={makeDefault} onChange={(e) => setMakeDefault(e.target.checked)} />
           Put new records here by default
         </label>
-        {added.localCount > 0 && isDemo && (
+        {demo && (
           <label className="check">
             <input type="checkbox" checked={clearDemo} onChange={(e) => setClearDemo(e.target.checked)} />
             Remove the demo data from this device
           </label>
         )}
-        {added.localCount > 0 && !added.existing && !clearDemo && (
+        {added.localCount > 0 && !added.existing && (
           <label className="check">
             <input type="checkbox" checked={adopt} onChange={(e) => setAdopt(e.target.checked)} />
             Move my {added.localCount} records that are only on this device into this space
@@ -390,7 +390,8 @@ function RemindersCard() {
 
 function DataCard() {
   const importData = useStore((s) => s.importData)
-  const resetDemo = useStore((s) => s.resetDemo)
+  const demo = useStore(hasDemo)
+  const setDemo = useStore((s) => s.setDemo)
   const clearAll = useStore((s) => s.clearAll)
   const fileRef = useRef<HTMLInputElement>(null)
   const [msg, setMsg] = useState('')
@@ -412,7 +413,8 @@ function DataCard() {
         </span>
       </h3>
       <p className="muted small">
-        Everything is stored on this device. Export a backup regularly, or to move to another device.
+        Every device keeps a full copy. Records in a Google space are also saved in that account's Drive;
+        records in “This device” are only here, so export a backup now and then.
       </p>
       <div className="stack">
         <button className="btn" onClick={download}>
@@ -442,9 +444,14 @@ function DataCard() {
             e.target.value = ''
           }}
         />
-        <button className="btn ghost" onClick={() => confirm('Replace everything with demo data?') && resetDemo()}>
-          Load demo data
-        </button>
+        <label className="check">
+          <input
+            type="checkbox"
+            checked={demo}
+            onChange={(e) => (e.target.checked || confirm('Remove all the demo records?')) && setDemo(e.target.checked)}
+          />
+          Demo data (example people, events, tasks and goals, kept on this device only)
+        </label>
         <button className="btn danger ghost" onClick={() => confirm('Erase ALL data? This cannot be undone.') && clearAll()}>
           Start fresh (erase everything)
         </button>

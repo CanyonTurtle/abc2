@@ -16,7 +16,7 @@ import type {
   Space,
   Tombstones,
 } from './types'
-import { BUILTIN_TYPES, seedData } from './seed'
+import { BUILTIN_TYPES, demoData } from './seed'
 
 export const DEFAULT_NOTIFY: NotifySettings = {
   enabled: false,
@@ -90,8 +90,6 @@ export interface Data {
   defaultSpace: string
   /** deletions/moves waiting to reach other devices */
   deleted: Tombstones
-  /** the device-only records are still the demo data */
-  isDemo?: boolean
 }
 
 interface Actions {
@@ -136,15 +134,14 @@ interface Actions {
   /** forget a space on this device; its records are removed here (they stay in that account) or kept on this device */
   removeSpace: (id: string, keepRecords: boolean) => void
   setDefaultSpace: (id: string) => void
-  /** drop every record that is only on this device (e.g. demo data) without telling other devices */
-  clearLocalRecords: () => void
   /** put every record that is only on this device into a space */
   adoptLocalRecords: (spaceId: string) => void
   /** apply data received from sync without stamping it as a local change */
   applyRemote: (patch: Partial<Data>) => void
   // data
   importData: (d: Data) => void
-  resetDemo: () => void
+  /** add the demo records (tagged, kept on this device) or remove every demo record */
+  setDemo: (on: boolean) => void
   clearAll: () => void
 }
 
@@ -179,10 +176,10 @@ export const useStore = create<Store>()(
         const prev = get()
         rawSet(partial)
         const patch = stampChanges(prev, get())
-        if (patch) rawSet(patch.isDemo === undefined && get().isDemo && prev.isDemo ? { ...patch, isDemo: false } : patch)
+        if (patch) rawSet(patch)
       }) as typeof rawSet
       return {
-      ...seedData(),
+      ...emptyData(),
 
       upsertType: (t) =>
         set((s) => ({
@@ -343,25 +340,12 @@ export const useStore = create<Store>()(
           }
         }),
       setDefaultSpace: (id) => rawSet({ defaultSpace: id }),
-      clearLocalRecords: () =>
-        rawSet((s) => {
-          const keep = <T extends { space?: string }>(list: T[]) => list.filter((r) => spaceOf(r) !== 'local')
-          return {
-            entities: keep(s.entities),
-            events: keep(s.events),
-            notes: keep(s.notes),
-            links: keep(s.links),
-            goalLogs: keep(s.goalLogs),
-            dayNotes: Object.fromEntries(Object.entries(s.dayNotes).filter(([, n]) => spaceOf(n) !== 'local')),
-            dashboardOrder: s.dashboardOrder.filter((id) => s.entities.some((e) => e.id === id && spaceOf(e) !== 'local')),
-            isDemo: false,
-          }
-        }),
       adoptLocalRecords: (spaceId) =>
         set((s) => {
-          const move = <T extends { space?: string }>(list: T[]) => list.map((r) => ((r.space ?? 'local') === 'local' ? { ...r, space: spaceId } : r))
+          // demo records stay on this device
+          const move = <T extends { space?: string; demo?: boolean }>(list: T[]) => list.map((r) => ((r.space ?? 'local') === 'local' && !r.demo ? { ...r, space: spaceId } : r))
           const dayNotes = Object.fromEntries(
-            Object.entries(s.dayNotes).map(([d, n]) => [d, (n.space ?? 'local') === 'local' ? { ...n, space: spaceId, updatedAt: stampTime() } : n]),
+            Object.entries(s.dayNotes).map(([d, n]) => [d, (n.space ?? 'local') === 'local' && !n.demo ? { ...n, space: spaceId, updatedAt: stampTime() } : n]),
           )
           return { entities: move(s.entities), events: move(s.events), notes: move(s.notes), links: move(s.links), goalLogs: move(s.goalLogs), dayNotes }
         }),
@@ -388,8 +372,43 @@ export const useStore = create<Store>()(
           defaultSpace: s.defaultSpace,
           deleted: s.deleted,
         })),
-      resetDemo: () => set((s) => ({ ...seedData(), gcal: s.gcal, spaces: s.spaces, defaultSpace: s.defaultSpace, deleted: s.deleted })),
-      clearAll: () => set((s) => ({ ...emptyData(), gcal: s.gcal, spaces: s.spaces, defaultSpace: s.defaultSpace, deleted: s.deleted, isDemo: false })),
+      setDemo: (on) =>
+        set((s) => {
+          if (on) {
+            if (hasDemo(s)) return s
+            const d = demoData()
+            const dayNotes = { ...s.dayNotes }
+            for (const [k, n] of Object.entries(d.dayNotes)) dayNotes[k] ??= n
+            return {
+              types: [...s.types, ...d.types.filter((t) => !s.types.some((x) => x.id === t.id))],
+              views: [...s.views, ...d.views.filter((v) => !s.views.some((x) => x.id === v.id))],
+              entities: [...s.entities, ...d.entities],
+              notes: [...s.notes, ...d.notes],
+              events: [...s.events, ...d.events],
+              links: [...s.links, ...d.links],
+              goalLogs: [...s.goalLogs, ...d.goalLogs],
+              dayNotes,
+              dashboardOrder: [...s.dashboardOrder, ...d.dashboardOrder],
+            }
+          }
+          // removals go through the stamping setter, so demo records that ended up in a synced space
+          // are removed on other devices too
+          const doomed = new Set(s.entities.filter((e) => e.demo).map((e) => e.id))
+          const base = purgeEntities(s, doomed)
+          const keep = <T extends { demo?: boolean }>(xs: T[]) => xs.filter((x) => !x.demo)
+          const used = new Set(base.entities!.map((e) => e.typeId))
+          return {
+            ...base,
+            notes: keep(base.notes!),
+            links: keep(base.links!),
+            goalLogs: keep(base.goalLogs!),
+            events: keep(base.events!),
+            views: keep(s.views),
+            types: s.types.filter((t) => !t.demo || used.has(t.id)),
+            dayNotes: Object.fromEntries(Object.entries(s.dayNotes).filter(([, n]) => !n.demo)),
+          }
+        }),
+      clearAll: () => set((s) => ({ ...emptyData(), gcal: s.gcal, spaces: s.spaces, defaultSpace: s.defaultSpace, deleted: s.deleted })),
       }
     },
     {
@@ -413,7 +432,6 @@ export const useStore = create<Store>()(
         spaces: s.spaces,
         defaultSpace: s.defaultSpace,
         deleted: s.deleted,
-        isDemo: s.isDemo,
       }),
       // fill in settings added after the user's data was first saved
       merge: (persisted, current) => {
@@ -432,7 +450,8 @@ export const useStore = create<Store>()(
         return migrateSingleAccount(merged)
       },
       // a migration only lives in memory until the next save: save right away so it happens once
-      onRehydrateStorage: () => () => {
+      onRehydrateStorage: () => (_state, error) => {
+        if (error) console.error('Casebook: could not load saved data', error)
         if (migratedOnLoad) queueMicrotask(() => useStore.setState({}))
       },
     },
@@ -578,6 +597,12 @@ function pruneTombstones(t: Tombstones): Tombstones {
  * (keeping its calendar and what was synced to it) and put existing records in it.
  */
 let migratedOnLoad = false
+
+/** Does any demo record remain? */
+export function hasDemo(s: Pick<Data, 'entities' | 'events' | 'notes' | 'views'>) {
+  return s.entities.some((e) => e.demo) || s.events.some((e) => e.demo) || s.notes.some((n) => n.demo) || s.views.some((v) => v.demo)
+}
+
 function migrateSingleAccount(s: Store): Store {
   if (!s.gcal.connected || !s.gcal.email || s.spaces.some((x) => x.kind === 'google')) return s
   migratedOnLoad = true
@@ -636,7 +661,8 @@ export function typeOf(types: EntityType[], typeId: string): EntityType {
 /** The icon & color to show for a record: its own if set, else its type's. */
 export function lookOf(types: EntityType[], e: Pick<Entity, 'typeId' | 'icon' | 'color'>) {
   const t = typeOf(types, e.typeId)
-  return { icon: e.icon || t.icon, color: e.color || t.color }
+  // a task only shows an icon if you gave it one: a default (e.g. a check mark) read as "done"
+  return { icon: e.icon || (e.typeId === 'task' ? '' : t.icon), color: e.color || t.color }
 }
 
 /** New views go right after the last view chip (or after "All"). */

@@ -167,7 +167,7 @@ export function exportItems(s: Data, now = new Date(), space?: string): ExportIt
           transparent: true,
           alarms: offsets.map((m) => ({ minutesBefore: m, text: title })),
         },
-        icon || '✅',
+        icon || '📋',
         t.title,
         color,
       )

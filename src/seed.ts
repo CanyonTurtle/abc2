@@ -1,5 +1,5 @@
 import { addDays, format, setHours, setMinutes, startOfDay, subDays } from 'date-fns'
-import { DEFAULT_CAL_EXPORT, DEFAULT_GCAL, DEFAULT_NOTIFY, LOCAL_SPACE, type Data } from './store'
+import type { Data } from './store'
 import type { CalEvent, Entity, EntityType, GoalLog, Link, Note, SavedView } from './types'
 
 export const BUILTIN_TYPES: EntityType[] = [
@@ -54,7 +54,7 @@ export const BUILTIN_TYPES: EntityType[] = [
     id: 'task',
     name: 'Task',
     plural: 'Tasks',
-    icon: '✅',
+    icon: '📋',
     color: '#1f8a5c',
     builtin: true,
     fields: [
@@ -81,7 +81,10 @@ const CUSTOM_EXAMPLE: EntityType = {
   ],
 }
 
-export function seedData(): Data {
+/** Demo records, all tagged `demo` and kept on this device, so they never sync and can be removed in one go. */
+export type DemoData = Pick<Data, 'types' | 'entities' | 'notes' | 'events' | 'links' | 'goalLogs' | 'dayNotes' | 'dashboardOrder' | 'views'>
+
+export function demoData(): DemoData {
   const today = startOfDay(new Date())
   const d = (offset: number) => format(addDays(today, offset), 'yyyy-MM-dd')
   const at = (offset: number, h: number, m = 0) =>
@@ -246,27 +249,19 @@ export function seedData(): Data {
   }
   goalLogs.push({ id: id('log'), goalId: goalWater.id, date: d(0), value: 3 })
 
+  const tag = <T extends object>(xs: T[]) => xs.map((x) => ({ ...x, demo: true, space: 'local' }))
   return {
-    types: [...BUILTIN_TYPES, CUSTOM_EXAMPLE],
-    entities,
-    notes,
-    events,
-    links,
-    goalLogs,
+    types: [{ ...CUSTOM_EXAMPLE, demo: true }],
+    entities: tag(entities),
+    notes: tag(notes),
+    events: tag(events),
+    links: tag(links),
+    goalLogs: tag(goalLogs),
     dayNotes: {
-      [d(0)]: { text: 'Focus: finish homepage sketch, be present with Sam.' },
+      [d(0)]: { text: 'Focus: finish homepage sketch, be present with Sam.', demo: true, space: 'local' },
     },
     dashboardOrder: [goalFriends.id, goalRun.id, goalWater.id, goalSite.id],
-    views: DEMO_VIEWS,
-    isDemo: true,
-    chipOrder: ['all', ...DEMO_VIEWS.map((v) => 'view:' + v.id), 'type:person', 'type:project', 'type:goal', 'type:task', 'type:book'],
-    hiddenChips: [],
-    notify: DEFAULT_NOTIFY,
-    calExport: DEFAULT_CAL_EXPORT,
-    gcal: DEFAULT_GCAL,
-    spaces: [LOCAL_SPACE],
-    defaultSpace: 'local',
-    deleted: {},
+    views: DEMO_VIEWS.map((v) => ({ ...v, demo: true })),
   }
 }
 

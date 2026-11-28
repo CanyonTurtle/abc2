@@ -425,6 +425,8 @@ export function Planner() {
         </div>
       </header>
 
+      {entities.length === 0 && events.length === 0 && <Welcome />}
+
       <div className="week-strip">
         {week.map((d) => (
           <button
@@ -769,5 +771,31 @@ function SyncButton() {
       <span className="sync-label">{label}</span>
       {pending > 0 && st !== 'syncing' && <span className="sync-badge">{pending}</span>}
     </button>
+  )
+}
+
+/** First run: nothing here yet. */
+function Welcome() {
+  const setDemo = useStore((s) => s.setDemo)
+  const google = useStore((s) => s.spaces.some((x) => x.kind === 'google'))
+  return (
+    <section className="card welcome">
+      <h3>Welcome to Casebook</h3>
+      <p className="muted small">
+        Tap the timeline to add an event or task, or add people and projects in the Library.
+        {google ? ' Records from your Google spaces appear here once they sync.' : ' Add a Google account in Settings to sync across devices and get reminders.'}
+      </p>
+      <div className="row">
+        <button className="btn" onClick={() => setDemo(true)}>
+          Try it with demo data
+        </button>
+        {!google && (
+          <Link className="btn ghost" to="/settings">
+            Settings
+          </Link>
+        )}
+      </div>
+      <p className="muted small">Demo records stay on this device; turn them off any time in Settings → Your data.</p>
+    </section>
   )
 }

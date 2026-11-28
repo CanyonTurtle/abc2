@@ -189,7 +189,7 @@ export function PlanItemEditor({ target, onClose }: { target: EditTarget; onClos
               🗓 Event
             </button>
             <button type="button" role="tab" aria-selected={kind === 'task'} className={kind === 'task' ? 'sel' : ''} onClick={() => switchKind('task')}>
-              ✅ Task
+              📋 Task
             </button>
           </div>
         )}

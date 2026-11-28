@@ -123,7 +123,7 @@ export function AppearancePicker({ entity, onClose }: { entity: Entity; onClose:
         <span className="detail-icon big">{look.icon}</span>
         <span className="chip">
           <span>
-            <span className="chip-icon">{look.icon}</span>
+            {look.icon && <span className="chip-icon">{look.icon}</span>}
             <span className="chip-label">{entity.title}</span>
           </span>
         </span>
@@ -131,7 +131,7 @@ export function AppearancePicker({ entity, onClose }: { entity: Entity; onClose:
       <LookFields
         icon={look.icon}
         color={look.color}
-        defaultIcon={t.icon}
+        defaultIcon={entity.typeId === 'task' ? undefined : t.icon}
         defaultColor={t.color}
         onChange={(patch) => updateEntity(entity.id, patch)}
       />

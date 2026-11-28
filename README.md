@@ -39,8 +39,9 @@ linked records, linked tasks, and a timeline of every past/upcoming calendar eve
 offline and opens instantly. Records in a Google space also sync, through one JSON file per space in that
 account's Google Drive, and its events and tasks sync both ways with that account's Casebook calendar. There's no
 Casebook server: the browser talks to Google directly. Records in *This device* never leave it; **Data → Export**
-backs up everything as a file. First launch loads demo data; **Data → Start fresh** clears it (and when you add a
-Google account you're offered to remove it).
+backs up everything as a file. A new install starts empty. **Demo data** (Planner welcome card, or the switch in
+Settings → Your data) adds example records tagged `demo` and kept on this device only; turning it off removes
+every demo record and nothing else. **Start fresh** erases everything.
 
 ## Spaces: sync across devices and share with family
 

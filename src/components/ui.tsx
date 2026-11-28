@@ -87,7 +87,7 @@ export function EntityChip({
   const style = { '--c': look.color } as CSSProperties
   const body = (
     <>
-      <span className="chip-icon">{look.icon}</span>
+      {look.icon && <span className="chip-icon">{look.icon}</span>}
       <span className={'chip-label' + (entity.typeId === 'task' && entity.fields.done ? ' done' : '')}>
         {entity.title}
       </span>
