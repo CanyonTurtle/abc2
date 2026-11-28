@@ -43,6 +43,8 @@ export interface Entity {
   icon?: string
   /** per-record color, overrides the type's color */
   color?: string
+  /** tasks: minutes before start (or before the "any time" hour on the due day); undefined = default */
+  reminders?: number[]
 }
 
 export interface Note {
@@ -64,6 +66,8 @@ export interface CalEvent {
   location?: string
   description?: string
   entityIds: string[]
+  /** minutes before start to notify; undefined = use the default, [] = no reminders */
+  reminders?: number[]
 }
 
 /** Undirected link between two entities */
@@ -134,4 +138,22 @@ export interface SavedView {
   icon: string
   color: string
   filter: ViewFilter
+}
+
+/* ---------- notifications ---------- */
+
+export interface NotifySettings {
+  /** user turned notifications on in Settings (permission must also be granted) */
+  enabled: boolean
+  defaultEvent: number[]
+  defaultTask: number[]
+  /** time used for all-day events and "any time" tasks, HH:mm */
+  allDayTime: string
+  digest: boolean
+  digestTime: string
+  /** show pinned notes, birthdays and other personal details in notification text */
+  showDetails: boolean
+  /** keep reminders on screen until dismissed */
+  sticky: boolean
+  snoozeMinutes: number
 }

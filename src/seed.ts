@@ -1,5 +1,5 @@
 import { addDays, format, setHours, setMinutes, startOfDay, subDays } from 'date-fns'
-import type { Data } from './store'
+import { DEFAULT_NOTIFY, type Data } from './store'
 import type { CalEvent, Entity, EntityType, GoalLog, Link, Note, SavedView } from './types'
 
 export const BUILTIN_TYPES: EntityType[] = [
@@ -258,6 +258,7 @@ export function seedData(): Data {
     views: DEMO_VIEWS,
     chipOrder: ['all', ...DEMO_VIEWS.map((v) => 'view:' + v.id), 'type:person', 'type:project', 'type:goal', 'type:task', 'type:book'],
     hiddenChips: [],
+    notify: DEFAULT_NOTIFY,
   }
 }
 

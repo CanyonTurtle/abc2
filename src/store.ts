@@ -8,9 +8,22 @@ import type {
   GoalLog,
   Link,
   Note,
+  NotifySettings,
   SavedView,
 } from './types'
 import { BUILTIN_TYPES, seedData } from './seed'
+
+export const DEFAULT_NOTIFY: NotifySettings = {
+  enabled: false,
+  defaultEvent: [15],
+  defaultTask: [15],
+  allDayTime: '09:00',
+  digest: true,
+  digestTime: '07:30',
+  showDetails: true,
+  sticky: false,
+  snoozeMinutes: 10,
+}
 
 export const uid = () =>
   typeof crypto !== 'undefined' && 'randomUUID' in crypto
@@ -33,6 +46,7 @@ export interface Data {
   /** chip bar order: 'all' | 'type:<id>' | 'view:<id>' */
   chipOrder: string[]
   hiddenChips: string[]
+  notify: NotifySettings
 }
 
 interface Actions {
@@ -63,6 +77,8 @@ interface Actions {
   upsertView: (v: SavedView) => void
   deleteView: (id: string) => void
   setChips: (order: string[], hidden: string[]) => void
+  // notifications
+  setNotify: (patch: Partial<NotifySettings>) => void
   // planner
   setDayNote: (date: string, text: string) => void
   // data
@@ -85,6 +101,7 @@ const emptyData = (): Data => ({
   views: [],
   chipOrder: [],
   hiddenChips: [],
+  notify: DEFAULT_NOTIFY,
 })
 
 export const useStore = create<Store>()(
@@ -187,10 +204,11 @@ export const useStore = create<Store>()(
           hiddenChips: s.hiddenChips.filter((c) => c !== 'view:' + id),
         })),
       setChips: (chipOrder, hiddenChips) => set({ chipOrder, hiddenChips }),
+      setNotify: (patch) => set((s) => ({ notify: { ...s.notify, ...patch } })),
 
       setDayNote: (date, text) => set((s) => ({ dayNotes: { ...s.dayNotes, [date]: text } })),
 
-      importData: (d) => set({ ...emptyData(), ...d }),
+      importData: (d) => set({ ...emptyData(), ...d, notify: { ...DEFAULT_NOTIFY, ...(d.notify ?? {}) } }),
       resetDemo: () => set(seedData()),
       clearAll: () => set(emptyData()),
     }),
@@ -209,7 +227,13 @@ export const useStore = create<Store>()(
         views: s.views,
         chipOrder: s.chipOrder,
         hiddenChips: s.hiddenChips,
+        notify: s.notify,
       }),
+      // fill in settings added after the user's data was first saved
+      merge: (persisted, current) => {
+        const p = (persisted ?? {}) as Partial<Data>
+        return { ...current, ...p, notify: { ...DEFAULT_NOTIFY, ...(p.notify ?? {}) } }
+      },
     },
   ),
 )
@@ -248,6 +272,7 @@ export function exportData(): Data {
     views: s.views,
     chipOrder: s.chipOrder,
     hiddenChips: s.hiddenChips,
+    notify: s.notify,
   }
 }
 
