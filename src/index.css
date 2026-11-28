@@ -703,19 +703,22 @@ label.check {
   align-items: center;
 }
 /* date picker: native input stretched invisibly over a compact button */
-.date-jump {
+.date-jump,
+.date-btn {
   position: relative;
   overflow: hidden;
   flex: 0 0 auto;
 }
-.date-jump input {
+.date-jump input,
+.date-btn input {
   position: absolute;
   inset: 0;
   opacity: 0;
   cursor: pointer;
   padding: 0 !important;
 }
-.date-jump input::-webkit-calendar-picker-indicator {
+.date-jump input::-webkit-calendar-picker-indicator,
+.date-btn input::-webkit-calendar-picker-indicator {
   position: absolute;
   inset: 0;
   width: 100%;
@@ -1755,6 +1758,176 @@ label.check {
     display: inline-flex;
   }
 }
-.planner-controls .btn.ghost {
-  padding: 7px 10px;
+
+
+/* ---------- day navigation: one joined control ---------- */
+.day-nav {
+  display: inline-flex;
+  flex-shrink: 0;
+}
+.day-nav .btn {
+  border-radius: 0;
+  margin-left: -1px;
+  padding: 7px 12px;
+}
+.day-nav .btn:first-child {
+  margin-left: 0;
+  border-radius: 8px 0 0 8px;
+}
+.day-nav .btn:last-child {
+  border-radius: 0 8px 8px 0;
+}
+.day-nav .btn:disabled {
+  opacity: 1;
+  color: var(--muted);
+}
+.planner-controls {
+  gap: 8px;
+}
+
+/* ---------- date & time fields ---------- */
+input[type='date'],
+input[type='time'] {
+  min-height: 42px;
+  line-height: 1.2;
+  font-variant-numeric: tabular-nums;
+}
+input[type='date']::-webkit-date-and-time-value,
+input[type='time']::-webkit-date-and-time-value {
+  text-align: left;
+}
+/* iOS Safari: drop the native chrome so empty fields keep their height and text sits left */
+@supports (-webkit-touch-callout: none) {
+  input[type='date'],
+  input[type='time'] {
+    -webkit-appearance: none;
+    appearance: none;
+    display: block;
+  }
+}
+@media (min-width: 768px) {
+  input[type='date'],
+  input[type='time'] {
+    min-height: 36px;
+  }
+}
+/* editor: date on its own row on phones, start | end side by side, toggle below */
+.when {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  gap: 10px;
+  align-items: end;
+}
+.when .when-date,
+.when > label.check {
+  grid-column: 1 / -1;
+}
+.when > label.check {
+  min-height: 28px;
+}
+@media (min-width: 640px) {
+  .when {
+    grid-template-columns: minmax(0, 1.3fr) minmax(0, 1fr) minmax(0, 1fr);
+  }
+  .when .when-date {
+    grid-column: auto;
+  }
+  .when.no-times .when-date {
+    grid-column: 1 / -1;
+  }
+}
+/* compact date button (DateButton) */
+.date-btn-wrap {
+  display: inline-flex;
+  align-items: center;
+  flex-shrink: 0;
+}
+.date-btn {
+  min-height: 42px;
+  gap: 6px;
+  padding: 7px 12px;
+  font-weight: 500;
+  font-variant-numeric: tabular-nums;
+}
+.date-btn:not(.has-value) .date-btn-text {
+  color: var(--muted);
+}
+.date-clear {
+  margin-left: 2px;
+}
+@media (min-width: 768px) {
+  .date-btn {
+    min-height: 36px;
+  }
+}
+.quick-add.row > input {
+  flex: 1;
+}
+/* goal check-in: [date][amount][Add] with the note underneath on phones, one row on wider screens */
+.log-entry {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  grid-template-areas:
+    'date amount add'
+    'note note note';
+  gap: 8px;
+  margin: 10px 0;
+  align-items: center;
+}
+.log-entry > :nth-child(1) {
+  grid-area: date;
+}
+.log-entry > :nth-child(2) {
+  grid-area: amount;
+}
+.log-entry > :nth-child(3) {
+  grid-area: note;
+}
+.log-entry > :nth-child(4) {
+  grid-area: add;
+  min-height: 42px;
+}
+@media (min-width: 640px) {
+  .log-entry {
+    grid-template-columns: auto 110px minmax(0, 1fr) auto;
+    grid-template-areas: 'date amount note add';
+  }
+  .log-entry > :nth-child(4) {
+    min-height: 36px;
+  }
+}
+
+/* ---------- sheets ride on top of the on-screen keyboard ---------- */
+html.modal-open,
+html.modal-open body {
+  overflow: hidden;
+}
+.modal-backdrop {
+  /* cover exactly the visible area (excludes the keyboard); see src/lib/viewport.ts */
+  inset: auto 0 auto 0;
+  top: var(--vv-top, 0px);
+  height: var(--vv-height, 100dvh);
+  transition: height 0.18s ease-out;
+}
+.modal {
+  max-height: calc(var(--vv-height, 100dvh) - 12px - env(safe-area-inset-top));
+}
+.kb-open .modal-foot {
+  /* the keyboard covers the home indicator, so no safe-area padding needed */
+  padding-bottom: 10px;
+}
+.kb-open .modal::before {
+  display: none;
+}
+@media (min-width: 640px) {
+  .modal {
+    max-height: none;
+  }
+}
+.modal-head,
+.modal-foot {
+  flex-shrink: 0;
+}
+.modal-body {
+  min-height: 0;
 }

@@ -16,11 +16,34 @@ export function Modal({
   footer?: ReactNode
   wide?: boolean
 }) {
+  const bodyRef = useRef<HTMLDivElement>(null)
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => e.key === 'Escape' && onClose()
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
   }, [onClose])
+  useEffect(() => {
+    document.documentElement.classList.add('modal-open')
+    // When a field gains focus the keyboard animates in and the sheet shrinks;
+    // once the viewport settles, scroll that field into the visible part of the sheet.
+    const body = bodyRef.current
+    const vv = window.visualViewport
+    let timer = 0
+    const reveal = () => {
+      const el = document.activeElement as HTMLElement | null
+      if (!el || !body?.contains(el) || !el.matches('input, textarea, select')) return
+      clearTimeout(timer)
+      timer = window.setTimeout(() => el.scrollIntoView({ block: 'nearest', behavior: 'smooth' }), 60)
+    }
+    body?.addEventListener('focusin', reveal)
+    vv?.addEventListener('resize', reveal)
+    return () => {
+      document.documentElement.classList.remove('modal-open')
+      body?.removeEventListener('focusin', reveal)
+      vv?.removeEventListener('resize', reveal)
+      clearTimeout(timer)
+    }
+  }, [])
   return (
     <div className="modal-backdrop" onMouseDown={(e) => e.target === e.currentTarget && onClose()}>
       <div className={'modal' + (wide ? ' wide' : '')} role="dialog" aria-modal="true">
@@ -30,7 +53,9 @@ export function Modal({
             ✕
           </button>
         </div>
-        <div className="modal-body">{children}</div>
+        <div className="modal-body" ref={bodyRef}>
+          {children}
+        </div>
         {footer && <div className="modal-foot">{footer}</div>}
       </div>
     </div>
@@ -275,4 +300,39 @@ export function FieldDisplay({ def, value }: { def: FieldDef; value: FieldValue 
 
 export function Empty({ children }: { children: ReactNode }) {
   return <div className="empty">{children}</div>
+}
+
+/** A compact button that opens the native date picker; shows the chosen date or a placeholder. */
+export function DateButton({
+  value,
+  onChange,
+  placeholder = 'Date',
+  label,
+  clearable,
+  className = '',
+}: {
+  value: string
+  onChange: (v: string) => void
+  placeholder?: string
+  label: string
+  clearable?: boolean
+  className?: string
+}) {
+  const text = value
+    ? new Date(value + 'T12:00:00').toLocaleDateString(undefined, { month: 'short', day: 'numeric' })
+    : placeholder
+  return (
+    <span className={'date-btn-wrap ' + className}>
+      <label className={'date-btn btn' + (value ? ' has-value' : '')} title={label}>
+        <span aria-hidden>📅</span>
+        <span className="date-btn-text">{text}</span>
+        <input type="date" aria-label={label} value={value} onChange={(e) => onChange(e.target.value)} />
+      </label>
+      {clearable && value && (
+        <button type="button" className="icon-btn date-clear" aria-label={`Clear ${label.toLowerCase()}`} onClick={() => onChange('')}>
+          ✕
+        </button>
+      )}
+    </span>
+  )
 }

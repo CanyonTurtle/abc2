@@ -378,15 +378,17 @@ export function Planner() {
           <div className="muted">{format(day, 'MMMM d, yyyy')}</div>
         </div>
         <div className="planner-controls">
-          <button className="btn ghost" onClick={() => setDay(addDays(day, -1))} aria-label="Previous day">
-            ‹
-          </button>
-          <button className="btn" onClick={() => setDay(startOfDay(new Date()))} disabled={isToday(day)}>
-            Today
-          </button>
-          <button className="btn ghost" onClick={() => setDay(addDays(day, 1))} aria-label="Next day">
-            ›
-          </button>
+          <div className="day-nav" role="group" aria-label="Change day">
+            <button className="btn" onClick={() => setDay(addDays(day, -1))} aria-label="Previous day">
+              ‹
+            </button>
+            <button className="btn" onClick={() => setDay(startOfDay(new Date()))} disabled={isToday(day)}>
+              Today
+            </button>
+            <button className="btn" onClick={() => setDay(addDays(day, 1))} aria-label="Next day">
+              ›
+            </button>
+          </div>
           <label className="date-jump btn" title="Jump to date">
             <span aria-hidden>📅</span>
             <span className="date-jump-text">{format(day, 'MMM d, yyyy')}</span>

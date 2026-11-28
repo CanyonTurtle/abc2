@@ -5,7 +5,7 @@ import { PlanItemEditor, draftTarget, eventTarget, taskTarget, taskTimes, type E
 import { GoalSettings } from '../components/GoalSettings'
 import { GoalWidget } from '../components/GoalWidget'
 import { TaskRow } from '../components/TaskRow'
-import { Empty, EntityChip, EntityPicker, FieldDisplay, FieldInput, TypeBadge } from '../components/ui'
+import { DateButton, Empty, EntityChip, EntityPicker, FieldDisplay, FieldInput, TypeBadge } from '../components/ui'
 import { linkedIds, typeOf, useStore } from '../store'
 import type { CalEvent, Entity } from '../types'
 
@@ -266,7 +266,7 @@ function LinkedTasks({ entity }: { entity: Entity }) {
         }}
       >
         <input placeholder="Add a linked task…" value={title} onChange={(e) => setTitle(e.target.value)} />
-        <input type="date" value={due} onChange={(e) => setDue(e.target.value)} aria-label="Due date" />
+        <DateButton value={due} onChange={setDue} placeholder="Due" label="Due date" clearable />
       </form>
       {tasks.length ? tasks.map((t) => <TaskRow key={t.id} task={t} hideLinked={entity.id} />) : <Empty>No tasks.</Empty>}
     </section>
@@ -345,7 +345,7 @@ function GoalLogList({ goal }: { goal: Entity }) {
     <details className="goal-config">
       <summary>Check-in history ({mine.length})</summary>
       <form
-        className="row wrap"
+        className="log-entry"
         onSubmit={(e) => {
           e.preventDefault()
           if (!val) return
@@ -354,7 +354,7 @@ function GoalLogList({ goal }: { goal: Entity }) {
           setNote('')
         }}
       >
-        <input type="date" value={date} onChange={(e) => setDate(e.target.value)} />
+        <DateButton value={date} onChange={(v) => v && setDate(v)} label="Check-in date" />
         <input type="number" step="any" placeholder="Amount" value={val} onChange={(e) => setVal(e.target.value)} />
         <input placeholder="Note (optional)" value={note} onChange={(e) => setNote(e.target.value)} />
         <button className="btn small primary">Add</button>

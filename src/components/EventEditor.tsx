@@ -190,16 +190,17 @@ export function PlanItemEditor({ target, onClose }: { target: EditTarget; onClos
           )}
           <input
             className="title-input"
-            autoFocus
+            autoFocus={isNew}
+            enterKeyHint="done"
             placeholder={kind === 'task' ? 'What needs doing?' : "What's happening?"}
             value={title}
             onChange={(e) => setTitle(e.target.value)}
           />
         </div>
-        <div className="row wrap">
-          <label>
+        <div className={'when' + (showTimes ? '' : ' no-times')}>
+          <label className="when-date">
             {kind === 'task' ? 'Day' : 'Date'}
-            <input type="date" value={date} onChange={(e) => setDate(e.target.value)} />
+            <input type="date" value={date} onChange={(e) => e.target.value && setDate(e.target.value)} />
           </label>
           {showTimes && (
             <>
