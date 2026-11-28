@@ -4,6 +4,7 @@ import { registerSW } from 'virtual:pwa-register'
 type UpdateFn = (reload?: boolean) => Promise<void>
 
 let updateSW: UpdateFn | null = null
+let registration: ServiceWorkerRegistration | undefined
 const listeners = new Set<(s: { needRefresh: boolean; offlineReady: boolean }) => void>()
 let state = { needRefresh: false, offlineReady: false }
 const emit = (patch: Partial<typeof state>) => {
@@ -20,6 +21,7 @@ export function initPwa() {
     onOfflineReady: () => emit({ offlineReady: true }),
     onRegisteredSW: (_url, reg) => {
       if (!reg) return
+      registration = reg
       // Look for a new deploy whenever the app comes back to the foreground: a Home Screen app on
       // iPhone resumes rather than restarting (and its timers stop in the background), so a check
       // only at launch would rarely run. At most once a minute.
@@ -28,6 +30,7 @@ export function initPwa() {
         if (Date.now() - last < 60_000 || !navigator.onLine) return
         last = Date.now()
         reg.update().catch(() => {})
+        void checkVersion(reg)
       }
       document.addEventListener('visibilitychange', () => document.visibilityState === 'visible' && check())
       window.addEventListener('focus', check)
@@ -39,6 +42,52 @@ export function initPwa() {
   // Ask the browser not to evict our localStorage/IndexedDB under storage pressure.
   navigator.storage?.persist?.().catch(() => {})
 }
+
+/**
+ * GitHub Pages caches every file for ~10 minutes (and Safari can be lazy about service-worker
+ * updates), so also ask for version.json with a cache-busting query and no-store. If the deployed
+ * build differs from this one, offer the reload even if the service worker hasn't caught up.
+ */
+async function checkVersion(reg: ServiceWorkerRegistration): Promise<boolean> {
+  try {
+    const r = await fetch(`${import.meta.env.BASE_URL}version.json?t=${Date.now()}`, { cache: 'no-store' })
+    if (!r.ok) return false
+    const { build } = (await r.json()) as { build?: string }
+    if (!build || build === __BUILD_ID__) return false
+    // give the service worker a moment to find the new version too, so Reload can take the fast path
+    await reg.update().catch(() => {})
+    setTimeout(() => emit({ needRefresh: true }), reg.installing ? 4000 : 0)
+    return true
+  } catch {
+    return false // offline or blocked: try again next time
+  }
+}
+
+/** Settings → "Check for updates": true if a newer version is out (the Reload prompt then shows). */
+export async function checkForUpdates(): Promise<boolean> {
+  if (!registration) return false
+  registration.update().catch(() => {})
+  return checkVersion(registration)
+}
+
+/**
+ * Switch to the new version: let a waiting service worker take over; if none is ready (its update was
+ * served stale), drop the cached app and load it fresh from the network.
+ */
+async function reloadToNewVersion() {
+  if (registration?.waiting && updateSW) return updateSW(true)
+  try {
+    const regs = await navigator.serviceWorker.getRegistrations()
+    await Promise.all(regs.map((r) => r.unregister()))
+    const keys = await caches.keys()
+    await Promise.all(keys.map((k) => caches.delete(k)))
+  } finally {
+    location.reload()
+  }
+}
+
+/** Shown in Settings: which build is running. */
+export const buildInfo = () => ({ id: __BUILD_ID__, time: __BUILD_TIME__ })
 
 function useOnline() {
   const [online, setOnline] = useState(() => navigator.onLine)
@@ -76,7 +125,7 @@ export function PwaStatus() {
           {s.needRefresh ? (
             <>
               <span>A new version is available.</span>
-              <button className="btn small primary" onClick={() => updateSW?.(true)}>
+              <button className="btn small primary" onClick={() => void reloadToNewVersion()}>
                 Reload
               </button>
               <button className="icon-btn" onClick={() => emit({ needRefresh: false })} aria-label="Dismiss">

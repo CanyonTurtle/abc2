@@ -7,6 +7,7 @@ import { preloadGoogle } from '../lib/google'
 import { addGoogleAccount, clientIdOf, removeGoogleSpace, syncAll, useSyncStatus, type AddedSpace } from '../lib/sync'
 import { exportData, hasDemo, useStore, type Data } from '../store'
 import { ImportContacts } from '../components/ImportContacts'
+import { buildInfo, checkForUpdates } from '../components/PwaStatus'
 import type { Space } from '../types'
 
 const SETUP_GUIDE = 'https://github.com/CanyonTurtle/abc2#google-calendar-sync-setup'
@@ -502,6 +503,27 @@ function DataCard() {
         </>
       )}
       {importing && <ImportContacts onClose={() => setImporting(false)} />}
+      <AppVersion />
     </section>
+  )
+}
+
+function AppVersion() {
+  const [msg, setMsg] = useState('')
+  const { id, time } = buildInfo()
+  return (
+    <p className="muted small app-version">
+      Version {id} · {new Date(time).toLocaleString(undefined, { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' })} ·{' '}
+      <button
+        className="link-btn small"
+        onClick={async () => {
+          setMsg('Checking…')
+          setMsg((await checkForUpdates()) ? 'A new version is out: tap Reload below.' : 'You’re up to date.')
+        }}
+      >
+        Check for updates
+      </button>
+      {msg && <span> · {msg}</span>}
+    </p>
   )
 }
