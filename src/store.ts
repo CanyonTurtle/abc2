@@ -242,3 +242,9 @@ export function typeOf(types: EntityType[], typeId: string): EntityType {
     }
   )
 }
+
+/** The icon & color to show for a record: its own if set, else its type's. */
+export function lookOf(types: EntityType[], e: Pick<Entity, 'typeId' | 'icon' | 'color'>) {
+  const t = typeOf(types, e.typeId)
+  return { icon: e.icon || t.icon, color: e.color || t.color }
+}

@@ -1,6 +1,7 @@
 import { useState, type CSSProperties } from 'react'
 import { Link } from 'react-router-dom'
 import { Modal } from '../components/ui'
+import { COLORS } from '../lib/palette'
 import { uid, useStore } from '../store'
 import type { EntityType, FieldDef, FieldType } from '../types'
 
@@ -16,7 +17,6 @@ const FIELD_TYPES: { v: FieldType; label: string }[] = [
   { v: 'url', label: 'Link' },
 ]
 
-const COLORS = ['#2f7dd1', '#8a56cc', '#d1702f', '#1f8a5c', '#b3407d', '#c9a227', '#4a8fa8', '#6b6b6b', '#d14545']
 
 export function Types() {
   const types = useStore((s) => s.types)
@@ -36,7 +36,7 @@ export function Types() {
         <button
           className="btn primary"
           onClick={() =>
-            setEditing({ id: uid(), name: '', plural: '', icon: '⭐', color: COLORS[5], fields: [] })
+            setEditing({ id: uid(), name: '', plural: '', icon: '⭐', color: COLORS[4], fields: [] })
           }
         >
           ＋ Custom type

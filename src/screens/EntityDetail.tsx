@@ -1,12 +1,13 @@
 import { format, formatDistanceToNow, isFuture, startOfHour, addHours } from 'date-fns'
-import { useMemo, useState } from 'react'
+import { useMemo, useState, type CSSProperties } from 'react'
 import { Link, useNavigate, useParams } from 'react-router-dom'
 import { PlanItemEditor, draftTarget, eventTarget, taskTarget, taskTimes, type EditTarget } from '../components/EventEditor'
+import { AppearancePicker } from '../components/Appearance'
 import { GoalSettings } from '../components/GoalSettings'
 import { GoalWidget } from '../components/GoalWidget'
 import { TaskRow } from '../components/TaskRow'
 import { DateButton, Empty, EntityChip, EntityPicker, FieldDisplay, FieldInput, TypeBadge } from '../components/ui'
-import { linkedIds, typeOf, useStore } from '../store'
+import { linkedIds, lookOf, typeOf, useStore } from '../store'
 import type { CalEvent, Entity } from '../types'
 
 export function EntityDetail() {
@@ -31,7 +32,9 @@ function Detail({ entity }: { entity: Entity }) {
   const toggleTask = useStore((s) => s.toggleTask)
   const nav = useNavigate()
   const t = typeOf(types, entity.typeId)
+  const look = lookOf(types, entity)
   const [editing, setEditing] = useState(false)
+  const [styling, setStyling] = useState(false)
 
   const fields = t.fields.filter((f) => !f.system)
 
@@ -43,18 +46,26 @@ function Detail({ entity }: { entity: Entity }) {
         </Link>
       </div>
       <header className="detail-head">
-        {entity.typeId === 'task' ? (
+        {entity.typeId === 'task' && (
           <input
             type="checkbox"
             className="task-check big"
             checked={!!entity.fields.done}
             onChange={() => toggleTask(entity.id)}
           />
-        ) : (
-          <span className="detail-icon" style={{ background: `color-mix(in srgb, ${t.color} 18%, transparent)` }}>
-            {t.icon}
-          </span>
         )}
+        <button
+          className="detail-icon icon-pick"
+          style={{ '--c': look.color } as CSSProperties}
+          onClick={() => setStyling(true)}
+          title="Change icon & color"
+          aria-label={`Icon & color for ${entity.title}`}
+        >
+          {look.icon}
+          <span className="icon-pick-badge" aria-hidden>
+            ✎
+          </span>
+        </button>
         <input
           className="detail-title"
           value={entity.title}
@@ -75,6 +86,7 @@ function Detail({ entity }: { entity: Entity }) {
       </header>
 
       {entity.typeId === 'task' && <TaskSchedule task={entity} />}
+      {styling && <AppearancePicker entity={entity} onClose={() => setStyling(false)} />}
 
       <div className="detail-cols">
         <div className="detail-main">

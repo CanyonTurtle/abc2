@@ -983,7 +983,7 @@ label.check {
 }
 .meter > div {
   height: 100%;
-  background: #d1702f;
+  background: var(--gc, #d1702f);
   border-radius: 3px;
   transition: width 0.3s;
 }
@@ -1126,7 +1126,7 @@ label.check {
   padding: 0;
 }
 .goal-widget.met {
-  border-color: color-mix(in srgb, #d1702f 45%, var(--border));
+  border-color: color-mix(in srgb, var(--gc, #d1702f) 45%, var(--border));
 }
 .gw-head {
   display: flex;
@@ -1201,7 +1201,7 @@ label.check {
   background: var(--surface-2);
 }
 .dot.met {
-  background: #d1702f;
+  background: var(--gc, #d1702f);
 }
 .dot.current {
   outline: 2px solid var(--text);
@@ -1234,7 +1234,7 @@ label.check {
   position: relative;
 }
 .bar {
-  background: color-mix(in srgb, #d1702f 35%, var(--surface-2));
+  background: color-mix(in srgb, var(--gc, #d1702f) 35%, var(--surface-2));
   border-radius: 3px 3px 0 0;
   min-height: 2px;
 }
@@ -1930,4 +1930,107 @@ html.modal-open body {
 }
 .modal-body {
   min-height: 0;
+}
+
+/* ---------- per-record icon & color ---------- */
+.ev-icon {
+  margin-right: 4px;
+}
+.ev-link {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  padding: 0 6px;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--lc) 16%, transparent);
+}
+.detail-icon {
+  background: color-mix(in srgb, var(--c) 18%, transparent);
+  border: 1px solid color-mix(in srgb, var(--c) 35%, transparent);
+}
+.icon-pick {
+  position: relative;
+  cursor: pointer;
+  padding: 0;
+  font: inherit;
+  font-size: 1.4rem;
+}
+.icon-pick-badge {
+  position: absolute;
+  right: -5px;
+  bottom: -5px;
+  width: 20px;
+  height: 20px;
+  border-radius: 50%;
+  display: grid;
+  place-items: center;
+  font-size: 0.7rem;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  color: var(--muted);
+}
+@media (hover: hover) {
+  .icon-pick:hover {
+    background: color-mix(in srgb, var(--c) 28%, transparent);
+  }
+}
+.detail-icon.big {
+  width: 56px;
+  height: 56px;
+  font-size: 1.8rem;
+  border-radius: 14px;
+}
+.appearance-preview {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  margin-bottom: 4px;
+}
+.appearance-preview .detail-icon {
+  display: grid;
+  place-items: center;
+}
+.emoji-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(40px, 1fr));
+  gap: 4px;
+  margin-bottom: 8px;
+}
+.emoji-opt {
+  aspect-ratio: 1;
+  font-size: 1.3rem;
+  border: 1px solid transparent;
+  border-radius: 10px;
+  background: var(--surface-2);
+  cursor: pointer;
+  padding: 0;
+}
+.emoji-opt.sel {
+  border-color: var(--c);
+  background: color-mix(in srgb, var(--c) 20%, var(--surface));
+}
+.appearance .swatches {
+  gap: 10px;
+}
+.appearance .swatch {
+  width: 34px;
+  height: 34px;
+}
+.custom-swatch {
+  position: relative;
+  display: grid;
+  place-items: center;
+  overflow: hidden;
+  color: #fff;
+  font-weight: 700;
+  box-shadow: inset 0 0 0 2px rgb(255 255 255 / 0.6);
+}
+.custom-swatch input {
+  position: absolute;
+  inset: 0;
+  opacity: 0;
+  cursor: pointer;
+  padding: 0 !important;
+  width: 100%;
+  height: 100%;
 }

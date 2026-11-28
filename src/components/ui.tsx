@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from "react"
 import { Link as RouterLink } from 'react-router-dom'
-import { typeOf, useStore } from '../store'
+import { lookOf, typeOf, useStore } from '../store'
 import type { Entity, FieldDef, FieldValue } from '../types'
 
 export function Modal({
@@ -82,11 +82,11 @@ export function EntityChip({
   noLink?: boolean
 }) {
   const types = useStore((s) => s.types)
-  const t = typeOf(types, entity.typeId)
-  const style = { '--c': t.color } as CSSProperties
+  const look = lookOf(types, entity)
+  const style = { '--c': look.color } as CSSProperties
   const body = (
     <>
-      <span className="chip-icon">{t.icon}</span>
+      <span className="chip-icon">{look.icon}</span>
       <span className={'chip-label' + (entity.typeId === 'task' && entity.fields.done ? ' done' : '')}>
         {entity.title}
       </span>
@@ -148,7 +148,7 @@ export function EntityPicker({
       key: e.id,
       label: (
         <>
-          <span>{typeOf(types, e.typeId).icon}</span> {e.title}
+          <span>{lookOf(types, e).icon}</span> {e.title}
           <span className="muted small"> · {typeOf(types, e.typeId).name}</span>
         </>
       ),

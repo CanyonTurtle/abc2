@@ -174,6 +174,16 @@ export function seedData(): Data {
 
   const book = ent('book', 'The Road Less Traveled', { author: 'M. Scott Peck', status: 'Reading' })
 
+  // per-record looks
+  Object.assign(sam, { icon: '🏀', color: '#d1702f' })
+  Object.assign(jordan, { icon: '💼', color: '#5b5fc7' })
+  Object.assign(grandma, { icon: '👵', color: '#b3407d' })
+  Object.assign(website, { icon: '🌐', color: '#4a8fa8' })
+  Object.assign(goalFriends, { icon: '🤝', color: '#d14545' })
+  Object.assign(goalRun, { icon: '🏃', color: '#1f8a5c' })
+  Object.assign(goalWater, { icon: '💧', color: '#2f7dd1' })
+  Object.assign(goalSite, { icon: '🚀', color: '#8a56cc' })
+
   const entities = [
     sam, jordan, grandma, website, goalFriends, goalRun, goalWater, goalSite,
     tGift, tCallGma, tDomain, tDesign, tBlog, tDeploy, tReview, tGroceries, book,

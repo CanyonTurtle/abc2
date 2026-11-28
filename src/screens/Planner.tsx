@@ -33,7 +33,7 @@ import { useGoalStats } from '../components/GoalWidget'
 import { TaskRow } from '../components/TaskRow'
 import { Empty } from '../components/ui'
 import { WEEK_OPTS } from '../lib/goals'
-import { typeOf, useStore } from '../store'
+import { linkedIds, lookOf, typeOf, useStore } from '../store'
 import type { CalEvent, Entity } from '../types'
 
 const HOUR_PX = 52
@@ -123,6 +123,7 @@ export function Planner() {
   const events = useStore((s) => s.events)
   const entities = useStore((s) => s.entities)
   const types = useStore((s) => s.types)
+  const links = useStore((s) => s.links)
   const dayNotes = useStore((s) => s.dayNotes)
   const setDayNote = useStore((s) => s.setDayNote)
   const upsertEvent = useStore((s) => s.upsertEvent)
@@ -471,13 +472,16 @@ export function Planner() {
                 )}
                 {timed.map(({ item, top, height, col, cols }) => {
                   const isTask = item.kind === 'task'
-                  const linkIds = item.event ? item.event.entityIds : []
-                  const linked = linkIds.map(entityById).filter((x): x is Entity => !!x)
-                  const color = isTask
-                    ? typeOf(types, 'task').color
-                    : linked[0]
-                      ? typeOf(types, linked[0].typeId).color
-                      : 'var(--accent)'
+                  const linkIds = item.event ? item.event.entityIds : linkedIds(links, item.id)
+                  const linked = linkIds
+                    .map(entityById)
+                    .filter((x): x is Entity => !!x && x.typeId !== 'task')
+                  // An item takes the look of what it's about: a task's own icon/color if set,
+                  // otherwise the first linked person/project/goal, otherwise the default.
+                  const lead = linked[0] ? lookOf(types, linked[0]) : null
+                  const own = item.task && (item.task.icon || item.task.color) ? lookOf(types, item.task) : null
+                  const color = item.task?.color || lead?.color || (isTask ? typeOf(types, 'task').color : 'var(--accent)')
+                  const icon = item.task?.icon || lead?.icon || own?.icon
                   const dragging = preview?.key === item.key
                   const done = isTask && !!item.task?.fields.done
                   const ev = item.event
@@ -520,7 +524,10 @@ export function Planner() {
                         />
                       )}
                       <span className="ev-body">
-                        <span className="ev-title">{item.title}</span>
+                        <span className="ev-title">
+                          {icon && <span className="ev-icon">{icon}</span>}
+                          {item.title}
+                        </span>
                         <span className="ev-time">
                           {format(item.start, 'h:mm')}–{format(item.end, 'h:mm a')}
                           {ev?.location && ` · ${ev.location}`}
@@ -528,8 +535,8 @@ export function Planner() {
                         {linked.length > 0 && height >= 56 && (
                           <span className="ev-links">
                             {linked.map((l) => (
-                              <span key={l.id}>
-                                {typeOf(types, l.typeId).icon} {l.title}
+                              <span key={l.id} className="ev-link" style={{ ['--lc' as string]: lookOf(types, l).color }}>
+                                {lookOf(types, l).icon} {l.title}
                               </span>
                             ))}
                           </span>
@@ -630,6 +637,7 @@ function DayTasks({
 
 function ComingUp({ day }: { day: Date }) {
   const entities = useStore((s) => s.entities)
+  const types = useStore((s) => s.types)
   const items: { e: Entity; label: string; days: number }[] = []
   for (const e of entities) {
     if (e.typeId === 'person' && e.fields.birthday) {
@@ -652,7 +660,9 @@ function ComingUp({ day }: { day: Date }) {
       <ul className="plain-list">
         {items.map(({ e, label, days }) => (
           <li key={e.id + label}>
-            <Link to={`/entities/${e.id}`}>{e.title}</Link>
+            <Link to={`/entities/${e.id}`}>
+              {lookOf(types, e).icon} {e.title}
+            </Link>
             <span className="muted small">
               {' '}
               {label} {days === 0 ? 'today' : `in ${days}d`}
@@ -685,10 +695,14 @@ function GoalsGlance() {
 
 function GoalMini({ goal }: { goal: Entity }) {
   const s = useGoalStats(goal)
+  const types = useStore((st) => st.types)
+  const look = lookOf(types, goal)
   return (
-    <Link to={`/entities/${goal.id}`} className="goal-mini">
+    <Link to={`/entities/${goal.id}`} className="goal-mini" style={{ ['--gc' as string]: look.color }}>
       <div className="row between">
-        <span>{goal.title}</span>
+        <span>
+          {look.icon} {goal.title}
+        </span>
         <span className="muted small">
           {Number.isInteger(s.current) ? s.current : s.current.toFixed(1)}/{s.cfg.target}
         </span>

@@ -18,7 +18,7 @@ linked records, linked tasks, and a timeline of every past/upcoming calendar eve
 
 - **Entity types** — built-in `Person`, `Project`, `Goal`, `Task`, plus custom types with your own fields
   (text, number, date, choice, checkbox, phone, email, link). Manage them from Search → *Manage types*.
-- **Entities** — records of a type.
+- **Entities** — records of a type. Each can have its own emoji and color (tap the icon on its page); otherwise it uses its type's. That look follows it everywhere: planner events/tasks linked to it, search results, tags/chips and goal widgets.
 - **Links** — undirected many-to-many links between any two entities (e.g. a task ↔ a friend).
 - **Calendar events** — many-to-many linked to entities via `entityIds`; that's what builds each entity's timeline.
 - **Notes** — timestamped, pinnable notes on any entity.

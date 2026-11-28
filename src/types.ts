@@ -39,6 +39,10 @@ export interface Entity {
   createdAt: string
   updatedAt: string
   archived?: boolean
+  /** per-record emoji, overrides the type's icon */
+  icon?: string
+  /** per-record color, overrides the type's color */
+  color?: string
 }
 
 export interface Note {

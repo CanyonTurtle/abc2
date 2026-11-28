@@ -3,7 +3,7 @@ import { useMemo, useState, type CSSProperties } from 'react'
 import { Link, useSearchParams } from 'react-router-dom'
 import { NewEntityModal } from '../components/NewEntity'
 import { Empty } from '../components/ui'
-import { linkedIds, typeOf, useStore } from '../store'
+import { linkedIds, lookOf, typeOf, useStore } from '../store'
 import type { Entity } from '../types'
 
 export function Search() {
@@ -130,12 +130,13 @@ export function Search() {
         <ul className="result-list">
           {results.map(({ e, hit }) => {
             const t = typeOf(types, e.typeId)
+            const look = lookOf(types, e)
             const nLinks = linkedIds(links, e.id).length
             const last = lastEventFor(e.id)
             return (
               <li key={e.id}>
-                <Link to={`/entities/${e.id}`} className="result" style={{ '--c': t.color } as CSSProperties}>
-                  <span className="result-icon">{t.icon}</span>
+                <Link to={`/entities/${e.id}`} className="result" style={{ '--c': look.color } as CSSProperties}>
+                  <span className="result-icon">{look.icon}</span>
                   <span className="result-main">
                     <span className={'result-title' + (e.typeId === 'task' && e.fields.done ? ' done' : '')}>
                       {e.title}

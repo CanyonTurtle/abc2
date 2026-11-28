@@ -2,7 +2,7 @@ import { format } from 'date-fns'
 import { useMemo, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { goalStats, periodLabel } from '../lib/goals'
-import { useStore } from '../store'
+import { lookOf, useStore } from '../store'
 import type { Entity } from '../types'
 
 export function useGoalStats(goal: Entity) {
@@ -56,7 +56,9 @@ export function GoalWidget({ goal, compact, hideHead }: { goal: Entity; compact?
   const logGoal = useStore((s) => s.logGoal)
   const [amt, setAmt] = useState('')
   const { cfg } = stats
-  const color = '#d1702f'
+  const types = useStore((s) => s.types)
+  const look = lookOf(types, goal)
+  const color = look.color
   const fmt = (n: number) => (Number.isInteger(n) ? n : n.toFixed(1))
   const today = format(new Date(), 'yyyy-MM-dd')
   const met = stats.current >= cfg.target
@@ -64,10 +66,10 @@ export function GoalWidget({ goal, compact, hideHead }: { goal: Entity; compact?
   const quick = cfg.target <= 10 ? 1 : Math.max(1, Math.round(cfg.target / 10))
 
   return (
-    <div className={'goal-widget' + (met ? ' met' : '')}>
+    <div className={'goal-widget' + (met ? ' met' : '')} style={{ ['--gc' as string]: color }}>
       {!hideHead && <div className="gw-head">
         <Link to={`/entities/${goal.id}`} className="gw-title">
-          {goal.title}
+          {look.icon} {goal.title}
         </Link>
         {typeof goal.fields.category === 'string' && <span className="pill">{goal.fields.category}</span>}
       </div>}
