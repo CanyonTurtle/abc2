@@ -3081,3 +3081,124 @@ textarea.reflect {
 .history-list li {
   padding: 6px 0;
 }
+
+/* ---------- Library: filter menu & saved-views menu ---------- */
+.search-row {
+  position: relative;
+}
+.views-btn {
+  flex-shrink: 0;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  max-width: 42%;
+  border-radius: 10px;
+  padding: 0 10px;
+}
+.views-btn-label {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.views-btn.active {
+  background: color-mix(in srgb, var(--c) 14%, transparent);
+  border-color: color-mix(in srgb, var(--c) 45%, transparent);
+  font-weight: 600;
+}
+.views-btn.on {
+  border-color: var(--accent);
+}
+.views-btn .caret {
+  font-size: 0.7em;
+  opacity: 0.6;
+}
+@media (max-width: 480px) {
+  .views-btn-label {
+    max-width: 90px;
+  }
+}
+.dropdown {
+  position: absolute;
+  top: calc(100% + 6px);
+  right: 0;
+  z-index: 30;
+  width: min(420px, 100%);
+  max-height: min(70vh, 560px);
+  overflow-y: auto;
+  background: var(--card, var(--surface, #fff));
+  border: 1px solid var(--border);
+  border-radius: 14px;
+  box-shadow: 0 12px 36px rgba(0, 0, 0, 0.18);
+  padding: 6px;
+}
+.menu-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+.menu-item {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 11px 12px;
+  border: none;
+  background: none;
+  color: var(--text);
+  border-radius: 10px;
+  text-align: left;
+  font: inherit;
+  cursor: pointer;
+}
+.menu-item > span:first-child {
+  flex: 1;
+  min-width: 0;
+}
+.menu-item:hover {
+  background: color-mix(in srgb, var(--text) 6%, transparent);
+}
+.menu-item.sel {
+  background: color-mix(in srgb, var(--c, var(--accent)) 14%, transparent);
+  font-weight: 600;
+}
+.menu-value {
+  max-width: 50%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.menu-back {
+  border: none;
+  background: none;
+  color: var(--accent);
+  font: inherit;
+  font-weight: 600;
+  padding: 8px 10px;
+  cursor: pointer;
+}
+.filter-menu .filter-editor {
+  padding: 4px 8px 10px;
+}
+.menu-foot,
+.menu-actions {
+  display: flex;
+  gap: 8px;
+  padding: 8px 10px 6px;
+  border-top: 1px solid var(--border);
+  margin-top: 4px;
+}
+.menu-actions {
+  flex-direction: column;
+  align-items: flex-start;
+}
+.result-meta-line {
+  margin: -2px 2px 10px;
+}
+.library-head {
+  align-items: center;
+}
+.result-meta-line {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}

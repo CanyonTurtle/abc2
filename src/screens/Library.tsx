@@ -1,8 +1,8 @@
 import { format, formatDistanceToNowStrict } from 'date-fns'
-import { useMemo, useState, type CSSProperties } from 'react'
+import { useEffect, useMemo, useRef, useState, type CSSProperties } from 'react'
 import { Link, useSearchParams } from 'react-router-dom'
 import { LookFields } from '../components/Appearance'
-import { FilterEditor } from '../components/FilterEditor'
+import { FilterEditor, type FilterSection } from '../components/FilterEditor'
 import { NewEntityModal } from '../components/NewEntity'
 import { ImportContacts } from '../components/ImportContacts'
 import { SpaceBadge } from '../components/Spaces'
@@ -17,6 +17,7 @@ import {
   matchesFilter,
   sameFilter,
   sortEntities,
+  SORTS,
   type FilterCtx,
 } from '../lib/views'
 import { chipList, linkedIds, lookOf, typeOf, uid, useStore, type Chip } from '../store'
@@ -42,10 +43,23 @@ export function Library() {
   const chipOrder = useStore((s) => s.chipOrder)
   const hiddenChips = useStore((s) => s.hiddenChips)
   const upsertView = useStore((s) => s.upsertView)
+  const spaces = useStore((s) => s.spaces)
 
   const [creating, setCreating] = useState(false)
   const [importing, setImporting] = useState(false)
-  const [funnel, setFunnel] = useState(false)
+  const [menu, setMenu] = useState<'filter' | 'views' | null>(null)
+  const [section, setSection] = useState<FilterSection | null>(null)
+  const menuRef = useRef<HTMLDivElement>(null)
+  // close the menus on a tap outside them
+  useEffect(() => {
+    if (!menu) return
+    const close = (e: PointerEvent) => {
+      if (!e.composedPath().includes(menuRef.current!)) setMenu(null)
+    }
+    document.addEventListener('pointerdown', close)
+    return () => document.removeEventListener('pointerdown', close)
+  }, [menu])
+  useEffect(() => setSection(null), [menu])
   const [viewEditor, setViewEditor] = useState<SavedView | null>(null)
   const [editingChips, setEditingChips] = useState(false)
 
@@ -76,14 +90,35 @@ export function Library() {
   const results = useMemo(() => search(entities, draft, q, ctx), [entities, draft, q, ctx])
 
   const counts = useMemo(() => {
+    if (menu !== 'views') return {} as Record<string, number>
     const m: Record<string, number> = {}
     for (const c of chips) {
-      if (c.hidden) continue
+      if (c.kind === 'type') continue
       const f = chipFilter(c.id, views)
       m[c.id] = entities.filter((e) => matchesFilter(e, f, ctx)).length
     }
     return m
-  }, [chips, views, entities, ctx])
+  }, [menu, chips, views, entities, ctx])
+  // views in your chosen order; hidden ones still listed last
+  const orderedViews = [
+    ...chips.filter((c) => c.kind === 'view' && !c.hidden),
+    ...chips.filter((c) => c.kind === 'view' && c.hidden),
+  ]
+    .map((c) => views.find((v) => 'view:' + v.id === c.id)!)
+    .filter(Boolean)
+  const pickView = (id: string) => {
+    selectChip(id)
+    setMenu(null)
+  }
+  const sections: { key: FilterSection; label: string; value: string }[] = [
+    { key: 'type', label: 'Type', value: draft.types.length ? draft.types.map((t) => typeOf(types, t).plural).join(', ') : 'Everything' },
+    ...(spaces.length > 1
+      ? [{ key: 'space' as const, label: 'Space', value: draft.spaces?.length ? draft.spaces.map((id) => spaces.find((x) => x.id === id)?.name ?? '?').join(', ') : 'Any' }]
+      : []),
+    { key: 'where', label: 'Conditions', value: draft.conditions.filter(isComplete).length ? `${draft.conditions.filter(isComplete).length} active` : 'None' },
+    { key: 'linked', label: 'Linked to', value: draft.linkedTo.length ? draft.linkedTo.map((id) => entities.find((e) => e.id === id)?.title ?? '?').join(', ') : 'Anything' },
+    { key: 'sort', label: 'Sort', value: SORTS.find((x) => x.key === (draft.sort ?? 'updated'))?.label ?? '' },
+  ]
 
   const fields = filterFields(types, draft.types)
   const summary = [
@@ -100,10 +135,7 @@ export function Library() {
   return (
     <div className="screen library">
       <header className="screen-head library-head">
-        <div>
-          <h1>Library</h1>
-          <div className="muted">The people, projects and things you care about</div>
-        </div>
+        <h1>Library</h1>
         <div className="row">
           <button className="btn ghost small" onClick={() => setImporting(true)}>
             Import
@@ -117,19 +149,19 @@ export function Library() {
         </div>
       </header>
 
-      <div className="search-row">
+      <div className="search-row" ref={menuRef}>
         <input
           className="search-input"
           type="search"
           enterKeyHint="search"
-          placeholder={activeView ? `Search ${activeView.name}…` : 'Search names, fields and notes…'}
+          placeholder={activeView ? 'Search this view…' : 'Search…'}
           value={q}
           onChange={(e) => update({ q: e.target.value || null })}
         />
         <button
-          className={'btn funnel-btn' + (funnel ? ' on' : '') + (dirty ? ' dirty' : '')}
-          onClick={() => setFunnel(!funnel)}
-          aria-expanded={funnel}
+          className={'btn funnel-btn' + (menu === 'filter' ? ' on' : '') + (dirty ? ' dirty' : '')}
+          onClick={() => setMenu(menu === 'filter' ? null : 'filter')}
+          aria-expanded={menu === 'filter'}
           aria-label="Filter"
           title="Filter"
         >
@@ -138,68 +170,116 @@ export function Library() {
           </svg>
           {activeConds > 0 && <span className="funnel-count">{activeConds}</span>}
         </button>
-      </div>
-
-      <div className="chip-bar" role="toolbar" aria-label="Views">
-        {chips
-          .filter((c) => !c.hidden)
-          .map((c) => (
-            <button
-              key={c.id}
-              className={'fchip' + (chipId === c.id ? ' sel' : '') + (c.kind === 'view' ? ' view' : '')}
-              style={{ '--c': c.color } as CSSProperties}
-              onClick={() => selectChip(c.id)}
-              aria-pressed={chipId === c.id}
-            >
-              {c.kind !== 'all' && <span aria-hidden>{c.icon}</span>} {c.label} <span>{counts[c.id] ?? 0}</span>
-            </button>
-          ))}
-        <button className="fchip add" onClick={() => setViewEditor(newView(draft))}>
-          ＋ View
+        <button
+          className={'btn views-btn' + (menu === 'views' ? ' on' : '') + (activeView ? ' active' : '')}
+          style={{ '--c': activeView?.color ?? 'var(--accent)' } as CSSProperties}
+          onClick={() => setMenu(menu === 'views' ? null : 'views')}
+          aria-expanded={menu === 'views'}
+          title="Saved views"
+        >
+          <span aria-hidden>{activeView ? activeView.icon : '☰'}</span>
+          <span className="views-btn-label">{activeView ? activeView.name : 'Views'}</span>
+          <span aria-hidden className="caret">▾</span>
         </button>
-        <button className="fchip edit" onClick={() => setEditingChips(true)} aria-label="Edit chips">
-          ✎
-        </button>
-      </div>
 
-      {(activeView || dirty) && (
-        <div className="view-banner" style={{ '--c': activeView?.color ?? 'var(--accent)' } as CSSProperties}>
-          <div className="view-banner-text">
-            <strong>
-              {activeView ? `${activeView.icon} ${activeView.name}` : 'Custom filter'}
-              {dirty && activeView && <span className="pill">edited</span>}
-            </strong>
-            <span className="muted small">{summary.join(' · ')}</span>
-          </div>
-          <div className="row wrap-tight">
-            {dirty && (
+        {menu === 'filter' && (
+          <div className="dropdown filter-menu" role="dialog" aria-label="Filter">
+            {!section ? (
               <>
-                <button className="btn small ghost" onClick={() => update({ f: null })}>
-                  Reset
-                </button>
-                {activeView && (
-                  <button className="btn small" onClick={() => upsertView({ ...activeView, filter: draft })}>
-                    Update view
-                  </button>
+                <ul className="menu-list">
+                  {sections.map((sec) => (
+                    <li key={sec.key}>
+                      <button className="menu-item" onClick={() => setSection(sec.key)}>
+                        <span>{sec.label}</span>
+                        <span className="muted small menu-value">{sec.value}</span>
+                        <span aria-hidden className="muted">›</span>
+                      </button>
+                    </li>
+                  ))}
+                </ul>
+                {dirty && (
+                  <div className="menu-foot">
+                    <button className="btn small ghost" onClick={() => update({ f: null })}>
+                      Reset
+                    </button>
+                    <span className="spacer" />
+                    <button className="btn small primary" onClick={() => (setMenu(null), setViewEditor(newView(draft)))}>
+                      Save as view
+                    </button>
+                  </div>
                 )}
-                <button className="btn small primary" onClick={() => setViewEditor(newView(draft))}>
-                  Save as view
+              </>
+            ) : (
+              <>
+                <button className="menu-back" onClick={() => setSection(null)}>
+                  ‹ {sections.find((x) => x.key === section)?.label}
                 </button>
+                <FilterEditor filter={draft} onChange={setDraft} section={section} />
               </>
             )}
-            {activeView && !dirty && (
-              <button className="btn small" onClick={() => setViewEditor(activeView)}>
-                Edit view
-              </button>
-            )}
           </div>
-        </div>
-      )}
+        )}
 
-      {funnel && (
-        <section className="card funnel-panel">
-          <FilterEditor filter={draft} onChange={setDraft} />
-        </section>
+        {menu === 'views' && (
+          <div className="dropdown views-menu" role="menu" aria-label="Saved views">
+            <ul className="menu-list">
+              <li>
+                <button className={'menu-item' + (!activeView ? ' sel' : '')} onClick={() => pickView('all')}>
+                  <span>All records</span>
+                  <span className="muted small">{counts.all ?? 0}</span>
+                </button>
+              </li>
+              {orderedViews.map((v) => (
+                <li key={v.id}>
+                  <button
+                    className={'menu-item' + (activeView?.id === v.id ? ' sel' : '')}
+                    style={{ '--c': v.color } as CSSProperties}
+                    onClick={() => pickView('view:' + v.id)}
+                  >
+                    <span>
+                      <span aria-hidden className="view-dot">{v.icon}</span> {v.name}
+                    </span>
+                    <span className="muted small">{counts['view:' + v.id] ?? 0}</span>
+                  </button>
+                </li>
+              ))}
+            </ul>
+            <div className="menu-actions">
+              {activeView && dirty && (
+                <button className="link-btn small" onClick={() => (upsertView({ ...activeView, filter: draft }), setMenu(null))}>
+                  Update “{activeView.name}” with this filter
+                </button>
+              )}
+              {(dirty || !activeView) && (
+                <button className="link-btn small" onClick={() => (setMenu(null), setViewEditor(newView(draft)))}>
+                  ＋ Save current filter as a view
+                </button>
+              )}
+              {activeView && (
+                <button className="link-btn small" onClick={() => (setMenu(null), setViewEditor(activeView))}>
+                  Edit “{activeView.name}”
+                </button>
+              )}
+              <button className="link-btn small" onClick={() => (setMenu(null), setEditingChips(true))}>
+                Reorder &amp; hide…
+              </button>
+            </div>
+          </div>
+        )}
+      </div>
+
+      {(dirty || q) && (
+        <div className="result-meta-line muted small">
+          {results.length} {results.length === 1 ? 'result' : 'results'} · {summary.join(' · ')}
+          {dirty && (
+            <>
+              {' · '}
+              <button className="link-btn small" onClick={() => update({ f: null })}>
+                reset
+              </button>
+            </>
+          )}
+        </div>
       )}
 
       {results.length === 0 ? (

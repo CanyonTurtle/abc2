@@ -4,8 +4,11 @@ import { uid, useStore } from '../store'
 import type { Condition, Entity, SortKey, ViewFilter } from '../types'
 import { EntityChip, EntityPicker } from './ui'
 
-/** Edit a ViewFilter: types, conditions (all/any), linked-to, completed tasks, sort. */
-export function FilterEditor({ filter, onChange }: { filter: ViewFilter; onChange: (f: ViewFilter) => void }) {
+export type FilterSection = 'type' | 'space' | 'where' | 'linked' | 'sort'
+
+/** Edit a ViewFilter: types, conditions (all/any), linked-to, completed tasks, sort. `section` shows just one part. */
+export function FilterEditor({ filter, onChange, section }: { filter: ViewFilter; onChange: (f: ViewFilter) => void; section?: FilterSection }) {
+  const show = (k: FilterSection) => !section || section === k
   const types = useStore((s) => s.types)
   const entities = useStore((s) => s.entities)
   const spaces = useStore((s) => s.spaces)
@@ -24,8 +27,9 @@ export function FilterEditor({ filter, onChange }: { filter: ViewFilter; onChang
 
   return (
     <div className="filter-editor">
+      {show('type') && (
       <div className="fe-section">
-        <div className="label">Show</div>
+        {!section && <div className="label">Show</div>}
         <div className="filter-chips wrap">
           <button
             type="button"
@@ -51,8 +55,9 @@ export function FilterEditor({ filter, onChange }: { filter: ViewFilter; onChang
           })}
         </div>
       </div>
+      )}
 
-      {spaces.length > 1 && (
+      {show('space') && spaces.length > 1 && (
         <div className="fe-section">
           <div className="label">In space</div>
           <div className="filter-chips wrap">
@@ -78,9 +83,10 @@ export function FilterEditor({ filter, onChange }: { filter: ViewFilter; onChang
         </div>
       )}
 
+      {show('where') && (
       <div className="fe-section">
         <div className="label row between">
-          <span>Where</span>
+          <span>{section ? '' : 'Where'}</span>
           {filter.conditions.length > 1 && (
             <span className="match-toggle">
               match
@@ -154,9 +160,11 @@ export function FilterEditor({ filter, onChange }: { filter: ViewFilter; onChang
           ＋ Condition
         </button>
       </div>
+      )}
 
+      {show('linked') && (
       <div className="fe-section">
-        <div className="label">Linked to</div>
+        {!section && <div className="label">Linked to</div>}
         {linked.length > 0 && (
           <div className="chips">
             {linked.map((e) => (
@@ -171,7 +179,9 @@ export function FilterEditor({ filter, onChange }: { filter: ViewFilter; onChang
           onPick={(id) => set({ linkedTo: [...filter.linkedTo, id] })}
         />
       </div>
+      )}
 
+      {show('sort') && (
       <div className="fe-section row wrap fe-foot">
         <label>
           Sort
@@ -190,6 +200,7 @@ export function FilterEditor({ filter, onChange }: { filter: ViewFilter; onChang
           </label>
         )}
       </div>
+      )}
     </div>
   )
 }
