@@ -2747,3 +2747,8 @@ html.modal-open body {
 .fe-row.core .fe-actions .icon-btn {
   width: 28px;
 }
+.all-day-ev.birthday {
+  text-decoration: none;
+  background: color-mix(in srgb, var(--c, var(--accent)) 14%, transparent);
+  color: var(--text);
+}

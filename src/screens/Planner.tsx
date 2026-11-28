@@ -9,6 +9,7 @@ import {
   setYear,
   startOfDay,
   startOfWeek,
+  isLeapYear,
 } from 'date-fns'
 import {
   useEffect,
@@ -18,6 +19,7 @@ import {
   type MouseEvent,
   type PointerEvent as ReactPointerEvent,
   type TouchEvent,
+  type CSSProperties,
 } from 'react'
 import { Link, useSearchParams } from 'react-router-dom'
 import {
@@ -181,6 +183,24 @@ export function Planner() {
   }).current
 
   const allDay = items.filter((i) => i.event?.allDay)
+  // birthdays show up automatically, unless there's already an all-day birthday event for that person
+  const birthdays = useMemo(() => {
+    const md = format(day, 'MM-dd')
+    const leapless = md === '02-28' && !isLeapYear(day) // Feb 29 birthdays show on the 28th
+    return entities
+      .filter((e) => {
+        const b = typeof e.fields.birthday === 'string' ? e.fields.birthday : ''
+        if (e.typeId !== 'person' || b.length < 10) return false
+        const bmd = b.slice(5, 10)
+        if (bmd !== md && !(leapless && bmd === '02-29')) return false
+        return !allDay.some((i) => i.event?.entityIds.includes(e.id) && /birthday/i.test(i.title))
+      })
+      .map((e) => {
+        const year = Number(e.fields.birthday!.toString().slice(0, 4))
+        const age = year > 1604 && year < day.getFullYear() ? day.getFullYear() - year : null
+        return { e, age }
+      })
+  }, [entities, day, allDay])
   const timed = useMemo(
     () =>
       layout(
@@ -458,8 +478,14 @@ export function Planner() {
 
       <div className="planner-body" data-tab={tab} onTouchStart={onTouchStart} onTouchEnd={onTouchEnd}>
         <section className="timeline-card card">
-          {allDay.length > 0 && (
+          {allDay.length + birthdays.length > 0 && (
             <div className="all-day">
+              {birthdays.map(({ e, age }) => (
+                <Link key={'bd:' + e.id} className="all-day-ev birthday" to={`/entities/${e.id}`} style={{ '--c': lookOf(types, e).color } as CSSProperties}>
+                  🎂 {e.title}
+                  {age ? <span className="muted"> · turns {age}</span> : null}
+                </Link>
+              ))}
               {allDay.map((it) => (
                 <button key={it.key} className="all-day-ev" onClick={() => openItem(it)}>
                   {it.title}

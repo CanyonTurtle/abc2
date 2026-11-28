@@ -243,7 +243,6 @@ export function demoData(): DemoData {
     ev('Coffee with Sam', at(0, 15), at(0, 16), [sam.id], { location: 'Blue Door Café', description: 'Ask about the job interviews.' }),
     ev('Team standup', at(0, 10), at(0, 10, 30), [jordan.id]),
     ev('Dinner at Grandma’s', at(2, 18), at(2, 20), [grandma.id]),
-    ev("Sam's birthday", at(12, 0), at(12, 23, 59), [sam.id], { allDay: true }),
   ]
 
   const goalLogs: GoalLog[] = []
