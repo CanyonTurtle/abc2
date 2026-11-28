@@ -5,7 +5,11 @@ import type { Entity, FieldValue } from '../types'
 /** Edits the goal-specific configuration (target / period / data source / widget). */
 export function GoalSettings({ goal }: { goal: Entity }) {
   const setField = useStore((s) => s.setField)
+  const kinds = useStore((s) => s.eventKinds)
+  const types = useStore((s) => s.types)
   const cfg = goalConfig(goal)
+  const kind = kinds.find((k) => k.id === cfg.kindId)
+  const numeric = kind?.fields.filter((f) => f.type === 'number') ?? []
   const set = (k: string, v: FieldValue) => setField(goal.id, k, v)
   return (
     <div className="goal-settings">
@@ -31,12 +35,61 @@ export function GoalSettings({ goal }: { goal: Entity }) {
       <div className="row wrap">
         <label>
           Progress comes from
-          <select value={cfg.source} onChange={(e) => set('source', e.target.value)}>
+          <select
+            value={cfg.source}
+            onChange={(e) => {
+              set('source', e.target.value)
+              if (e.target.value === 'kind' && !cfg.kindId && kinds[0]) set('kindId', kinds[0].id)
+            }}
+          >
             <option value="manual">Manual check-ins</option>
             <option value="events">Calendar events linked to it</option>
+            <option value="kind" disabled={!kinds.length}>
+              Events of a kind (e.g. workouts)
+            </option>
+            <option value="records">New records (e.g. people met)</option>
             <option value="tasks">Completed linked tasks</option>
           </select>
         </label>
+        {cfg.source === 'kind' && (
+          <>
+            <label>
+              Kind
+              <select value={cfg.kindId} onChange={(e) => (set('kindId', e.target.value), set('measure', 'count'))}>
+                {kinds.map((k) => (
+                  <option key={k.id} value={k.id}>
+                    {k.icon} {k.name}
+                  </option>
+                ))}
+              </select>
+            </label>
+            <label>
+              Measure
+              <select value={cfg.measure} onChange={(e) => set('measure', e.target.value)}>
+                <option value="count">Number of events</option>
+                {numeric.map((f) => (
+                  <option key={f.key} value={f.key}>
+                    Total {f.label.toLowerCase()}
+                  </option>
+                ))}
+              </select>
+            </label>
+          </>
+        )}
+        {cfg.source === 'records' && (
+          <label>
+            Type
+            <select value={cfg.recordType} onChange={(e) => set('recordType', e.target.value)}>
+              {types
+                .filter((t) => t.id !== 'goal' && t.id !== 'task')
+                .map((t) => (
+                  <option key={t.id} value={t.id}>
+                    {t.icon} {t.plural}
+                  </option>
+                ))}
+            </select>
+          </label>
+        )}
         <label>
           Widget style
           <select value={cfg.widget} onChange={(e) => set('widget', e.target.value)}>

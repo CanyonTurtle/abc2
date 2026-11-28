@@ -56,6 +56,9 @@ export const BUILTIN_TYPES: EntityType[] = [
       { key: 'period', label: 'Per', type: 'select', options: ['day', 'week', 'month', 'total'], system: true },
       { key: 'widget', label: 'Widget', type: 'select', options: ['progress', 'streak', 'chart'], system: true },
       { key: 'showOnDashboard', label: 'Show on dashboard', type: 'checkbox', system: true },
+      { key: 'kindId', label: 'Event kind', type: 'text', system: true },
+      { key: 'measure', label: 'Measure', type: 'text', system: true },
+      { key: 'recordType', label: 'Record type', type: 'text', system: true },
       { key: 'why', label: 'Why this matters', type: 'longtext' },
     ],
   },
@@ -195,6 +198,17 @@ export function demoData(): DemoData {
     widget: 'streak',
     showOnDashboard: true,
   })
+  const goalWorkout = ent('goal', 'Work out 3× a week', {
+    category: 'Fitness',
+    source: 'kind',
+    kindId: 'kind-workout',
+    measure: 'count',
+    target: 3,
+    unit: 'workouts',
+    period: 'week',
+    widget: 'progress',
+    showOnDashboard: true,
+  })
   const goalSite = ent('goal', 'Ship the website', {
     category: 'Career',
     source: 'tasks',
@@ -232,7 +246,7 @@ export function demoData(): DemoData {
   Object.assign(goalSite, { icon: '🚀', color: '#8a56cc' })
 
   const entities = [
-    sam, jordan, grandma, website, goalFriends, goalRun, goalWater, goalSite,
+    sam, jordan, grandma, website, goalFriends, goalRun, goalWater, goalWorkout, goalSite,
     tGift, tCallGma, tDomain, tDesign, tBlog, tDeploy, tReview, tGroceries, book,
   ]
 
@@ -303,7 +317,7 @@ export function demoData(): DemoData {
     dayNotes: {
       [d(0)]: { text: 'Focus: finish homepage sketch, be present with Sam.', batch: DEMO, space: 'local' },
     },
-    dashboardOrder: [goalFriends.id, goalRun.id, goalWater.id, goalSite.id],
+    dashboardOrder: [goalWorkout.id, goalFriends.id, goalRun.id, goalWater.id, goalSite.id],
     views: DEMO_VIEWS.map((v) => ({ ...v, batch: DEMO })),
   }
 }

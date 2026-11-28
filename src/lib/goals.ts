@@ -22,10 +22,18 @@ export interface GoalConfig {
   unit: string
   period: GoalPeriod
   widget: GoalWidget
+  /** source 'kind': which event kind, and 'count' or a numeric field to add up */
+  kindId: string
+  measure: string
+  /** source 'records': which type */
+  recordType: string
 }
 
 export function goalConfig(g: Entity): GoalConfig {
   return {
+    kindId: String(g.fields.kindId ?? ''),
+    measure: String(g.fields.measure || 'count'),
+    recordType: String(g.fields.recordType || 'person'),
     source: (g.fields.source as GoalSource) || 'manual',
     target: Number(g.fields.target) || 1,
     unit: (g.fields.unit as string) || '',
@@ -86,6 +94,18 @@ export function valueInRange(g: Entity, ctx: Ctx, from: Date, to: Date): number 
     }
     return sum
   }
+  if (cfg.source === 'kind') {
+    let sum = 0
+    for (const e of ctx.events) {
+      if (e.kind !== cfg.kindId || !inRange(new Date(e.start)) || !happened(e, ctx.eventKinds ?? [])) continue
+      sum += cfg.measure === 'count' ? 1 : Number(e.fields?.[cfg.measure]) || 0
+    }
+    return sum
+  }
+  if (cfg.source === 'records') {
+    // things you added yourself (imports and demo data don't count as "new")
+    return ctx.entities.filter((e) => e.typeId === cfg.recordType && !e.batch && inRange(new Date(e.createdAt))).length
+  }
   if (cfg.source === 'events') {
     const rel = relatedSet(g.id, ctx.links)
     return ctx.events.filter(
@@ -118,6 +138,23 @@ export interface GoalStats {
   history: PeriodPoint[]
   /** for task-based goals: linked tasks total */
   linkedTaskCount?: number
+  /** event-based goals: what's planned for the rest of the period (not yet happened) */
+  scheduled: number
+}
+
+/** Events still ahead this period that would count toward the goal once they happen. */
+export function scheduledInRange(g: Entity, ctx: Ctx, to: Date, now = new Date()): number {
+  const cfg = goalConfig(g)
+  if (cfg.source !== 'events' && cfg.source !== 'kind') return 0
+  const rel = cfg.source === 'events' ? relatedSet(g.id, ctx.links) : null
+  let n = 0
+  for (const e of ctx.events) {
+    const t = new Date(e.start)
+    if (t <= now || t > to || e.outcome) continue
+    if (rel ? !e.entityIds.some((id) => rel.has(id)) : e.kind !== cfg.kindId) continue
+    n += cfg.source === 'kind' && cfg.measure !== 'count' ? Number(e.fields?.[cfg.measure]) || 0 : 1
+  }
+  return n
 }
 
 export function goalStats(g: Entity, ctx: Ctx, today = new Date(), n = 0): GoalStats {
@@ -168,5 +205,6 @@ export function goalStats(g: Entity, ctx: Ctx, today = new Date(), n = 0): GoalS
     streak,
     history,
     linkedTaskCount,
+    scheduled: scheduledInRange(g, ctx, to),
   }
 }

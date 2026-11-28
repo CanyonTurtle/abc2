@@ -2,7 +2,7 @@ import { format } from 'date-fns'
 import { useMemo, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { goalStats, periodLabel } from '../lib/goals'
-import { lookOf, useStore } from '../store'
+import { lookOf, useStore, typeOf } from '../store'
 import type { Entity } from '../types'
 
 export function useGoalStats(goal: Entity) {
@@ -59,6 +59,9 @@ export function GoalWidget({ goal, compact, hideHead }: { goal: Entity; compact?
   const { cfg } = stats
   const types = useStore((s) => s.types)
   const look = lookOf(types, goal)
+  const kinds = useStore((s) => s.eventKinds)
+  const k = kinds.find((x) => x.id === cfg.kindId)
+  const kindLabel = k ? `${k.icon} ${k.name}${cfg.measure !== 'count' ? ` · ${k.fields.find((f) => f.key === cfg.measure)?.label.toLowerCase() ?? ''}` : ''}` : 'Events'
   const color = look.color
   const fmt = (n: number) => (Number.isInteger(n) ? n : n.toFixed(1))
   const today = format(new Date(), 'yyyy-MM-dd')
@@ -140,8 +143,13 @@ export function GoalWidget({ goal, compact, hideHead }: { goal: Entity; compact?
             />
             <button className="btn small primary">Log</button>
           </form>
-        ) : cfg.source === 'events' ? (
-          <span className="muted small">Counts past events linked to this goal or its linked entities</span>
+        ) : cfg.source === 'events' || cfg.source === 'kind' ? (
+          <span className="muted small">
+            {cfg.source === 'kind' ? `Counts ${kindLabel} events that happened` : 'Events that happened, linked to this goal or its links'}
+            {stats.scheduled > 0 && ` · ${fmt(stats.scheduled)} more scheduled`}
+          </span>
+        ) : cfg.source === 'records' ? (
+          <span className="muted small">New {typeOf(types, cfg.recordType).plural.toLowerCase()} you add (imports don’t count)</span>
         ) : (
           <span className="muted small">
             Counts completed linked tasks{stats.linkedTaskCount !== undefined && ` (${stats.linkedTaskCount} linked)`}

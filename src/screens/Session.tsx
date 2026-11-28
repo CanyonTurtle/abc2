@@ -3,10 +3,10 @@ import { useEffect, useMemo, useRef, useState, type CSSProperties } from 'react'
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom'
 import { draftTarget, eventTarget, PlanItemEditor, type EditTarget } from '../components/EventEditor'
 import { DateButton, Empty } from '../components/ui'
-import { goalConfig, goalStats, periodLabel as goalPeriodLabel, periodRange } from '../lib/goals'
+import { goalConfig, goalStats, periodLabel as goalPeriodLabel } from '../lib/goals'
 import { eventStatus, kindOf, OUTCOME_LABEL } from '../lib/outcomes'
 import { describeCadence, periodKey, periodLabel, periodStart, previousSession, reviewItems, type ReviewItem } from '../lib/routines'
-import { linkedIds, lookOf, uid, useStore } from '../store'
+import { lookOf, uid, useStore } from '../store'
 import type { PlanSession, Routine, RoutineStep, StepAnswer } from '../types'
 
 /**
@@ -422,12 +422,11 @@ function GoalsStep({
         {goals.map((g) => {
           const st = goalStats(g, ctx)
           const cfg = goalConfig(g)
-          const [, to] = periodRange(cfg.period, new Date())
-          // events planned for the rest of this goal period (linked to the goal or to what it's linked to)
-          const rel = new Set([g.id, ...linkedIds(s.links, g.id)])
-          const scheduled = s.events.filter(
-            (e) => e.entityIds.some((x) => rel.has(x)) && Date.parse(e.start) > Date.now() && new Date(e.start) <= to && !e.outcome,
-          ).length
+          const scheduled = st.scheduled
+          const eventBased = cfg.source === 'events' || cfg.source === 'kind'
+          const short = Math.max(0, cfg.target - st.current - scheduled)
+          const kind = cfg.source === 'kind' ? s.eventKinds.find((k) => k.id === cfg.kindId) : undefined
+          const fmt = (n: number) => (Number.isInteger(n) ? n : n.toFixed(1))
           const look = lookOf(s.types, g)
           return (
             <li key={g.id}>
@@ -438,9 +437,13 @@ function GoalsStep({
                   </Link>
                   <span className="muted small">
                     {' '}
-                    · {st.current}/{cfg.target} {cfg.unit} {goalPeriodLabel(cfg.period)}
-                    {cfg.source === 'events' && scheduled ? ` · ${scheduled} scheduled` : ''}
+                    · {fmt(st.current)} done{eventBased ? ` · ${fmt(scheduled)} scheduled` : ''} of {fmt(cfg.target)} {cfg.unit} {goalPeriodLabel(cfg.period)}
                   </span>
+                  {eventBased && cfg.period !== 'total' && (
+                    <span className={'goal-gap small' + (short ? ' short' : ' ok')}>
+                      {short ? `Plan ${fmt(short)} more${kind && cfg.measure === 'count' ? ` ${kind.name.toLowerCase()}${short === 1 ? '' : 's'}` : ` ${cfg.unit}`}` : 'On track if the plan holds ✓'}
+                    </span>
+                  )}
                   <span className="goal-bar" style={{ '--c': look.color } as CSSProperties}>
                     <i style={{ width: `${Math.round(st.pct * 100)}%` }} />
                   </span>
@@ -449,7 +452,15 @@ function GoalsStep({
                   <button className="btn small" onClick={() => setTaskFor(taskFor === g.id ? null : g.id)}>
                     ＋ Task
                   </button>
-                  <button className="btn small" onClick={() => ev.open(draftTarget(suggestedStart(), 60, [g.id]))}>
+                  <button
+                    className="btn small"
+                    onClick={() =>
+                      ev.open({
+                        ...draftTarget(suggestedStart(), 60, cfg.source === 'kind' ? [] : [g.id]),
+                        ...(kind ? { eventKind: kind.id, allowKindSwitch: false } : {}),
+                      })
+                    }
+                  >
                     ＋ Schedule
                   </button>
                 </span>

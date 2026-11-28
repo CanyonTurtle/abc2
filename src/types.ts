@@ -185,7 +185,11 @@ export interface GoalLog {
 }
 
 export type GoalPeriod = 'day' | 'week' | 'month' | 'total'
-export type GoalSource = 'manual' | 'events' | 'tasks'
+/**
+ * manual check-ins; events linked to the goal; completed linked tasks; events of a kind (counted, or a
+ * field summed, e.g. miles); new records of a type (e.g. people you've met)
+ */
+export type GoalSource = 'manual' | 'events' | 'tasks' | 'kind' | 'records'
 export type GoalWidget = 'progress' | 'streak' | 'chart'
 
 /* ---------- saved filter views ---------- */

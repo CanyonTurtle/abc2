@@ -3202,3 +3202,14 @@ textarea.reflect {
   overflow: hidden;
   text-overflow: ellipsis;
 }
+.goal-gap {
+  display: block;
+  margin-top: 2px;
+  font-weight: 600;
+}
+.goal-gap.short {
+  color: #a3622e;
+}
+.goal-gap.ok {
+  color: #1f6f4a;
+}
