@@ -157,3 +157,13 @@ export interface NotifySettings {
   sticky: boolean
   snoozeMinutes: number
 }
+
+/** What was last written to the user's calendar, per exported item (by UID). */
+export interface CalExportState {
+  /** user dismissed the "save to calendar" callout */
+  off?: boolean
+  daysAhead: number
+  includeTasks: boolean
+  lastAt: string | null
+  items: Record<string, { h: string; seq: number; start: string; title: string }>
+}

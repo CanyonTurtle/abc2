@@ -8,6 +8,7 @@ import type {
   GoalLog,
   Link,
   Note,
+  CalExportState,
   NotifySettings,
   SavedView,
 } from './types'
@@ -23,6 +24,13 @@ export const DEFAULT_NOTIFY: NotifySettings = {
   showDetails: true,
   sticky: false,
   snoozeMinutes: 10,
+}
+
+export const DEFAULT_CAL_EXPORT: CalExportState = {
+  daysAhead: 60,
+  includeTasks: true,
+  lastAt: null,
+  items: {},
 }
 
 export const uid = () =>
@@ -47,6 +55,7 @@ export interface Data {
   chipOrder: string[]
   hiddenChips: string[]
   notify: NotifySettings
+  calExport: CalExportState
 }
 
 interface Actions {
@@ -79,6 +88,7 @@ interface Actions {
   setChips: (order: string[], hidden: string[]) => void
   // notifications
   setNotify: (patch: Partial<NotifySettings>) => void
+  setCalExport: (patch: Partial<CalExportState>) => void
   // planner
   setDayNote: (date: string, text: string) => void
   // data
@@ -102,6 +112,7 @@ const emptyData = (): Data => ({
   chipOrder: [],
   hiddenChips: [],
   notify: DEFAULT_NOTIFY,
+  calExport: DEFAULT_CAL_EXPORT,
 })
 
 export const useStore = create<Store>()(
@@ -205,10 +216,17 @@ export const useStore = create<Store>()(
         })),
       setChips: (chipOrder, hiddenChips) => set({ chipOrder, hiddenChips }),
       setNotify: (patch) => set((s) => ({ notify: { ...s.notify, ...patch } })),
+      setCalExport: (patch) => set((s) => ({ calExport: { ...s.calExport, ...patch } })),
 
       setDayNote: (date, text) => set((s) => ({ dayNotes: { ...s.dayNotes, [date]: text } })),
 
-      importData: (d) => set({ ...emptyData(), ...d, notify: { ...DEFAULT_NOTIFY, ...(d.notify ?? {}) } }),
+      importData: (d) =>
+        set({
+          ...emptyData(),
+          ...d,
+          notify: { ...DEFAULT_NOTIFY, ...(d.notify ?? {}) },
+          calExport: { ...DEFAULT_CAL_EXPORT, ...(d.calExport ?? {}) },
+        }),
       resetDemo: () => set(seedData()),
       clearAll: () => set(emptyData()),
     }),
@@ -228,11 +246,17 @@ export const useStore = create<Store>()(
         chipOrder: s.chipOrder,
         hiddenChips: s.hiddenChips,
         notify: s.notify,
+        calExport: s.calExport,
       }),
       // fill in settings added after the user's data was first saved
       merge: (persisted, current) => {
         const p = (persisted ?? {}) as Partial<Data>
-        return { ...current, ...p, notify: { ...DEFAULT_NOTIFY, ...(p.notify ?? {}) } }
+        return {
+          ...current,
+          ...p,
+          notify: { ...DEFAULT_NOTIFY, ...(p.notify ?? {}) },
+          calExport: { ...DEFAULT_CAL_EXPORT, ...(p.calExport ?? {}) },
+        }
       },
     },
   ),
@@ -273,6 +297,7 @@ export function exportData(): Data {
     chipOrder: s.chipOrder,
     hiddenChips: s.hiddenChips,
     notify: s.notify,
+    calExport: s.calExport,
   }
 }
 
