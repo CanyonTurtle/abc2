@@ -1,6 +1,6 @@
 import { addDays, format, setHours, setMinutes, startOfDay, subDays } from 'date-fns'
 import type { Data } from './store'
-import type { CalEvent, Entity, EntityType, GoalLog, Link, Note } from './types'
+import type { CalEvent, Entity, EntityType, GoalLog, Link, Note, SavedView } from './types'
 
 export const BUILTIN_TYPES: EntityType[] = [
   {
@@ -255,5 +255,52 @@ export function seedData(): Data {
       [d(0)]: 'Focus: finish homepage sketch, be present with Sam.',
     },
     dashboardOrder: [goalFriends.id, goalRun.id, goalWater.id, goalSite.id],
+    views: DEMO_VIEWS,
+    chipOrder: ['all', ...DEMO_VIEWS.map((v) => 'view:' + v.id), 'type:person', 'type:project', 'type:goal', 'type:task', 'type:book'],
+    hiddenChips: [],
   }
 }
+
+const DEMO_VIEWS: SavedView[] = [
+  {
+    id: 'view-friends',
+    name: 'Friends & family',
+    icon: '🫶',
+    color: '#d14545',
+    filter: {
+      types: ['person'],
+      conditions: [
+        { id: 'c1', field: 'relationship', op: 'is', value: 'Friend' },
+        { id: 'c2', field: 'relationship', op: 'is', value: 'Family' },
+      ],
+      match: 'any',
+      linkedTo: [],
+      sort: 'title',
+    },
+  },
+  {
+    id: 'view-reach-out',
+    name: 'Reach out',
+    icon: '⏳',
+    color: '#c9a227',
+    filter: {
+      types: ['person'],
+      conditions: [{ id: 'c1', field: '_lastContact', op: 'olderThan', value: '7' }],
+      match: 'all',
+      linkedTo: [],
+      sort: 'lastContact',
+    },
+  },
+  {
+    id: 'view-active',
+    name: 'Active projects',
+    icon: '🔨',
+    color: '#8a56cc',
+    filter: {
+      types: ['project'],
+      conditions: [{ id: 'c1', field: 'status', op: 'is', value: 'Active' }],
+      match: 'all',
+      linkedTo: [],
+    },
+  },
+]

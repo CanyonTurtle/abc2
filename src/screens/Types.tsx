@@ -26,7 +26,7 @@ export function Types() {
   return (
     <div className="screen">
       <div className="crumbs">
-        <Link to="/entities">← Search</Link>
+        <Link to="/library">← Library</Link>
       </div>
       <header className="screen-head">
         <div>

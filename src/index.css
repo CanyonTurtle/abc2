@@ -668,8 +668,40 @@ label.check {
   border: 1px solid var(--border);
   border-radius: 10px;
   box-shadow: 0 10px 30px rgb(0 0 0 / 0.15);
-  max-height: 280px;
+  max-height: 320px;
   overflow-y: auto;
+  overscroll-behavior: contain;
+}
+.picker-menu ul {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+.picker-menu li.picker-empty {
+  cursor: default;
+}
+/* view chips inside the tagging picker: one scrolling row pinned to the top */
+.picker-chips {
+  position: sticky;
+  top: -4px;
+  z-index: 1;
+  display: flex;
+  gap: 6px;
+  overflow-x: auto;
+  scrollbar-width: none;
+  margin: -4px -4px 4px;
+  padding: 8px;
+  background: var(--surface);
+  border-bottom: 1px solid var(--border);
+}
+.picker-chips::-webkit-scrollbar {
+  display: none;
+}
+.picker-chips .fchip {
+  flex-shrink: 0;
+  white-space: nowrap;
+  padding: 3px 10px;
+  font-size: 0.8rem;
 }
 .picker-menu li {
   padding: 7px 10px;
@@ -2033,4 +2065,244 @@ html.modal-open body {
   padding: 0 !important;
   width: 100%;
   height: 100%;
+}
+
+/* ---------- Library: search, funnel, chip bar, views ---------- */
+.search-row {
+  display: flex;
+  gap: 8px;
+  margin-bottom: 10px;
+}
+.search-row .search-input {
+  margin-bottom: 0;
+  flex: 1;
+}
+.funnel-btn {
+  position: relative;
+  flex-shrink: 0;
+  width: 48px;
+  padding: 0;
+  border-radius: 10px;
+}
+.funnel-btn.on {
+  background: var(--accent-soft);
+  border-color: color-mix(in srgb, var(--accent) 45%, transparent);
+  color: var(--accent);
+}
+.funnel-count {
+  position: absolute;
+  top: -6px;
+  right: -6px;
+  min-width: 18px;
+  height: 18px;
+  padding: 0 5px;
+  border-radius: 9px;
+  background: var(--accent);
+  color: #fff;
+  font-size: 0.7rem;
+  line-height: 18px;
+  font-weight: 700;
+}
+/* phones: one row that scrolls sideways; wider screens wrap */
+.chip-bar {
+  display: flex;
+  gap: 6px;
+  overflow-x: auto;
+  scrollbar-width: none;
+  margin: 0 -14px 12px;
+  padding: 2px 14px;
+  scroll-padding: 0 14px;
+}
+.chip-bar::-webkit-scrollbar {
+  display: none;
+}
+.chip-bar .fchip {
+  flex-shrink: 0;
+  white-space: nowrap;
+  min-height: 36px;
+}
+.fchip.view {
+  border-color: color-mix(in srgb, var(--c) 40%, var(--border));
+}
+.fchip.add,
+.fchip.edit {
+  border-style: dashed;
+  color: var(--muted);
+}
+@media (min-width: 768px) {
+  .chip-bar {
+    flex-wrap: wrap;
+    overflow: visible;
+    margin: 0 0 14px;
+    padding: 0;
+  }
+  .chip-bar .fchip {
+    min-height: 0;
+  }
+}
+.filter-chips.wrap {
+  margin-bottom: 0;
+}
+.view-banner {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px 12px;
+  padding: 10px 12px;
+  margin-bottom: 12px;
+  border-radius: 10px;
+  background: color-mix(in srgb, var(--c) 9%, var(--surface));
+  border: 1px solid color-mix(in srgb, var(--c) 30%, var(--border));
+}
+.view-banner-text {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+.view-banner-text strong {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+}
+.wrap-tight {
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.funnel-panel {
+  margin-bottom: 12px;
+}
+.filter-editor {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+.fe-section .label {
+  margin-top: 0;
+}
+.cond-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) auto;
+  grid-template-areas:
+    'field op x'
+    'value value value';
+  gap: 6px;
+  margin-bottom: 10px;
+  padding-bottom: 10px;
+  border-bottom: 1px dashed var(--border);
+}
+.cond-row > :nth-child(1) {
+  grid-area: field;
+}
+.cond-row > :nth-child(2) {
+  grid-area: op;
+}
+.cond-row > :nth-child(3) {
+  grid-area: value;
+}
+.cond-row > :nth-child(4) {
+  grid-area: x;
+}
+.cond-spacer {
+  display: none;
+}
+@media (min-width: 640px) {
+  .cond-row {
+    grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr) minmax(0, 1fr) auto;
+    grid-template-areas: 'field op value x';
+    border-bottom: none;
+    padding-bottom: 0;
+    margin-bottom: 8px;
+  }
+  .cond-spacer {
+    display: block;
+  }
+}
+.match-toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  text-transform: none;
+  letter-spacing: 0;
+  font-weight: 500;
+}
+.match-toggle select {
+  width: auto;
+  padding: 2px 6px;
+  font-size: 0.85rem;
+}
+.fe-foot {
+  align-items: center !important;
+}
+.fe-foot label:not(.check) {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  font-size: 0.82rem;
+  color: var(--muted);
+}
+.view-name-row .detail-icon {
+  display: grid;
+  place-items: center;
+  flex-shrink: 0;
+}
+.chip-editor {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+.chip-editor li {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  padding: 4px 4px 4px 10px;
+  border-radius: 10px;
+  background: color-mix(in srgb, var(--c) 8%, var(--surface));
+  border: 1px solid color-mix(in srgb, var(--c) 25%, var(--border));
+}
+.chip-editor li.hidden {
+  opacity: 0.5;
+  background: var(--surface-2);
+}
+.ce-icon {
+  width: 24px;
+  text-align: center;
+}
+.ce-label {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.icon-btn:disabled {
+  opacity: 0.3;
+  cursor: default;
+}
+
+/* phones: in a sheet, the picker menu flows inside the sheet (which scrolls) instead of
+   floating past its bottom edge */
+.modal .picker-menu {
+  position: static;
+  margin-top: 6px;
+  box-shadow: none;
+  max-height: 300px;
+}
+@media (min-width: 640px) {
+  .modal .picker-menu {
+    position: absolute;
+    margin-top: 0;
+    box-shadow: 0 10px 30px rgb(0 0 0 / 0.15);
+  }
+}
+.library-head {
+  flex-wrap: nowrap;
+  align-items: flex-start;
+}
+.library-head > .row {
+  flex-wrap: nowrap;
+  flex-shrink: 0;
 }

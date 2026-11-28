@@ -8,6 +8,7 @@ import type {
   GoalLog,
   Link,
   Note,
+  SavedView,
 } from './types'
 import { BUILTIN_TYPES, seedData } from './seed'
 
@@ -27,6 +28,11 @@ export interface Data {
   goalLogs: GoalLog[]
   dayNotes: Record<string, string>
   dashboardOrder: string[]
+  /** saved filter views */
+  views: SavedView[]
+  /** chip bar order: 'all' | 'type:<id>' | 'view:<id>' */
+  chipOrder: string[]
+  hiddenChips: string[]
 }
 
 interface Actions {
@@ -53,6 +59,10 @@ interface Actions {
   logGoal: (goalId: string, date: string, value: number, note?: string) => void
   deleteGoalLog: (id: string) => void
   setDashboardOrder: (ids: string[]) => void
+  // views & chip bar
+  upsertView: (v: SavedView) => void
+  deleteView: (id: string) => void
+  setChips: (order: string[], hidden: string[]) => void
   // planner
   setDayNote: (date: string, text: string) => void
   // data
@@ -72,6 +82,9 @@ const emptyData = (): Data => ({
   goalLogs: [],
   dayNotes: {},
   dashboardOrder: [],
+  views: [],
+  chipOrder: [],
+  hiddenChips: [],
 })
 
 export const useStore = create<Store>()(
@@ -162,6 +175,19 @@ export const useStore = create<Store>()(
       deleteGoalLog: (id) => set((s) => ({ goalLogs: s.goalLogs.filter((l) => l.id !== id) })),
       setDashboardOrder: (ids) => set({ dashboardOrder: ids }),
 
+      upsertView: (v) =>
+        set((s) => ({
+          views: s.views.some((x) => x.id === v.id) ? s.views.map((x) => (x.id === v.id ? v : x)) : [...s.views, v],
+          chipOrder: s.chipOrder.includes('view:' + v.id) ? s.chipOrder : insertAfterViews(s.chipOrder, 'view:' + v.id),
+        })),
+      deleteView: (id) =>
+        set((s) => ({
+          views: s.views.filter((v) => v.id !== id),
+          chipOrder: s.chipOrder.filter((c) => c !== 'view:' + id),
+          hiddenChips: s.hiddenChips.filter((c) => c !== 'view:' + id),
+        })),
+      setChips: (chipOrder, hiddenChips) => set({ chipOrder, hiddenChips }),
+
       setDayNote: (date, text) => set((s) => ({ dayNotes: { ...s.dayNotes, [date]: text } })),
 
       importData: (d) => set({ ...emptyData(), ...d }),
@@ -180,6 +206,9 @@ export const useStore = create<Store>()(
         goalLogs: s.goalLogs,
         dayNotes: s.dayNotes,
         dashboardOrder: s.dashboardOrder,
+        views: s.views,
+        chipOrder: s.chipOrder,
+        hiddenChips: s.hiddenChips,
       }),
     },
   ),
@@ -216,6 +245,9 @@ export function exportData(): Data {
     goalLogs: s.goalLogs,
     dayNotes: s.dayNotes,
     dashboardOrder: s.dashboardOrder,
+    views: s.views,
+    chipOrder: s.chipOrder,
+    hiddenChips: s.hiddenChips,
   }
 }
 
@@ -247,4 +279,36 @@ export function typeOf(types: EntityType[], typeId: string): EntityType {
 export function lookOf(types: EntityType[], e: Pick<Entity, 'typeId' | 'icon' | 'color'>) {
   const t = typeOf(types, e.typeId)
   return { icon: e.icon || t.icon, color: e.color || t.color }
+}
+
+/** New views go right after the last view chip (or after "All"). */
+function insertAfterViews(order: string[], chip: string) {
+  const out = [...order]
+  let at = -1
+  out.forEach((c, i) => {
+    if (c === 'all' || c.startsWith('view:')) at = i
+  })
+  out.splice(at + 1, 0, chip)
+  return out
+}
+
+export interface Chip {
+  id: string
+  kind: 'all' | 'type' | 'view'
+  label: string
+  icon: string
+  color: string
+  hidden: boolean
+}
+
+/** The chip bar in display order: saved order first, then anything new, flagged if hidden. */
+export function chipList(s: Pick<Data, 'types' | 'views' | 'chipOrder' | 'hiddenChips'>): Chip[] {
+  const all: Chip[] = [
+    { id: 'all', kind: 'all', label: 'All', icon: '✱', color: 'var(--accent)', hidden: false },
+    ...s.views.map((v) => ({ id: 'view:' + v.id, kind: 'view' as const, label: v.name, icon: v.icon, color: v.color, hidden: false })),
+    ...s.types.map((t) => ({ id: 'type:' + t.id, kind: 'type' as const, label: t.plural, icon: t.icon, color: t.color, hidden: false })),
+  ]
+  const byId = new Map(all.map((c) => [c.id, c]))
+  const ordered = [...s.chipOrder.filter((id) => byId.has(id)), ...all.map((c) => c.id).filter((id) => !s.chipOrder.includes(id))]
+  return ordered.map((id) => ({ ...byId.get(id)!, hidden: id !== 'all' && s.hiddenChips.includes(id) }))
 }

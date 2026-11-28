@@ -1,11 +1,11 @@
 import { useRef, useState } from 'react'
-import { HashRouter, NavLink, Navigate, Route, Routes } from 'react-router-dom'
+import { HashRouter, NavLink, Navigate, Route, Routes, useLocation } from 'react-router-dom'
 import { PwaStatus } from './components/PwaStatus'
 import { Modal } from './components/ui'
 import { EntityDetail } from './screens/EntityDetail'
 import { Goals } from './screens/Goals'
 import { Planner } from './screens/Planner'
-import { Search } from './screens/Search'
+import { Library } from './screens/Library'
 import { Types } from './screens/Types'
 import { exportData, useStore, type Data } from './store'
 
@@ -18,7 +18,8 @@ export default function App() {
           <Routes>
             <Route path="/" element={<Planner />} />
             <Route path="/goals" element={<Goals />} />
-            <Route path="/entities" element={<Search />} />
+            <Route path="/library" element={<Library />} />
+            <Route path="/entities" element={<LegacyLibrary />} />
             <Route path="/entities/:id" element={<EntityDetail />} />
             <Route path="/types" element={<Types />} />
             <Route path="*" element={<Navigate to="/" replace />} />
@@ -30,8 +31,15 @@ export default function App() {
   )
 }
 
+/** Old /entities?type=… links (bookmarks, installed shortcuts) land in the Library. */
+function LegacyLibrary() {
+  const { search } = useLocation()
+  return <Navigate to={'/library' + search} replace />
+}
+
 function Nav() {
   const [settings, setSettings] = useState(false)
+  const location = useLocation()
   return (
     <>
       <nav className="nav">
@@ -46,9 +54,12 @@ function Nav() {
           <span className="nav-icon">🎯</span>
           <span>Goals</span>
         </NavLink>
-        <NavLink to="/entities" className="nav-item">
-          <span className="nav-icon">🔎</span>
-          <span>Search</span>
+        <NavLink
+          to="/library"
+          className={({ isActive }) => 'nav-item' + (isActive || location.pathname.startsWith('/entities') ? ' active' : '')}
+        >
+          <span className="nav-icon">🗂️</span>
+          <span>Library</span>
         </NavLink>
         <button className="nav-item nav-settings" onClick={() => setSettings(true)}>
           <span className="nav-icon">⚙️</span>

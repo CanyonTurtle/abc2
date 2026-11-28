@@ -1,7 +1,8 @@
 import { useEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from "react"
 import { Link as RouterLink } from 'react-router-dom'
-import { lookOf, typeOf, useStore } from '../store'
-import type { Entity, FieldDef, FieldValue } from '../types'
+import { buildCtx, emptyFilter, matchesFilter, sortEntities } from '../lib/views'
+import { chipList, lookOf, typeOf, useStore } from '../store'
+import type { Entity, FieldDef, FieldValue, SavedView, ViewFilter } from '../types'
 
 export function Modal({
   title,
@@ -104,45 +105,75 @@ export function EntityChip({
   )
 }
 
-/** Search-as-you-type picker for linking entities, with inline "create" */
+/**
+ * Search-as-you-type picker for linking entities, with inline "create".
+ * A row of chips (your saved views and types, in chip-bar order) narrows the list,
+ * so you can browse e.g. "Friends & family" and tag several people quickly.
+ */
 export function EntityPicker({
   onPick,
   exclude = [],
   placeholder = 'Link a person, project, goal…',
   typeFilter,
   autoFocus,
+  noCreate,
 }: {
   onPick: (id: string) => void
   exclude?: string[]
   placeholder?: string
   typeFilter?: string
   autoFocus?: boolean
+  noCreate?: boolean
 }) {
   const entities = useStore((s) => s.entities)
   const types = useStore((s) => s.types)
+  const views = useStore((s) => s.views)
+  const chipOrder = useStore((s) => s.chipOrder)
+  const hiddenChips = useStore((s) => s.hiddenChips)
+  const links = useStore((s) => s.links)
+  const notes = useStore((s) => s.notes)
+  const events = useStore((s) => s.events)
   const createEntity = useStore((s) => s.createEntity)
   const [q, setQ] = useState('')
   const [open, setOpen] = useState(false)
   const [hi, setHi] = useState(0)
+  const [chip, setChip] = useState<string | null>(null)
   const ref = useRef<HTMLDivElement>(null)
+  const menuRef = useRef<HTMLDivElement>(null)
+
+  // inside a phone sheet the menu sits in the sheet's scroll area: bring it into view
+  useEffect(() => {
+    if (!open) return
+    const t = window.setTimeout(() => menuRef.current?.scrollIntoView({ block: 'nearest', behavior: 'smooth' }), 80)
+    return () => clearTimeout(t)
+  }, [open])
+
+  const chips = useMemo(
+    () => (typeFilter ? [] : chipList({ types, views, chipOrder, hiddenChips }).filter((c) => c.kind !== 'all' && !c.hidden && c.id !== 'type:task')),
+    [types, views, chipOrder, hiddenChips, typeFilter],
+  )
+  const ctx = useMemo(() => buildCtx({ types, links, notes, events }), [types, links, notes, events])
 
   const results = useMemo(() => {
     const ql = q.trim().toLowerCase()
     const ex = new Set(exclude)
-    return entities
-      .filter((e) => !ex.has(e.id) && !e.archived && (!typeFilter || e.typeId === typeFilter))
-      .filter((e) => !ql || e.title.toLowerCase().includes(ql))
-      .sort((a, b) => {
+    const filter = chip ? chipFilter(chip, views) : null
+    let list = entities.filter((e) => !ex.has(e.id) && !e.archived && (!typeFilter || e.typeId === typeFilter))
+    if (filter) list = sortEntities(list.filter((e) => matchesFilter(e, filter, ctx)), filter.sort, ctx)
+    list = list.filter((e) => !ql || e.title.toLowerCase().includes(ql))
+    if (!filter)
+      list.sort((a, b) => {
         const as = a.title.toLowerCase().startsWith(ql) ? 0 : 1
         const bs = b.title.toLowerCase().startsWith(ql) ? 0 : 1
         return as - bs || b.updatedAt.localeCompare(a.updatedAt)
       })
-      .slice(0, 8)
-  }, [entities, q, exclude, typeFilter])
+    return list.slice(0, filter ? 50 : 8)
+  }, [entities, q, exclude, typeFilter, chip, views, ctx])
 
-  const createTypes = q.trim()
-    ? types.filter((t) => !typeFilter || t.id === typeFilter)
-    : []
+  const createTypes = q.trim() && !noCreate ? types.filter((t) => !typeFilter || t.id === typeFilter) : []
+  // when browsing a type chip, offer creating that type first
+  const chipType = chip?.startsWith('type:') ? chip.slice(5) : null
+  if (chipType) createTypes.sort((a, b) => (a.id === chipType ? -1 : b.id === chipType ? 1 : 0))
   const options: { key: string; label: ReactNode; run: () => void }[] = [
     ...results.map((e) => ({
       key: e.id,
@@ -167,7 +198,9 @@ export function EntityPicker({
 
   useEffect(() => {
     const onDoc = (e: MouseEvent) => {
-      if (ref.current && !ref.current.contains(e.target as Node)) setOpen(false)
+      // composedPath() is captured at dispatch, so a click on an option that has just been
+      // picked (and removed from the list) still counts as inside the picker
+      if (ref.current && !e.composedPath().includes(ref.current)) setOpen(false)
     }
     document.addEventListener('mousedown', onDoc)
     return () => document.removeEventListener('mousedown', onDoc)
@@ -177,7 +210,8 @@ export function EntityPicker({
     options[i]?.run()
     setQ('')
     setHi(0)
-    setOpen(false)
+    // browsing a view: stay open so several records can be tagged in a row
+    if (!chip) setOpen(false)
   }
 
   return (
@@ -208,25 +242,57 @@ export function EntityPicker({
           }
         }}
       />
-      {open && options.length > 0 && (
-        <ul className="picker-menu">
-          {options.map((o, i) => (
-            <li
-              key={o.key}
-              className={i === hi ? 'hi' : ''}
-              onMouseEnter={() => setHi(i)}
-              onMouseDown={(e) => {
-                e.preventDefault()
-                choose(i)
-              }}
-            >
-              {o.label}
-            </li>
-          ))}
-        </ul>
+      {open && (options.length > 0 || chips.length > 0) && (
+        <div className="picker-menu" ref={menuRef}>
+          {chips.length > 0 && (
+            <div className="picker-chips" role="toolbar" aria-label="Narrow by view">
+              <button type="button" className={'fchip' + (!chip ? ' sel' : '')} onMouseDown={(e) => e.preventDefault()} onClick={() => { setChip(null); setHi(0) }}>
+                All
+              </button>
+              {chips.map((c) => (
+                <button
+                  type="button"
+                  key={c.id}
+                  className={'fchip' + (chip === c.id ? ' sel' : '')}
+                  style={{ '--c': c.color } as CSSProperties}
+                  onMouseDown={(e) => e.preventDefault()}
+                  onClick={() => {
+                    setChip(chip === c.id ? null : c.id)
+                    setHi(0)
+                  }}
+                >
+                  {c.icon} {c.label}
+                </button>
+              ))}
+            </div>
+          )}
+          <ul>
+            {options.map((o, i) => (
+              <li
+                key={o.key}
+                className={i === hi ? 'hi' : ''}
+                onMouseEnter={() => setHi(i)}
+                onMouseDown={(e) => {
+                  e.preventDefault()
+                  choose(i)
+                }}
+              >
+                {o.label}
+              </li>
+            ))}
+            {options.length === 0 && <li className="muted small picker-empty">Nothing here{q ? ` matching “${q}”` : ''}.</li>}
+          </ul>
+        </div>
       )}
     </div>
   )
+}
+
+/** The filter a chip stands for. */
+export function chipFilter(chipId: string, views: SavedView[]): ViewFilter {
+  if (chipId.startsWith('type:')) return emptyFilter([chipId.slice(5)])
+  if (chipId.startsWith('view:')) return views.find((v) => 'view:' + v.id === chipId)?.filter ?? emptyFilter()
+  return emptyFilter()
 }
 
 export function FieldInput({

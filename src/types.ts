@@ -85,3 +85,53 @@ export interface GoalLog {
 export type GoalPeriod = 'day' | 'week' | 'month' | 'total'
 export type GoalSource = 'manual' | 'events' | 'tasks'
 export type GoalWidget = 'progress' | 'streak' | 'chart'
+
+/* ---------- saved filter views ---------- */
+
+export type CondOp =
+  | 'contains'
+  | 'is'
+  | 'isNot'
+  | 'empty'
+  | 'notEmpty'
+  | 'eq'
+  | 'gt'
+  | 'lt'
+  | 'before'
+  | 'after'
+  | 'nextDays'
+  | 'pastDays'
+  | 'yearlyWithin'
+  | 'checked'
+  | 'unchecked'
+  | 'olderThan'
+  | 'within'
+
+export interface Condition {
+  id: string
+  /** a field key, or a pseudo-field: _title, _notes, _lastContact */
+  field: string
+  op: CondOp
+  value?: string
+}
+
+export type SortKey = 'updated' | 'title' | 'lastContact' | 'nextEvent'
+
+export interface ViewFilter {
+  /** empty = every type */
+  types: string[]
+  conditions: Condition[]
+  match: 'all' | 'any'
+  /** only records linked to any of these */
+  linkedTo: string[]
+  includeDone?: boolean
+  sort?: SortKey
+}
+
+export interface SavedView {
+  id: string
+  name: string
+  icon: string
+  color: string
+  filter: ViewFilter
+}

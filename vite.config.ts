@@ -35,7 +35,7 @@ export default defineConfig({
         shortcuts: [
           { name: 'Planner', url: `${base}#/`, icons: [{ src: 'pwa-192.png', sizes: '192x192' }] },
           { name: 'Goals', url: `${base}#/goals`, icons: [{ src: 'pwa-192.png', sizes: '192x192' }] },
-          { name: 'Search', url: `${base}#/entities`, icons: [{ src: 'pwa-192.png', sizes: '192x192' }] },
+          { name: 'Library', url: `${base}#/library`, icons: [{ src: 'pwa-192.png', sizes: '192x192' }] },
         ],
       },
       workbox: {

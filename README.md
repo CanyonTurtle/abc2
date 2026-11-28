@@ -9,7 +9,7 @@ a specialised day planner that keeps a running case file on the people (and proj
 | --- | --- |
 | **Planner** (`/`) | Day timeline of events **and time-blocked tasks** (tap an empty slot to add either). Drag to move (long-press on touch, click-drag with a mouse), drag the bottom edge to resize; snaps to 15 min. Week strip, "plan for the day" note, tasks due today + overdue (🕒 puts one on the timeline), upcoming birthdays/deadlines, goal progress. |
 | **Goals** (`/goals`) | Dashboard of goal widgets (progress ring, streak, or bar chart). Drag to reorder. Log check-ins inline. |
-| **Search** (`/entities`) | Search across every record — titles, fields *and notes* — filtered by type. Opens each record's case file. |
+| **Library** (`/library`) | Everything you track, organized by an editable chip bar of **saved views** and types. Search names, fields and notes; the funnel builds a filter (types, field conditions, *last event together*, linked to…, sort) that you can save as a view with its own emoji and color. Views also appear as chips in the tagging picker, so you can tag e.g. everyone in "Friends & family" in a few taps. |
 
 Each record has a **case file** page: editable fields, notes (pin the important ones — gift ideas, allergies…),
 linked records, linked tasks, and a timeline of every past/upcoming calendar event it's linked to.
@@ -21,6 +21,7 @@ linked records, linked tasks, and a timeline of every past/upcoming calendar eve
 - **Entities** — records of a type. Each can have its own emoji and color (tap the icon on its page); otherwise it uses its type's. That look follows it everywhere: planner events/tasks linked to it, search results, tags/chips and goal widgets.
 - **Links** — undirected many-to-many links between any two entities (e.g. a task ↔ a friend).
 - **Calendar events** — many-to-many linked to entities via `entityIds`; that's what builds each entity's timeline.
+- **Saved views** — a named filter (types + conditions matched all/any + linked-to + sort) with an emoji and color. The chip bar order and hidden chips are saved too.
 - **Notes** — timestamped, pinnable notes on any entity.
 - **Tasks on the calendar** — a task can carry a time slot (`start` + `duration`), which puts it on the day timeline next to events; without one it's an "any time" task for its due day.
 - **Goals** measure progress per day / week / month / total from one of:

@@ -4,16 +4,100 @@ import { lookOf, typeOf, useStore } from '../store'
 import type { Entity } from '../types'
 import { Modal } from './ui'
 
+/**
+ * Emoji grid + free-text emoji + color swatches. Used for records and saved views.
+ * `defaultIcon/defaultColor` (if given) are listed first; picking them reports `undefined`.
+ */
+export function LookFields({
+  icon,
+  color,
+  defaultIcon,
+  defaultColor,
+  onChange,
+}: {
+  icon: string
+  color: string
+  defaultIcon?: string
+  defaultColor?: string
+  onChange: (patch: { icon?: string; color?: string }) => void
+}) {
+  const [custom, setCustom] = useState('')
+  const custom1 = firstGrapheme(custom)
+  const emoji = defaultIcon ? [defaultIcon, ...EMOJI.filter((e) => e !== defaultIcon)] : EMOJI
+  const colors = defaultColor ? [defaultColor, ...COLORS.filter((c) => c !== defaultColor)] : COLORS
+  return (
+    <div className="appearance" style={{ '--c': color } as CSSProperties}>
+      <div className="label">Icon</div>
+      <div className="emoji-grid" role="listbox" aria-label="Icon">
+        {emoji.map((e) => (
+          <button
+            key={e}
+            type="button"
+            role="option"
+            aria-selected={icon === e}
+            className={'emoji-opt' + (icon === e ? ' sel' : '')}
+            onClick={() => onChange({ icon: e === defaultIcon ? undefined : e })}
+          >
+            {e}
+          </button>
+        ))}
+      </div>
+      <div className="row">
+        <input
+          placeholder="Or type / paste any emoji"
+          value={custom}
+          onChange={(e) => setCustom(e.target.value)}
+          onKeyDown={(e) => {
+            if (e.key === 'Enter') {
+              e.preventDefault()
+              if (custom1) onChange({ icon: custom1 })
+              setCustom('')
+            }
+          }}
+          enterKeyHint="done"
+          aria-label="Custom emoji"
+        />
+        <button
+          type="button"
+          className="btn"
+          disabled={!custom1}
+          onClick={() => {
+            onChange({ icon: custom1 })
+            setCustom('')
+          }}
+        >
+          Use {custom1}
+        </button>
+      </div>
+
+      <div className="label">Color</div>
+      <div className="swatches">
+        {colors.map((c) => (
+          <button
+            key={c}
+            type="button"
+            className={'swatch' + (color === c ? ' sel' : '')}
+            style={{ background: c }}
+            onClick={() => onChange({ color: c === defaultColor ? undefined : c })}
+            aria-label={`Color ${c}${c === defaultColor ? ' (default)' : ''}`}
+            aria-pressed={color === c}
+          />
+        ))}
+        <label className="swatch custom-swatch" title="Custom color" style={{ background: color }}>
+          <span aria-hidden>＋</span>
+          <input type="color" aria-label="Custom color" value={color.startsWith('#') ? color : '#888888'} onChange={(e) => onChange({ color: e.target.value })} />
+        </label>
+      </div>
+    </div>
+  )
+}
+
 /** Pick a per-record emoji and color. Changes apply live; "Use type default" clears both. */
 export function AppearancePicker({ entity, onClose }: { entity: Entity; onClose: () => void }) {
   const types = useStore((s) => s.types)
   const updateEntity = useStore((s) => s.updateEntity)
   const t = typeOf(types, entity.typeId)
   const look = lookOf(types, entity)
-  const [custom, setCustom] = useState('')
-
-  const set = (patch: Partial<Pick<Entity, 'icon' | 'color'>>) => updateEntity(entity.id, patch)
-  const custom1 = firstGrapheme(custom)
 
   return (
     <Modal
@@ -24,7 +108,7 @@ export function AppearancePicker({ entity, onClose }: { entity: Entity; onClose:
           <button
             className="btn ghost"
             disabled={!entity.icon && !entity.color}
-            onClick={() => set({ icon: undefined, color: undefined })}
+            onClick={() => updateEntity(entity.id, { icon: undefined, color: undefined })}
           >
             Use {t.name.toLowerCase()} default
           </button>
@@ -35,71 +119,22 @@ export function AppearancePicker({ entity, onClose }: { entity: Entity; onClose:
         </>
       }
     >
-      <div className="appearance" style={{ '--c': look.color } as CSSProperties}>
-        <div className="appearance-preview">
-          <span className="detail-icon big">{look.icon}</span>
-          <span className="chip">
-            <span>
-              <span className="chip-icon">{look.icon}</span>
-              <span className="chip-label">{entity.title}</span>
-            </span>
+      <div className="appearance-preview" style={{ '--c': look.color } as CSSProperties}>
+        <span className="detail-icon big">{look.icon}</span>
+        <span className="chip">
+          <span>
+            <span className="chip-icon">{look.icon}</span>
+            <span className="chip-label">{entity.title}</span>
           </span>
-        </div>
-
-        <div className="label">Icon</div>
-        <div className="emoji-grid" role="listbox" aria-label="Icon">
-          {[t.icon, ...EMOJI.filter((e) => e !== t.icon)].map((e) => (
-            <button
-              key={e}
-              type="button"
-              role="option"
-              aria-selected={look.icon === e}
-              className={'emoji-opt' + (look.icon === e ? ' sel' : '')}
-              onClick={() => set({ icon: e === t.icon ? undefined : e })}
-            >
-              {e}
-            </button>
-          ))}
-        </div>
-        <form
-          className="row"
-          onSubmit={(e) => {
-            e.preventDefault()
-            if (custom1) set({ icon: custom1 })
-            setCustom('')
-          }}
-        >
-          <input
-            placeholder="Or type / paste any emoji"
-            value={custom}
-            onChange={(e) => setCustom(e.target.value)}
-            enterKeyHint="done"
-            aria-label="Custom emoji"
-          />
-          <button className="btn" disabled={!custom1}>
-            Use {custom1}
-          </button>
-        </form>
-
-        <div className="label">Color</div>
-        <div className="swatches">
-          {[t.color, ...COLORS.filter((c) => c !== t.color)].map((c) => (
-            <button
-              key={c}
-              type="button"
-              className={'swatch' + (look.color === c ? ' sel' : '')}
-              style={{ background: c }}
-              onClick={() => set({ color: c === t.color ? undefined : c })}
-              aria-label={`Color ${c}${c === t.color ? ' (type default)' : ''}`}
-              aria-pressed={look.color === c}
-            />
-          ))}
-          <label className="swatch custom-swatch" title="Custom color" style={{ background: look.color }}>
-            <span aria-hidden>＋</span>
-            <input type="color" aria-label="Custom color" value={look.color} onChange={(e) => set({ color: e.target.value })} />
-          </label>
-        </div>
+        </span>
       </div>
+      <LookFields
+        icon={look.icon}
+        color={look.color}
+        defaultIcon={t.icon}
+        defaultColor={t.color}
+        onChange={(patch) => updateEntity(entity.id, patch)}
+      />
     </Modal>
   )
 }

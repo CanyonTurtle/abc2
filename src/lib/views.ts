@@ -1,0 +1,269 @@
+import { addYears, differenceInCalendarDays, parseISO, setYear, startOfDay } from 'date-fns'
+import { linkedIds } from '../store'
+import type {
+  CalEvent,
+  Condition,
+  CondOp,
+  Entity,
+  EntityType,
+  FieldType,
+  Link,
+  Note,
+  SortKey,
+  ViewFilter,
+} from '../types'
+
+export const emptyFilter = (types: string[] = []): ViewFilter => ({
+  types,
+  conditions: [],
+  match: 'all',
+  linkedTo: [],
+})
+
+/* ---------- context: things a filter needs besides the entity itself ---------- */
+
+export interface FilterCtx {
+  types: EntityType[]
+  links: Link[]
+  notesBy: Map<string, string[]>
+  /** entity id → start (ms) of its most recent past event */
+  lastContact: Map<string, number>
+  /** entity id → start (ms) of its next upcoming event */
+  nextEvent: Map<string, number>
+  now: number
+}
+
+export function buildCtx(s: { types: EntityType[]; links: Link[]; notes: Note[]; events: CalEvent[] }): FilterCtx {
+  const now = Date.now()
+  const notesBy = new Map<string, string[]>()
+  for (const n of s.notes) notesBy.set(n.entityId, [...(notesBy.get(n.entityId) ?? []), n.text])
+  const lastContact = new Map<string, number>()
+  const nextEvent = new Map<string, number>()
+  for (const ev of s.events) {
+    const t = new Date(ev.start).getTime()
+    for (const id of ev.entityIds) {
+      if (t <= now) {
+        if (t > (lastContact.get(id) ?? -Infinity)) lastContact.set(id, t)
+      } else if (t < (nextEvent.get(id) ?? Infinity)) nextEvent.set(id, t)
+    }
+  }
+  return { types: s.types, links: s.links, notesBy, lastContact, nextEvent, now }
+}
+
+/* ---------- fields a filter can test ---------- */
+
+export interface FilterField {
+  key: string
+  label: string
+  type: FieldType | 'lastContact'
+  options?: string[]
+}
+
+const PSEUDO: FilterField[] = [
+  { key: '_title', label: 'Name / title', type: 'text' },
+  { key: '_notes', label: 'Notes', type: 'longtext' },
+  { key: '_lastContact', label: 'Last event together', type: 'lastContact' },
+]
+
+/** Fields available for the selected types (all types when none selected), merged by key. */
+export function filterFields(types: EntityType[], typeIds: string[]): FilterField[] {
+  const pool = typeIds.length ? types.filter((t) => typeIds.includes(t.id)) : types
+  const byKey = new Map<string, FilterField & { owners: string[] }>()
+  for (const t of pool)
+    for (const f of t.fields) {
+      if (f.system && !(t.id === 'task' && (f.key === 'done' || f.key === 'due'))) continue
+      const cur = byKey.get(f.key)
+      if (cur) {
+        cur.owners.push(t.name)
+        if (f.options) cur.options = [...new Set([...(cur.options ?? []), ...f.options])]
+      } else byKey.set(f.key, { key: f.key, label: f.label, type: f.type, options: f.options, owners: [t.name] })
+    }
+  const fields = [...byKey.values()].map(({ owners, ...f }) => ({
+    ...f,
+    label: pool.length > 1 && owners.length < pool.length ? `${f.label} (${owners.join(', ')})` : f.label,
+  }))
+  return [...PSEUDO, ...fields]
+}
+
+export const OPS: Record<FilterField['type'], { op: CondOp; label: string; needs?: 'text' | 'number' | 'days' | 'option' | 'date' }[]> = (() => {
+  const text = [
+    { op: 'contains' as const, label: 'contains', needs: 'text' as const },
+    { op: 'is' as const, label: 'is exactly', needs: 'text' as const },
+    { op: 'notEmpty' as const, label: 'is filled in' },
+    { op: 'empty' as const, label: 'is empty' },
+  ]
+  return {
+    text,
+    longtext: text,
+    url: text,
+    phone: text,
+    email: text,
+    select: [
+      { op: 'is', label: 'is', needs: 'option' },
+      { op: 'isNot', label: 'is not', needs: 'option' },
+      { op: 'notEmpty', label: 'is set' },
+      { op: 'empty', label: 'is not set' },
+    ],
+    number: [
+      { op: 'eq', label: '=', needs: 'number' },
+      { op: 'gt', label: '>', needs: 'number' },
+      { op: 'lt', label: '<', needs: 'number' },
+      { op: 'notEmpty', label: 'is set' },
+      { op: 'empty', label: 'is not set' },
+    ],
+    date: [
+      { op: 'nextDays', label: 'in the next … days', needs: 'days' },
+      { op: 'pastDays', label: 'in the past … days', needs: 'days' },
+      { op: 'yearlyWithin', label: 'anniversary within … days', needs: 'days' },
+      { op: 'before', label: 'before', needs: 'date' },
+      { op: 'after', label: 'after', needs: 'date' },
+      { op: 'notEmpty', label: 'is set' },
+      { op: 'empty', label: 'is not set' },
+    ],
+    checkbox: [
+      { op: 'checked', label: 'is checked' },
+      { op: 'unchecked', label: 'is not checked' },
+    ],
+    lastContact: [
+      { op: 'olderThan', label: 'more than … days ago (or never)', needs: 'days' },
+      { op: 'within', label: 'within the last … days', needs: 'days' },
+    ],
+  }
+})()
+
+/* ---------- matching ---------- */
+
+function fieldValue(e: Entity, field: string, ctx: FilterCtx): unknown {
+  if (field === '_title') return e.title
+  if (field === '_notes') return (ctx.notesBy.get(e.id) ?? []).join('\n')
+  return e.fields[field]
+}
+
+const blank = (v: unknown) => v === null || v === undefined || v === '' || v === false
+
+export function testCondition(e: Entity, c: Condition, ctx: FilterCtx): boolean {
+  const n = Number(c.value)
+  if (c.field === '_lastContact') {
+    const last = ctx.lastContact.get(e.id)
+    const days = last === undefined ? Infinity : (ctx.now - last) / 86400000
+    if (c.op === 'olderThan') return days > n
+    if (c.op === 'within') return days <= n
+    return true
+  }
+  const v = fieldValue(e, c.field, ctx)
+  const s = blank(v) ? '' : String(v)
+  switch (c.op) {
+    case 'empty':
+      return blank(v)
+    case 'notEmpty':
+      return !blank(v)
+    case 'contains':
+      return s.toLowerCase().includes((c.value ?? '').toLowerCase())
+    case 'is':
+      return s.toLowerCase() === (c.value ?? '').toLowerCase()
+    case 'isNot':
+      return s.toLowerCase() !== (c.value ?? '').toLowerCase()
+    case 'eq':
+      return !blank(v) && Number(v) === n
+    case 'gt':
+      return !blank(v) && Number(v) > n
+    case 'lt':
+      return !blank(v) && Number(v) < n
+    case 'checked':
+      return !!v
+    case 'unchecked':
+      return !v
+  }
+  // date ops
+  if (!s) return false
+  const d = parseISO(s.length === 10 ? s : s.slice(0, 10))
+  if (isNaN(d.getTime())) return false
+  const today = startOfDay(ctx.now)
+  const diff = differenceInCalendarDays(d, today)
+  switch (c.op) {
+    case 'before':
+      return !!c.value && s.slice(0, 10) < c.value
+    case 'after':
+      return !!c.value && s.slice(0, 10) > c.value
+    case 'nextDays':
+      return diff >= 0 && diff <= n
+    case 'pastDays':
+      return diff <= 0 && diff >= -n
+    case 'yearlyWithin': {
+      let next = setYear(d, today.getFullYear())
+      if (differenceInCalendarDays(next, today) < 0) next = addYears(next, 1)
+      return differenceInCalendarDays(next, today) <= n
+    }
+  }
+  return true
+}
+
+export function matchesFilter(e: Entity, f: ViewFilter, ctx: FilterCtx): boolean {
+  if (e.archived) return false
+  if (f.types.length && !f.types.includes(e.typeId)) return false
+  if (!f.includeDone && e.typeId === 'task' && e.fields.done) return false
+  if (f.linkedTo.length) {
+    const mine = new Set(linkedIds(ctx.links, e.id))
+    if (!f.linkedTo.some((id) => mine.has(id))) return false
+  }
+  const conds = f.conditions.filter(isComplete)
+  if (!conds.length) return true
+  return f.match === 'any' ? conds.some((c) => testCondition(e, c, ctx)) : conds.every((c) => testCondition(e, c, ctx))
+}
+
+/** A condition missing its value is ignored instead of hiding everything while you type. */
+export function isComplete(c: Condition) {
+  const spec = Object.values(OPS)
+    .flat()
+    .find((o) => o.op === c.op)
+  return !spec?.needs || (c.value ?? '') !== ''
+}
+
+/* ---------- sorting ---------- */
+
+export const SORTS: { key: SortKey; label: string }[] = [
+  { key: 'updated', label: 'Recently updated' },
+  { key: 'title', label: 'A → Z' },
+  { key: 'lastContact', label: 'Longest since last event' },
+  { key: 'nextEvent', label: 'Next event soonest' },
+]
+
+export function sortEntities(list: Entity[], sort: SortKey | undefined, ctx: FilterCtx): Entity[] {
+  const out = [...list]
+  switch (sort) {
+    case 'title':
+      return out.sort((a, b) => a.title.localeCompare(b.title))
+    case 'lastContact':
+      return out.sort((a, b) => (ctx.lastContact.get(a.id) ?? -Infinity) - (ctx.lastContact.get(b.id) ?? -Infinity))
+    case 'nextEvent':
+      return out.sort((a, b) => (ctx.nextEvent.get(a.id) ?? Infinity) - (ctx.nextEvent.get(b.id) ?? Infinity))
+    default:
+      return out.sort((a, b) => b.updatedAt.localeCompare(a.updatedAt))
+  }
+}
+
+/* ---------- describing a filter in words ---------- */
+
+export function describeCondition(c: Condition, fields: FilterField[]): string {
+  const f = fields.find((x) => x.key === c.field)
+  const spec = f && OPS[f.type].find((o) => o.op === c.op)
+  if (!f || !spec) return ''
+  const label = f.label.replace(/ \(.*\)$/, '')
+  if (!spec.needs) return `${label} ${spec.label}`
+  if (spec.label.includes('…')) return `${label} ${spec.label.replace('…', c.value ?? '…')}`
+  return `${label} ${spec.label} ${c.value ?? ''}`
+}
+
+export function sameFilter(a: ViewFilter, b: ViewFilter) {
+  const norm = (f: ViewFilter) =>
+    JSON.stringify({
+      types: [...f.types].sort(),
+      conditions: f.conditions.filter(isComplete).map(({ field, op, value }) => ({ field, op, value })),
+      match: f.match,
+      linkedTo: [...f.linkedTo].sort(),
+      includeDone: !!f.includeDone,
+      sort: f.sort ?? 'updated',
+    })
+  return norm(a) === norm(b)
+}
+

@@ -17,7 +17,7 @@ export function EntityDetail() {
     return (
       <div className="screen">
         <Empty>
-          That record doesn't exist (anymore). <Link to="/entities">Back to search</Link>
+          That record doesn't exist (anymore). <Link to="/library">Back to the Library</Link>
         </Empty>
       </div>
     )
@@ -41,7 +41,7 @@ function Detail({ entity }: { entity: Entity }) {
   return (
     <div className="screen detail">
       <div className="crumbs">
-        <Link to={`/entities?type=${t.id}`}>
+        <Link to={`/library?chip=type:${t.id}`}>
           {t.icon} {t.plural}
         </Link>
       </div>
@@ -77,7 +77,7 @@ function Detail({ entity }: { entity: Entity }) {
           onClick={() => {
             if (confirm(`Delete “${entity.title}”? Its notes and links will be removed too.`)) {
               deleteEntity(entity.id)
-              nav('/entities')
+              nav('/library')
             }
           }}
         >
