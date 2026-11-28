@@ -131,6 +131,17 @@ export function Planner() {
   const updateEntity = useStore((s) => s.updateEntity)
   const toggleTask = useStore((s) => s.toggleTask)
   const [editing, setEditing] = useState<EditTarget | null>(null)
+
+  // deep link: /?d=…&event=<id> opens that event
+  const linkedEvent = params.get('event')
+  useEffect(() => {
+    if (!linkedEvent) return
+    const ev = useStore.getState().events.find((e) => e.id === linkedEvent)
+    if (ev) setEditing(eventTarget(ev))
+    const next = new URLSearchParams(params)
+    next.delete('event')
+    setParams(next, { replace: true })
+  }, [linkedEvent]) // eslint-disable-line react-hooks/exhaustive-deps
   const scrollRef = useRef<HTMLDivElement>(null)
 
   const dayStart = startOfDay(day).getTime()

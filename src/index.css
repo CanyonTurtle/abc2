@@ -2427,3 +2427,9 @@ html.modal-open body {
     display: none;
   }
 }
+
+.safari-notice-title {
+  font-size: 1.1rem;
+  font-weight: 600;
+  margin-top: 0;
+}

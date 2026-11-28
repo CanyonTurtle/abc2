@@ -1,5 +1,9 @@
+import { useState } from 'react'
 import { HashRouter, NavLink, Navigate, Route, Routes, useLocation } from 'react-router-dom'
 import { PwaStatus } from './components/PwaStatus'
+import { Modal } from './components/ui'
+import { isIOS } from './lib/calendarSync'
+import { isStandalone, type DeepLink } from './lib/deeplink'
 import { EntityDetail } from './screens/EntityDetail'
 import { Goals } from './screens/Goals'
 import { Planner } from './screens/Planner'
@@ -7,7 +11,7 @@ import { Library } from './screens/Library'
 import { Settings } from './screens/Settings'
 import { Types } from './screens/Types'
 
-export default function App() {
+export default function App({ openedFromLink = null }: { openedFromLink?: DeepLink | null }) {
   return (
     <HashRouter>
       <div className="app">
@@ -26,6 +30,8 @@ export default function App() {
         </main>
         <PwaStatus />
       </div>
+      {/* last, so it stacks above anything the link opened */}
+      {openedFromLink && isIOS() && !isStandalone() && <SafariNotice link={openedFromLink} />}
     </HashRouter>
   )
 }
@@ -65,5 +71,33 @@ function Nav() {
         </NavLink>
       </nav>
     </>
+  )
+}
+
+/**
+ * iPhone/iPad: links from other apps (e.g. Google Calendar) always open in Safari, and Safari keeps
+ * separate storage from the Home Screen app, so the user's data isn't here. Say so plainly.
+ */
+function SafariNotice({ link }: { link: DeepLink }) {
+  const [open, setOpen] = useState(true)
+  if (!open) return null
+  return (
+    <Modal title="Open Casebook from your Home Screen" onClose={() => setOpen(false)}>
+      {link.title && <p className="safari-notice-title">{link.title}</p>}
+      <p>
+        This link opened in Safari. On iPhone, links from other apps can't open Home Screen apps, and Safari can't see the
+        data saved in your Casebook app.
+      </p>
+      <p className="muted small">
+        Switch to <strong>Casebook</strong> on your Home Screen to see this {link.route.startsWith('/entities') ? 'task' : 'event'}. Reminders and details also
+        appear right in Google Calendar.
+      </p>
+      <div className="row">
+        <span className="spacer" />
+        <button className="btn ghost" onClick={() => setOpen(false)}>
+          Continue in Safari
+        </button>
+      </div>
+    </Modal>
   )
 }

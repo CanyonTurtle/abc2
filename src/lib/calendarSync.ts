@@ -1,6 +1,7 @@
 import { addDays, differenceInCalendarDays, format, parseISO, setYear, startOfDay } from 'date-fns'
 import { linkedIds, lookOf, type Data } from '../store'
 import type { CalEvent, Entity } from '../types'
+import { deepLink } from './deeplink'
 import { buildCalendar, hash, veventLines, type IcsAlarm, type IcsEvent } from './ics'
 
 /** One item as it would be written to the calendar, plus its fingerprint. */
@@ -25,7 +26,6 @@ export interface ExportDiff {
   removed: { uid: string; title: string; start: string }[]
 }
 
-const appUrl = (hashPath: string) => `${location.origin}${import.meta.env.BASE_URL}#${hashPath}`
 
 /**
  * `mode`: 'timed' (relative to start), 'anyTime' (task with no time: relative to the all-day time
@@ -102,7 +102,9 @@ export function exportItems(s: Data, now = new Date()): ExportItem[] {
     const color = linked[0] ? lookOf(s.types, linked[0]).color : '#1f6f5c'
     const offsets = ev.reminders ?? s.notify.defaultEvent
     const title = `${icon} ${ev.title}`
-    const desc = [...context(linked, start), ...(ev.description ? ['', ev.description] : []), '', `Open in Casebook: ${appUrl('/?d=' + format(start, 'yyyy-MM-dd'))}`]
+    // opens the planner on that day with this event's editor open
+    const link = deepLink(`/?d=${format(start, 'yyyy-MM-dd')}&event=${encodeURIComponent(ev.id)}`, title)
+    const desc = [...context(linked, start), ...(ev.description ? ['', ev.description] : []), '', `Open in Casebook: ${link}`]
     push(
       'event',
       {
@@ -114,7 +116,7 @@ export function exportItems(s: Data, now = new Date()): ExportItem[] {
         allDay: ev.allDay,
         location: ev.location || undefined,
         description: desc.join('\n').trim(),
-        url: appUrl('/?d=' + format(start, 'yyyy-MM-dd')),
+        url: link,
         alarms: offsets.map((m) => (ev.allDay ? allDayAlarm(start, m, title) : { minutesBefore: m, text: title })),
       },
       icon,
@@ -140,7 +142,8 @@ export function exportItems(s: Data, now = new Date()): ExportItem[] {
       const title = `${done ? '✅' : '☐'} ${icon ? icon + ' ' : ''}${t.title}`
       const offsets = done ? [] : (t.reminders ?? s.notify.defaultTask)
       const meta = [`Task${t.fields.priority === 'High' ? ' · High priority' : ''}${done ? ' · done' : ''}${timed ? '' : ' · any time today'}`]
-      const desc = [...meta, ...context(linked, start), '', `Open in Casebook: ${appUrl('/entities/' + t.id)}`]
+      const link = deepLink(`/entities/${encodeURIComponent(t.id)}`, title)
+      const desc = [...meta, ...context(linked, start), '', `Open in Casebook: ${link}`]
       push(
         'task',
         {
@@ -150,7 +153,7 @@ export function exportItems(s: Data, now = new Date()): ExportItem[] {
           start,
           end,
           description: desc.join('\n').trim(),
-          url: appUrl('/entities/' + t.id),
+          url: link,
           transparent: true,
           alarms: offsets.map((m) => ({ minutesBefore: m, text: title })),
         },

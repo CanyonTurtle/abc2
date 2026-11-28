@@ -23,6 +23,9 @@ export default defineConfig({
         scope: base,
         id: base,
         display: 'standalone',
+        // Chrome/Edge/Android: open in-scope links in the installed app, reusing its window
+        handle_links: 'preferred',
+        launch_handler: { client_mode: ['navigate-existing', 'auto'] },
         orientation: 'any',
         background_color: '#f5f4f0',
         theme_color: '#1f6f5c',
