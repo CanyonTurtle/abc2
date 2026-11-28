@@ -1,9 +1,12 @@
 import { formatDistanceToNow } from 'date-fns'
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useRef, useState, type CSSProperties } from 'react'
+import { LookFields } from '../components/Appearance'
 import { ReminderPicker } from '../components/Reminders'
+import { Modal } from '../components/ui'
 import { preloadGoogle } from '../lib/google'
-import { clientIdOf, connectGoogle, disconnectGoogle, syncNow, useSyncStatus } from '../lib/gcalSync'
+import { addGoogleAccount, clientIdOf, removeGoogleSpace, syncAll, useSyncStatus, type AddedSpace } from '../lib/sync'
 import { exportData, useStore, type Data } from '../store'
+import type { Space } from '../types'
 
 const SETUP_GUIDE = 'https://github.com/CanyonTurtle/abc2#google-calendar-sync-setup'
 
@@ -13,11 +16,11 @@ export function Settings() {
       <header className="screen-head">
         <div>
           <h1>Settings</h1>
-          <div className="muted">Calendar sync, reminders and your data</div>
+          <div className="muted">Spaces &amp; sync, reminders and your data</div>
         </div>
       </header>
       <div className="settings-grid">
-        <GoogleCalendarCard />
+        <SpacesCard />
         <RemindersCard />
         <DataCard />
       </div>
@@ -25,15 +28,18 @@ export function Settings() {
   )
 }
 
-function GoogleCalendarCard() {
-  const gcal = useStore((s) => s.gcal)
-  const setGcal = useStore((s) => s.setGcal)
+function SpacesCard() {
+  const spaces = useStore((s) => s.spaces)
+  const defaultSpace = useStore((s) => s.defaultSpace)
+  const setDefaultSpace = useStore((s) => s.setDefaultSpace)
   const calExport = useStore((s) => s.calExport)
   const setCalExport = useStore((s) => s.setCalExport)
+  const gcal = useStore((s) => s.gcal)
+  const setGcal = useStore((s) => s.setGcal)
   const clientId = useStore((s) => clientIdOf(s))
-  const status = useSyncStatus()
   const [busy, setBusy] = useState(false)
   const [err, setErr] = useState('')
+  const [setup, setSetup] = useState<AddedSpace | null>(null)
   const [showAdvanced, setShowAdvanced] = useState(!clientId)
   const [draftId, setDraftId] = useState(gcal.clientId)
 
@@ -54,93 +60,61 @@ function GoogleCalendarCard() {
     }
   }
 
-  const statusLine = () => {
-    if (status.state === 'syncing') return status.progress?.total ? `Syncing ${status.progress.done}/${status.progress.total}…` : 'Syncing…'
-    if (status.state === 'needs-auth') return `Google sign-in expired (it lasts about an hour). ${status.pending ? `${status.pending} change${status.pending === 1 ? '' : 's'} waiting.` : ''}`
-    if (status.state === 'offline') return `Offline. ${status.pending} change${status.pending === 1 ? '' : 's'} will sync when you're back online.`
-    if (status.state === 'error') return `Last sync failed: ${status.message}`
-    if (status.pending) return `${status.pending} change${status.pending === 1 ? '' : 's'} waiting`
-    return gcal.lastSync ? `Up to date · synced ${formatDistanceToNow(new Date(gcal.lastSync), { addSuffix: true })}` : 'Not synced yet'
-  }
-
   return (
     <section className="card gcal-card">
       <h3>
         <span>
-          <span aria-hidden>📆</span> Google Calendar
+          <span aria-hidden>🗂️</span> Spaces &amp; sync
         </span>
-        {gcal.connected && <span className={'pill sync-pill ' + status.state}>{status.state === 'idle' && !status.pending ? 'Synced' : status.state === 'syncing' ? 'Syncing' : 'Action needed'}</span>}
       </h3>
       <p className="muted small">
-        Casebook keeps a <strong>Casebook</strong> calendar in your Google account up to date with your events and tasks,
-        including their reminders. Notifications then come from Google Calendar on your phone, even when Casebook is closed.
-        Casebook can only see and change the calendar it creates.
+        Each Google account you add is a <strong>space</strong>: its records sync through that account's Google Drive (a hidden
+        app folder) and its events and tasks go to a <strong>Casebook</strong> calendar there, with reminders. Sign in to an
+        account you share with someone to share a space; keep private things in your own. Every record shows which space it's in.
       </p>
 
-      {gcal.connected ? (
-        <>
-          <div className="gcal-status">
-            <div>
-              <strong>{gcal.email ?? 'Connected'}</strong>
-              <div className="muted small">{statusLine()}</div>
-            </div>
-            <button className={'btn' + (status.state === 'needs-auth' ? ' primary' : '')} disabled={busy || status.state === 'syncing'} onClick={() => run(() => syncNow(true))}>
-              {status.state === 'needs-auth' ? 'Sign in & sync' : 'Sync now'}
-            </button>
-          </div>
-          <div className="row wrap gcal-options">
-            <label>
-              Sync the next
-              <select value={calExport.daysAhead} onChange={(e) => setCalExport({ daysAhead: Number(e.target.value) })}>
-                {[14, 30, 60, 90, 180, 365].map((d) => (
-                  <option key={d} value={d}>
-                    {d} days
-                  </option>
-                ))}
-              </select>
-            </label>
-            <label className="check">
-              <input type="checkbox" checked={calExport.includeTasks} onChange={(e) => setCalExport({ includeTasks: e.target.checked })} />
-              Include tasks
-            </label>
-          </div>
-          <div className="row wrap">
-            <button className="btn ghost small" onClick={() => run(() => disconnectGoogle())}>
-              Disconnect
-            </button>
-            <button
-              className="btn danger ghost small"
-              disabled={busy}
-              onClick={() =>
-                confirm('Disconnect and delete the Casebook calendar from your Google account? Your Casebook data is not affected.') &&
-                run(async () => {
-                  await syncNow(true).catch(() => {}) // ensures a fresh sign-in for the delete
-                  await disconnectGoogle({ deleteCalendar: true })
-                })
-              }
-            >
-              Disconnect & delete calendar
-            </button>
-          </div>
-        </>
-      ) : (
-        <div className="stack">
-          <button className="btn primary" disabled={!clientId || busy} onClick={() => run(() => connectGoogle())}>
-            Connect Google Calendar
+      <ul className="space-list">
+        {spaces.map((sp) => (
+          <SpaceRow key={sp.id} space={sp} isDefault={sp.id === defaultSpace} onDefault={() => setDefaultSpace(sp.id)} onError={setErr} />
+        ))}
+      </ul>
+
+      <div className="stack">
+        <button className="btn primary" disabled={!clientId || busy} onClick={() => run(async () => setSetup(await addGoogleAccount()))}>
+          ＋ Add Google account
+        </button>
+        {clientId && (
+          <button className="link-btn small" disabled={busy} onClick={() => run(() => addGoogleAccount({ redirect: true }))}>
+            Trouble with the pop-up? Sign in with a full-page redirect
           </button>
-          {clientId && (
-            <button className="link-btn small" disabled={busy} onClick={() => run(() => connectGoogle({ redirect: true }))}>
-              Trouble with the pop-up? Sign in with a full-page redirect
-            </button>
-          )}
+        )}
+      </div>
+      {err && <div className="form-error small">{err}</div>}
+
+      {spaces.some((x) => x.calendar) && (
+        <div className="row wrap gcal-options">
+          <label>
+            Calendars show the next
+            <select value={calExport.daysAhead} onChange={(e) => setCalExport({ daysAhead: Number(e.target.value) })}>
+              {[14, 30, 60, 90, 180, 365].map((d) => (
+                <option key={d} value={d}>
+                  {d} days
+                </option>
+              ))}
+            </select>
+          </label>
+          <label className="check">
+            <input type="checkbox" checked={calExport.includeTasks} onChange={(e) => setCalExport({ includeTasks: e.target.checked })} />
+            Include tasks
+          </label>
         </div>
       )}
-      {err && <div className="form-error small">{err}</div>}
 
       <details className="goal-config" open={showAdvanced} onToggle={(e) => setShowAdvanced((e.target as HTMLDetailsElement).open)}>
         <summary>Google OAuth client ID {clientId ? '✓' : '(required)'}</summary>
         <p className="muted small">
-          Sync needs a free OAuth client ID from your own Google Cloud project. <a href={SETUP_GUIDE} target="_blank" rel="noreferrer">Setup guide (5–10 min)</a>.
+          Sync needs a free OAuth client ID from your own Google Cloud project, with the Google Calendar API and Google Drive API
+          enabled. <a href={SETUP_GUIDE} target="_blank" rel="noreferrer">Setup guide</a>.
         </p>
         <form
           className="row"
@@ -165,7 +139,217 @@ function GoogleCalendarCard() {
           <code>{`${location.origin}${import.meta.env.BASE_URL}`}</code>
         </p>
       </details>
+
+      {setup && <SpaceSetup added={setup} onClose={() => setSetup(null)} />}
     </section>
+  )
+}
+
+function SpaceRow({ space, isDefault, onDefault, onError }: { space: Space; isDefault: boolean; onDefault: () => void; onError: (m: string) => void }) {
+  const patchSpace = useStore((s) => s.patchSpace)
+  const st = useSyncStatus((s) => s.spaces[space.id])
+  const [editing, setEditing] = useState(false)
+  const google = space.kind === 'google'
+
+  const line = () => {
+    if (!google) return 'Only on this device'
+    if (!st) return space.email
+    if (st.state === 'syncing') return 'Syncing…'
+    if (st.state === 'needs-auth') return st.message ?? `Sign-in expired. ${st.pending ? `${st.pending} change${st.pending === 1 ? '' : 's'} waiting.` : ''}`
+    if (st.state === 'offline') return `Offline · ${st.pending} waiting`
+    if (st.state === 'error') return `Sync failed: ${st.message}`
+    const last = [space.lastDataSync, space.lastCalSync].filter(Boolean).sort().pop()
+    return st.pending ? `${st.pending} change${st.pending === 1 ? '' : 's'} waiting` : last ? `Up to date · ${formatDistanceToNow(new Date(last!), { addSuffix: true })}` : 'Not synced yet'
+  }
+
+  return (
+    <li className="space-row" style={{ '--c': space.color } as CSSProperties}>
+      <div className="space-main">
+        <button className="space-icon" onClick={() => setEditing(true)} aria-label={`Edit ${space.name}`}>
+          {space.icon}
+        </button>
+        <div className="space-text">
+          <strong>
+            {space.name} {space.shared && <span className="pill">shared</span>} {isDefault && <span className="pill default-pill">default</span>}
+          </strong>
+          <span className="muted small">{google ? `${space.email} · ${line()}` : line()}</span>
+        </div>
+        {google && (
+          <button
+            className={'btn small' + (st?.state === 'needs-auth' ? ' primary' : '')}
+            disabled={st?.state === 'syncing'}
+            onClick={() => syncAll(true).catch((e: Error) => onError(e.message))}
+          >
+            {st?.state === 'needs-auth' ? 'Sign in & sync' : 'Sync'}
+          </button>
+        )}
+      </div>
+      <div className="space-options">
+        {!isDefault && (
+          <button className="link-btn small" onClick={onDefault}>
+            Make default
+          </button>
+        )}
+        {google && (
+          <>
+            <label className="check small">
+              <input type="checkbox" checked={space.drive} onChange={(e) => patchSpace(space.id, { drive: e.target.checked })} />
+              Sync records
+            </label>
+            <label className="check small">
+              <input type="checkbox" checked={space.calendar} onChange={(e) => patchSpace(space.id, { calendar: e.target.checked })} />
+              Calendar
+            </label>
+            <label className="check small" title="Used by more than one person: calendar entries leave out private notes and links">
+              <input type="checkbox" checked={!!space.shared} onChange={(e) => patchSpace(space.id, { shared: e.target.checked })} />
+              Shared
+            </label>
+          </>
+        )}
+        <button className="link-btn small" onClick={() => setEditing(true)}>
+          Edit
+        </button>
+      </div>
+      {editing && <SpaceEditor space={space} onClose={() => setEditing(false)} />}
+    </li>
+  )
+}
+
+function SpaceEditor({ space, onClose }: { space: Space; onClose: () => void }) {
+  const patchSpace = useStore((s) => s.patchSpace)
+  const counts = useStore((s) => countIn(s, space.id))
+  const [name, setName] = useState(space.name)
+  return (
+    <Modal
+      title={`${space.icon} ${space.name}`}
+      onClose={onClose}
+      footer={
+        <>
+          {space.kind === 'google' && (
+            <button
+              className="btn danger ghost"
+              onClick={() => {
+                const keep = confirm(
+                  `Remove ${space.name} (${space.email}) from this device?\n\nOK: keep a copy of its ${counts} records on this device only.\nCancel: choose whether to remove them.`,
+                )
+                if (keep) removeGoogleSpace(space.id, true)
+                else if (confirm(`Remove ${space.name} and its ${counts} records from this device? They stay in that Google account.`)) removeGoogleSpace(space.id, false)
+                else return
+                onClose()
+              }}
+            >
+              Remove from this device
+            </button>
+          )}
+          <span className="spacer" />
+          <button
+            className="btn primary"
+            onClick={() => {
+              if (name.trim()) patchSpace(space.id, { name: name.trim() })
+              onClose()
+            }}
+          >
+            Done
+          </button>
+        </>
+      }
+    >
+      <div className="form">
+        <label>
+          Name
+          <input value={name} onChange={(e) => setName(e.target.value)} placeholder="e.g. Family, Me" />
+        </label>
+        <LookFields icon={space.icon} color={space.color} onChange={(p) => patchSpace(space.id, { ...(p.icon && { icon: p.icon }), ...(p.color && { color: p.color }) })} />
+        <p className="muted small">
+          {counts} record{counts === 1 ? '' : 's'} in this space.
+          {space.kind === 'google' && ' The name, icon, color and “shared” setting sync to everyone using this account.'}
+        </p>
+      </div>
+    </Modal>
+  )
+}
+
+/** Shown right after adding an account: name it, mark it shared, optionally move device-only records into it. */
+function SpaceSetup({ added, onClose }: { added: AddedSpace; onClose: () => void }) {
+  const patchSpace = useStore((s) => s.patchSpace)
+  const adoptLocalRecords = useStore((s) => s.adoptLocalRecords)
+  const setDefaultSpace = useStore((s) => s.setDefaultSpace)
+  const space = useStore((s) => s.spaces.find((x) => x.id === added.space.id)) ?? added.space
+  const [name, setName] = useState(space.name)
+  const [adopt, setAdopt] = useState(added.localCount > 0 && !added.existing)
+  const [makeDefault, setMakeDefault] = useState(useStore.getState().defaultSpace === space.id || added.existing)
+  const isDemo = useStore((s) => !!s.isDemo)
+  const clearLocalRecords = useStore((s) => s.clearLocalRecords)
+  const [clearDemo, setClearDemo] = useState(isDemo && added.localCount > 0)
+
+  const done = () => {
+    patchSpace(space.id, { name: name.trim() || space.name })
+    if (clearDemo) clearLocalRecords()
+    else if (adopt) adoptLocalRecords(space.id)
+    if (makeDefault) setDefaultSpace(space.id)
+    onClose()
+    void syncAll(false)
+  }
+
+  return (
+    <Modal
+      title={added.existing ? `Joined ${space.icon} ${space.name}` : 'New space'}
+      onClose={done}
+      footer={
+        <>
+          <span className="spacer" />
+          <button className="btn primary" onClick={done}>
+            Done
+          </button>
+        </>
+      }
+    >
+      <div className="form">
+        {added.existing ? (
+          <p>
+            <strong>{space.email}</strong> already has a Casebook space. Its records will sync to this device. Anything you
+            put in it is visible to everyone who uses this account.
+          </p>
+        ) : (
+          <p className="muted small">
+            Records in this space sync through <strong>{space.email}</strong>.
+            {!space.drive && ' Record sync is off because the Google Drive API isn’t enabled yet; the calendar still works. Turn on “Sync records” after enabling it.'}
+          </p>
+        )}
+        <label>
+          Name
+          <input value={name} onChange={(e) => setName(e.target.value)} placeholder="e.g. Family, Me" />
+        </label>
+        <LookFields icon={space.icon} color={space.color} onChange={(p) => patchSpace(space.id, { ...(p.icon && { icon: p.icon }), ...(p.color && { color: p.color }) })} />
+        <label className="check">
+          <input type="checkbox" checked={!!space.shared} onChange={(e) => patchSpace(space.id, { shared: e.target.checked })} />
+          Shared with someone (e.g. a family account): keep private notes and links out of its calendar
+        </label>
+        <label className="check">
+          <input type="checkbox" checked={makeDefault} onChange={(e) => setMakeDefault(e.target.checked)} />
+          Put new records here by default
+        </label>
+        {added.localCount > 0 && isDemo && (
+          <label className="check">
+            <input type="checkbox" checked={clearDemo} onChange={(e) => setClearDemo(e.target.checked)} />
+            Remove the demo data from this device
+          </label>
+        )}
+        {added.localCount > 0 && !added.existing && !clearDemo && (
+          <label className="check">
+            <input type="checkbox" checked={adopt} onChange={(e) => setAdopt(e.target.checked)} />
+            Move my {added.localCount} records that are only on this device into this space
+          </label>
+        )}
+      </div>
+    </Modal>
+  )
+}
+
+function countIn(s: Data, spaceId: string) {
+  return (['entities', 'events', 'notes', 'links', 'goalLogs'] as const).reduce(
+    (n, col) => n + (s[col] as { space?: string }[]).filter((r) => (r.space ?? 'local') === spaceId).length,
+    0,
   )
 }
 

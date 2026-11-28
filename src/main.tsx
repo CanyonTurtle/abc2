@@ -6,7 +6,7 @@ import { initPwa } from './components/PwaStatus'
 import { initViewport } from './lib/viewport'
 import { applyDeepLink, listenForLaunches, parseDeepLink } from './lib/deeplink'
 import { completeRedirectSignIn } from './lib/google'
-import { finishConnect, startAutoSync } from './lib/gcalSync'
+import { finishAddingAccount, startAutoSync, syncAll } from './lib/sync'
 
 // back from Google's full-page sign-in? take the token out of the URL before the router sees it
 const fromGoogle = completeRedirectSignIn()
@@ -26,4 +26,9 @@ createRoot(document.getElementById('root')!).render(
 )
 
 startAutoSync()
-if (fromGoogle) finishConnect().catch(() => {})
+// a redirect sign-in finishes once we know which account it was
+fromGoogle?.then((r) => {
+  if (!r) return
+  if (r.adding) finishAddingAccount(r.email).then(() => syncAll(false)).catch(() => {})
+  else syncAll(false).catch(() => {})
+})

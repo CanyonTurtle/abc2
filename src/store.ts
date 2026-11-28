@@ -12,6 +12,9 @@ import type {
   GcalState,
   NotifySettings,
   SavedView,
+  DayNote,
+  Space,
+  Tombstones,
 } from './types'
 import { BUILTIN_TYPES, seedData } from './seed'
 
@@ -43,12 +46,26 @@ export const DEFAULT_GCAL: GcalState = {
   synced: {},
 }
 
+export const LOCAL_SPACE: Space = {
+  id: 'local',
+  name: 'This device',
+  icon: '📱',
+  color: '#6b6b6b',
+  kind: 'local',
+  drive: false,
+  calendar: false,
+}
+
 export const uid = () =>
   typeof crypto !== 'undefined' && 'randomUUID' in crypto
     ? crypto.randomUUID()
     : Math.random().toString(36).slice(2) + Date.now().toString(36)
 
 const now = () => new Date().toISOString()
+
+let applyingRemote = false
+/** True while sync is applying data from another device (listeners can ignore those changes). */
+export const isApplyingRemote = () => applyingRemote
 
 export interface Data {
   types: EntityType[]
@@ -57,7 +74,7 @@ export interface Data {
   events: CalEvent[]
   links: Link[]
   goalLogs: GoalLog[]
-  dayNotes: Record<string, string>
+  dayNotes: Record<string, DayNote>
   dashboardOrder: string[]
   /** saved filter views */
   views: SavedView[]
@@ -67,6 +84,14 @@ export interface Data {
   notify: NotifySettings
   calExport: CalExportState
   gcal: GcalState
+  /** storage sources: this device + signed-in Google accounts (device-local, not synced) */
+  spaces: Space[]
+  /** where new records go */
+  defaultSpace: string
+  /** deletions/moves waiting to reach other devices */
+  deleted: Tombstones
+  /** the device-only records are still the demo data */
+  isDemo?: boolean
 }
 
 interface Actions {
@@ -74,17 +99,17 @@ interface Actions {
   upsertType: (t: EntityType) => void
   deleteType: (id: string) => void
   // entities
-  createEntity: (typeId: string, title: string, fields?: Record<string, FieldValue>) => Entity
+  createEntity: (typeId: string, title: string, fields?: Record<string, FieldValue>, opts?: { space?: string }) => Entity
   updateEntity: (id: string, patch: Partial<Omit<Entity, 'id'>>) => void
   setField: (id: string, key: string, value: FieldValue) => void
   deleteEntity: (id: string) => void
   toggleTask: (id: string) => void
   // notes
-  addNote: (entityId: string, text: string) => void
+  addNote: (entityId: string, text: string, space?: string) => void
   updateNote: (id: string, patch: Partial<Note>) => void
   deleteNote: (id: string) => void
   // links
-  link: (a: string, b: string) => void
+  link: (a: string, b: string, space?: string) => void
   unlink: (a: string, b: string) => void
   // events
   upsertEvent: (e: CalEvent) => void
@@ -103,6 +128,18 @@ interface Actions {
   setGcal: (patch: Partial<GcalState> | ((g: GcalState) => Partial<GcalState>)) => void
   // planner
   setDayNote: (date: string, text: string) => void
+  // spaces
+  upsertSpace: (sp: Space) => void
+  patchSpace: (id: string, patch: Partial<Space> | ((sp: Space) => Partial<Space>)) => void
+  /** forget a space on this device; its records are removed here (they stay in that account) or kept on this device */
+  removeSpace: (id: string, keepRecords: boolean) => void
+  setDefaultSpace: (id: string) => void
+  /** drop every record that is only on this device (e.g. demo data) without telling other devices */
+  clearLocalRecords: () => void
+  /** put every record that is only on this device into a space */
+  adoptLocalRecords: (spaceId: string) => void
+  /** apply data received from sync without stamping it as a local change */
+  applyRemote: (patch: Partial<Data>) => void
   // data
   importData: (d: Data) => void
   resetDemo: () => void
@@ -126,11 +163,23 @@ const emptyData = (): Data => ({
   notify: DEFAULT_NOTIFY,
   calExport: DEFAULT_CAL_EXPORT,
   gcal: DEFAULT_GCAL,
+  spaces: [LOCAL_SPACE],
+  defaultSpace: 'local',
+  deleted: {},
 })
 
 export const useStore = create<Store>()(
   persist(
-    (set, get) => ({
+    (rawSet, get) => {
+      // Every local change goes through here: records that changed get a fresh updatedAt and a space,
+      // removed records leave a tombstone, and records moved between spaces leave one in the old space.
+      const set: typeof rawSet = ((partial: Parameters<typeof rawSet>[0]) => {
+        const prev = get()
+        rawSet(partial)
+        const patch = stampChanges(prev, get())
+        if (patch) rawSet(patch.isDemo === undefined && get().isDemo && prev.isDemo ? { ...patch, isDemo: false } : patch)
+      }) as typeof rawSet
+      return {
       ...seedData(),
 
       upsertType: (t) =>
@@ -147,7 +196,7 @@ export const useStore = create<Store>()(
           return purgeEntities(s, doomed, { types: s.types.filter((x) => x.id !== id) })
         }),
 
-      createEntity: (typeId, title, fields = {}) => {
+      createEntity: (typeId, title, fields = {}, opts = {}) => {
         const e: Entity = {
           id: uid(),
           typeId,
@@ -156,6 +205,7 @@ export const useStore = create<Store>()(
           tags: [],
           createdAt: now(),
           updatedAt: now(),
+          ...(opts.space ? { space: opts.space } : {}),
         }
         set((s) => ({
           entities: [...s.entities, e],
@@ -188,18 +238,18 @@ export const useStore = create<Store>()(
         })
       },
 
-      addNote: (entityId, text) =>
+      addNote: (entityId, text, space) =>
         set((s) => ({
-          notes: [...s.notes, { id: uid(), entityId, text, createdAt: now() }],
+          notes: [...s.notes, { id: uid(), entityId, text, createdAt: now(), ...(space ? { space } : {}) }],
         })),
       updateNote: (id, patch) =>
         set((s) => ({ notes: s.notes.map((n) => (n.id === id ? { ...n, ...patch } : n)) })),
       deleteNote: (id) => set((s) => ({ notes: s.notes.filter((n) => n.id !== id) })),
 
-      link: (a, b) =>
+      link: (a, b, space) =>
         set((s) => {
           if (a === b || s.links.some((l) => isPair(l, a, b))) return s
-          return { links: [...s.links, { id: uid(), a, b }] }
+          return { links: [...s.links, { id: uid(), a, b, ...(space ? { space } : {}) }] }
         }),
       unlink: (a, b) => set((s) => ({ links: s.links.filter((l) => !isPair(l, a, b)) })),
 
@@ -232,20 +282,91 @@ export const useStore = create<Store>()(
       setCalExport: (patch) => set((s) => ({ calExport: { ...s.calExport, ...patch } })),
       setGcal: (patch) => set((s) => ({ gcal: { ...s.gcal, ...(typeof patch === 'function' ? patch(s.gcal) : patch) } })),
 
-      setDayNote: (date, text) => set((s) => ({ dayNotes: { ...s.dayNotes, [date]: text } })),
+      setDayNote: (date, text) =>
+        set((s) => {
+          const cur = s.dayNotes[date]
+          const space = cur?.space ?? s.defaultSpace
+          const deleted = { ...s.deleted }
+          if (!text && cur) deleted['dayNotes:' + date] = { at: stampTime(), space }
+          return {
+            dayNotes: { ...s.dayNotes, [date]: { text, updatedAt: stampTime(), space } },
+            deleted,
+          }
+        }),
 
+      upsertSpace: (sp) =>
+        rawSet((s) => ({ spaces: s.spaces.some((x) => x.id === sp.id) ? s.spaces.map((x) => (x.id === sp.id ? sp : x)) : [...s.spaces, sp] })),
+      patchSpace: (id, patch) =>
+        rawSet((s) => ({
+          spaces: s.spaces.map((x) => (x.id === id ? { ...x, ...(typeof patch === 'function' ? patch(x) : patch) } : x)),
+        })),
+      removeSpace: (id, keepRecords) =>
+        rawSet((s) => {
+          if (id === 'local') return s
+          const inSpace = <T extends { space?: string }>(r: T) => (r.space ?? 'local') === id
+          const keep = <T extends { space?: string }>(list: T[]) =>
+            keepRecords ? list.map((r) => (inSpace(r) ? { ...r, space: 'local' } : r)) : list.filter((r) => !inSpace(r))
+          return {
+            spaces: s.spaces.filter((x) => x.id !== id),
+            defaultSpace: s.defaultSpace === id ? 'local' : s.defaultSpace,
+            entities: keep(s.entities),
+            events: keep(s.events),
+            notes: keep(s.notes),
+            links: keep(s.links),
+            goalLogs: keep(s.goalLogs),
+            deleted: Object.fromEntries(Object.entries(s.deleted).filter(([, t]) => t.space !== id)),
+          }
+        }),
+      setDefaultSpace: (id) => rawSet({ defaultSpace: id }),
+      clearLocalRecords: () =>
+        rawSet((s) => {
+          const keep = <T extends { space?: string }>(list: T[]) => list.filter((r) => spaceOf(r) !== 'local')
+          return {
+            entities: keep(s.entities),
+            events: keep(s.events),
+            notes: keep(s.notes),
+            links: keep(s.links),
+            goalLogs: keep(s.goalLogs),
+            dayNotes: Object.fromEntries(Object.entries(s.dayNotes).filter(([, n]) => spaceOf(n) !== 'local')),
+            dashboardOrder: s.dashboardOrder.filter((id) => s.entities.some((e) => e.id === id && spaceOf(e) !== 'local')),
+            isDemo: false,
+          }
+        }),
+      adoptLocalRecords: (spaceId) =>
+        set((s) => {
+          const move = <T extends { space?: string }>(list: T[]) => list.map((r) => ((r.space ?? 'local') === 'local' ? { ...r, space: spaceId } : r))
+          const dayNotes = Object.fromEntries(
+            Object.entries(s.dayNotes).map(([d, n]) => [d, (n.space ?? 'local') === 'local' ? { ...n, space: spaceId, updatedAt: stampTime() } : n]),
+          )
+          return { entities: move(s.entities), events: move(s.events), notes: move(s.notes), links: move(s.links), goalLogs: move(s.goalLogs), dayNotes }
+        }),
+      applyRemote: (patch) => {
+        applyingRemote = true
+        try {
+          rawSet(patch)
+        } finally {
+          applyingRemote = false
+        }
+      },
+
+      // Replacing data keeps this device's accounts and spaces. Because these go through the stamping
+      // setter, removals become tombstones and propagate to synced spaces like any other edit.
       importData: (d) =>
-        set({
+        set((s) => ({
           ...emptyData(),
           ...d,
+          dayNotes: normalizeDayNotes(d.dayNotes),
           notify: { ...DEFAULT_NOTIFY, ...(d.notify ?? {}) },
           calExport: { ...DEFAULT_CAL_EXPORT, ...(d.calExport ?? {}) },
-          gcal: get().gcal,
-        }),
-      // keep the Google connection (and what it holds) when replacing data, so the next sync cleans up
-      resetDemo: () => set((s) => ({ ...seedData(), gcal: s.gcal })),
-      clearAll: () => set((s) => ({ ...emptyData(), gcal: s.gcal })),
-    }),
+          gcal: s.gcal,
+          spaces: s.spaces,
+          defaultSpace: s.defaultSpace,
+          deleted: s.deleted,
+        })),
+      resetDemo: () => set((s) => ({ ...seedData(), gcal: s.gcal, spaces: s.spaces, defaultSpace: s.defaultSpace, deleted: s.deleted })),
+      clearAll: () => set((s) => ({ ...emptyData(), gcal: s.gcal, spaces: s.spaces, defaultSpace: s.defaultSpace, deleted: s.deleted, isDemo: false })),
+      }
+    },
     {
       name: 'casebook-v1',
       version: 1,
@@ -264,17 +385,30 @@ export const useStore = create<Store>()(
         notify: s.notify,
         calExport: s.calExport,
         gcal: s.gcal,
+        spaces: s.spaces,
+        defaultSpace: s.defaultSpace,
+        deleted: s.deleted,
+        isDemo: s.isDemo,
       }),
       // fill in settings added after the user's data was first saved
       merge: (persisted, current) => {
         const p = (persisted ?? {}) as Partial<Data>
-        return {
+        const merged: Store = {
           ...current,
           ...p,
+          dayNotes: normalizeDayNotes(p.dayNotes ?? current.dayNotes),
           notify: { ...DEFAULT_NOTIFY, ...(p.notify ?? {}) },
           calExport: { ...DEFAULT_CAL_EXPORT, ...(p.calExport ?? {}) },
           gcal: { ...DEFAULT_GCAL, ...(p.gcal ?? {}) },
+          spaces: p.spaces?.length ? p.spaces : [LOCAL_SPACE],
+          defaultSpace: p.defaultSpace ?? 'local',
+          deleted: pruneTombstones(p.deleted ?? {}),
         }
+        return migrateSingleAccount(merged)
+      },
+      // a migration only lives in memory until the next save: save right away so it happens once
+      onRehydrateStorage: () => () => {
+        if (migratedOnLoad) queueMicrotask(() => useStore.setState({}))
       },
     },
   ),
@@ -317,6 +451,136 @@ export function exportData(): Data {
     notify: s.notify,
     calExport: s.calExport,
     gcal: s.gcal,
+    spaces: s.spaces,
+    defaultSpace: s.defaultSpace,
+    deleted: s.deleted,
+  }
+}
+
+/* ---------- change stamping (local edits → sync metadata) ---------- */
+
+/** Collections that sync. Types and views are shared by every space ("*"). */
+export const SYNCED = ['entities', 'events', 'notes', 'links', 'goalLogs', 'types', 'views'] as const
+export type SyncedCollection = (typeof SYNCED)[number]
+export const SPACELESS: ReadonlySet<SyncedCollection> = new Set(['types', 'views'])
+
+let lastStamp = 0
+/** Strictly increasing ISO timestamps, so two edits in the same millisecond still order. */
+export function stampTime(offsetMs = 0): string {
+  const t = Math.max(Date.now(), lastStamp + 1)
+  lastStamp = t
+  return new Date(t + offsetMs).toISOString()
+}
+
+export const spaceOf = (r: { space?: string }) => r.space ?? 'local'
+
+type Rec = { id: string; updatedAt?: string; space?: string }
+
+/** Where a new record goes when nothing chose for it. */
+function defaultSpaceFor(col: SyncedCollection, r: Rec, s: Data): string {
+  const byId = (id: string) => s.entities.find((e) => e.id === id)
+  if (col === 'notes') return spaceOf(byId((r as unknown as Note).entityId) ?? { space: s.defaultSpace })
+  if (col === 'goalLogs') return spaceOf(byId((r as unknown as GoalLog).goalId) ?? { space: s.defaultSpace })
+  if (col === 'links') {
+    const l = r as unknown as Link
+    return linkSpace(s, byId(l.a), byId(l.b))
+  }
+  return s.defaultSpace
+}
+
+/**
+ * A link between records in different spaces is stored with the more private end, so the other
+ * space never learns about it: device-only beats an account, and a personal account beats a shared one.
+ */
+export function linkSpace(s: Pick<Data, 'spaces' | 'defaultSpace'>, a?: { space?: string }, b?: { space?: string }): string {
+  const sa = a ? spaceOf(a) : s.defaultSpace
+  const sb = b ? spaceOf(b) : s.defaultSpace
+  if (sa === sb) return sa
+  const rank = (id: string) => {
+    const sp = s.spaces.find((x) => x.id === id)
+    return !sp || sp.kind === 'local' ? 0 : sp.shared ? 2 : 1
+  }
+  return rank(sa) <= rank(sb) ? sa : sb
+}
+
+function stampChanges(prev: Data, next: Data): Partial<Data> | null {
+  let patch: Partial<Data> | null = null
+  let deleted: Tombstones | null = null
+  const tomb = (key: string, at: string, space: string) => {
+    deleted ??= { ...next.deleted }
+    deleted[key] = { at, space }
+  }
+  for (const col of SYNCED) {
+    const before = prev[col] as Rec[]
+    const after = next[col] as Rec[]
+    if (before === after) continue
+    const prevById = new Map(before.map((r) => [r.id, r]))
+    const ts = stampTime()
+    let changed = false
+    const out = after.map((r) => {
+      const p = prevById.get(r.id)
+      if (p === r) return r
+      changed = true
+      const stamped: Rec = { ...r, updatedAt: ts }
+      if (!SPACELESS.has(col)) {
+        stamped.space = r.space ?? p?.space ?? defaultSpaceFor(col, r, next)
+        // moved to another space: the old space must forget it (tombstone just before the new version)
+        if (p && spaceOf(p) !== stamped.space) tomb(`${col}:${r.id}`, new Date(Date.parse(ts) - 1).toISOString(), spaceOf(p))
+      }
+      return stamped
+    })
+    const nextIds = new Set(after.map((r) => r.id))
+    for (const p of before) if (!nextIds.has(p.id)) tomb(`${col}:${p.id}`, ts, SPACELESS.has(col) ? '*' : spaceOf(p))
+    if (changed) (patch ??= {})[col] = out as never
+  }
+  if (deleted) (patch ??= {}).deleted = deleted
+  return patch
+}
+
+function normalizeDayNotes(d: unknown): Record<string, DayNote> {
+  const out: Record<string, DayNote> = {}
+  for (const [k, v] of Object.entries((d ?? {}) as Record<string, unknown>)) out[k] = typeof v === 'string' ? { text: v } : (v as DayNote)
+  return out
+}
+
+function pruneTombstones(t: Tombstones): Tombstones {
+  const cutoff = new Date(Date.now() - 120 * 86400000).toISOString()
+  return Object.fromEntries(Object.entries(t).filter(([, v]) => v.at >= cutoff))
+}
+
+/**
+ * Before spaces, one Google account could be connected for calendar sync. Turn that into a space
+ * (keeping its calendar and what was synced to it) and put existing records in it.
+ */
+let migratedOnLoad = false
+function migrateSingleAccount(s: Store): Store {
+  if (!s.gcal.connected || !s.gcal.email || s.spaces.some((x) => x.kind === 'google')) return s
+  migratedOnLoad = true
+  const id = uid()
+  const space: Space = {
+    id,
+    name: s.gcal.email.split('@')[0],
+    icon: '🙋',
+    color: '#2f7dd1',
+    kind: 'google',
+    email: s.gcal.email,
+    drive: false,
+    calendar: true,
+    calendarId: s.gcal.calendarId,
+    calSynced: Object.fromEntries(Object.entries(s.gcal.synced).map(([k, v]) => [k, v])),
+    lastCalSync: s.gcal.lastSync,
+  }
+  const move = <T extends { space?: string }>(list: T[]) => list.map((r) => (r.space ? r : { ...r, space: id }))
+  return {
+    ...s,
+    spaces: [...s.spaces, space],
+    defaultSpace: id,
+    entities: move(s.entities),
+    events: move(s.events),
+    notes: move(s.notes),
+    links: move(s.links),
+    goalLogs: move(s.goalLogs),
+    gcal: { ...s.gcal, connected: false, calendarId: null, synced: {}, email: null },
   }
 }
 

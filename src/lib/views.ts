@@ -201,6 +201,7 @@ export function testCondition(e: Entity, c: Condition, ctx: FilterCtx): boolean 
 export function matchesFilter(e: Entity, f: ViewFilter, ctx: FilterCtx): boolean {
   if (e.archived) return false
   if (f.types.length && !f.types.includes(e.typeId)) return false
+  if (f.spaces?.length && !f.spaces.includes(e.space ?? 'local')) return false
   if (!f.includeDone && e.typeId === 'task' && e.fields.done) return false
   if (f.linkedTo.length) {
     const mine = new Set(linkedIds(ctx.links, e.id))
@@ -261,6 +262,7 @@ export function sameFilter(a: ViewFilter, b: ViewFilter) {
       conditions: f.conditions.filter(isComplete).map(({ field, op, value }) => ({ field, op, value })),
       match: f.match,
       linkedTo: [...f.linkedTo].sort(),
+      spaces: [...(f.spaces ?? [])].sort(),
       includeDone: !!f.includeDone,
       sort: f.sort ?? 'updated',
     })

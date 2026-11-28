@@ -31,8 +31,9 @@ import {
 } from '../components/EventEditor'
 import { useGoalStats } from '../components/GoalWidget'
 import { TaskRow } from '../components/TaskRow'
+import { SpaceBadge } from '../components/Spaces'
 import { Empty } from '../components/ui'
-import { syncNow, useSyncStatus } from '../lib/gcalSync'
+import { overallStatus, syncAll, useSyncStatus } from '../lib/sync'
 import { WEEK_OPTS } from '../lib/goals'
 import { linkedIds, lookOf, typeOf, useStore } from '../store'
 import type { CalEvent, Entity } from '../types'
@@ -542,6 +543,7 @@ export function Planner() {
                           {item.title}
                         </span>
                         <span className="ev-time">
+                          <SpaceBadge record={item.event ?? item.task ?? {}} hideDefault />
                           {format(item.start, 'h:mm')}–{format(item.end, 'h:mm a')}
                           {ev?.location && ` · ${ev.location}`}
                         </span>
@@ -576,7 +578,7 @@ export function Planner() {
               className="day-note"
               rows={3}
               placeholder="Priorities, intentions, who to reach out to…"
-              value={dayNotes[dayKey] ?? ''}
+              value={dayNotes[dayKey]?.text ?? ''}
               onChange={(e) => setDayNote(dayKey, e.target.value)}
             />
           </section>
@@ -728,42 +730,44 @@ function GoalMini({ goal }: { goal: Entity }) {
 }
 
 
-/** Google Calendar sync status; tap to sync (and to renew Google sign-in when it has expired). */
+/** Sync status across Google spaces; tap to sync (and to renew a Google sign-in when one has expired). */
 function SyncButton() {
-  const connected = useStore((s) => s.gcal.connected)
-  const status = useSyncStatus()
+  const spaces = useStore((s) => s.spaces)
+  const status = useSyncStatus((s) => s.spaces)
   const [err, setErr] = useState('')
-  if (!connected) return null
-  const pending = status.pending
+  const { worst, pending, any } = overallStatus(spaces, status)
+  if (!any || !worst) return null
+  const st = worst.st.state
+  const who = spaces.filter((x) => x.kind === 'google').length > 1 ? ` ${worst.space.icon}` : ''
   const label =
-    status.state === 'syncing'
+    st === 'syncing'
       ? 'Syncing…'
-      : status.state === 'needs-auth'
-        ? 'Sign in to sync'
-        : status.state === 'error'
+      : st === 'needs-auth'
+        ? `Sign in to sync${who}`
+        : st === 'error'
           ? 'Sync failed'
-          : status.state === 'offline'
+          : st === 'offline'
             ? 'Offline'
             : pending
               ? `${pending} to sync`
               : 'Synced'
-  const needsYou = status.state === 'needs-auth' || status.state === 'error'
+  const needsYou = st === 'needs-auth' || st === 'error'
   return (
     <button
-      className={'btn sync-btn ' + status.state + (needsYou ? ' attention' : '')}
-      title={err || status.message || `Google Calendar: ${label}`}
-      aria-label={`Google Calendar: ${label}`}
-      disabled={status.state === 'syncing'}
+      className={'btn sync-btn ' + st + (needsYou ? ' attention' : '')}
+      title={err || worst.st.message || `Sync: ${label}`}
+      aria-label={`Sync: ${label}`}
+      disabled={st === 'syncing'}
       onClick={() => {
         setErr('')
-        syncNow(true).catch((e: Error) => setErr(e.message))
+        syncAll(true).catch((e: Error) => setErr(e.message))
       }}
     >
-      <span aria-hidden className={status.state === 'syncing' ? 'spin' : ''}>
-        {status.state === 'error' ? '⚠️' : status.state === 'syncing' ? '⟳' : '☁️'}
+      <span aria-hidden className={st === 'syncing' ? 'spin' : ''}>
+        {st === 'error' ? '⚠️' : st === 'syncing' ? '⟳' : '☁️'}
       </span>
       <span className="sync-label">{label}</span>
-      {pending > 0 && status.state !== 'syncing' && <span className="sync-badge">{pending}</span>}
+      {pending > 0 && st !== 'syncing' && <span className="sync-badge">{pending}</span>}
     </button>
   )
 }

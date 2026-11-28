@@ -1,5 +1,5 @@
 import { addDays, differenceInCalendarDays, format, parseISO, setYear, startOfDay } from 'date-fns'
-import { linkedIds, lookOf, type Data } from '../store'
+import { linkedIds, lookOf, spaceOf, type Data } from '../store'
 import type { CalEvent, Entity } from '../types'
 import { deepLink } from './deeplink'
 import { buildCalendar, hash, veventLines, type IcsAlarm, type IcsEvent } from './ics'
@@ -44,14 +44,22 @@ export const reminderLabel = (m: number, mode: 'timed' | 'anyTime' | 'allDay' = 
 const shortOffset = (m: number) => (m % 1440 === 0 ? `${m / 1440}d` : m % 60 === 0 ? `${m / 60}h` : `${m}m`)
 const fmtTime = (hhmm: string) => format(parseISO(`2000-01-01T${hhmm}`), 'h:mm a')
 
-/** Build everything that should be in the calendar for the export window. */
-export function exportItems(s: Data, now = new Date()): ExportItem[] {
+/**
+ * Build everything that should be in the calendar for the export window.
+ * With `space`, only that space's events and tasks; if the space is shared, descriptions only use
+ * records, notes and links from that same space, so nothing private leaks into a shared calendar.
+ */
+export function exportItems(s: Data, now = new Date(), space?: string): ExportItem[] {
   const from = startOfDay(now)
   const to = addDays(from, s.calExport.daysAhead)
   const byId = new Map(s.entities.map((e) => [e.id, e]))
   const out: ExportItem[] = []
+  const shared = !!space && !!s.spaces.find((x) => x.id === space)?.shared
+  const visible = (r: { space?: string }) => !shared || spaceOf(r) === space
+  const links = shared ? s.links.filter(visible) : s.links
+  const notes = shared ? s.notes.filter(visible) : s.notes
 
-  const people = (ids: string[]) => ids.map((id) => byId.get(id)).filter((e): e is Entity => !!e && e.typeId !== 'task')
+  const people = (ids: string[]) => ids.map((id) => byId.get(id)).filter((e): e is Entity => !!e && e.typeId !== 'task' && visible(e))
 
   /** "With …", pinned notes, birthday nudges — the CRM context that makes a reminder useful. */
   const context = (linked: Entity[], at: Date): string[] => {
@@ -59,7 +67,7 @@ export function exportItems(s: Data, now = new Date()): ExportItem[] {
     if (linked.length) lines.push('With ' + linked.map((e) => `${lookOf(s.types, e).icon} ${e.title}`).join(', '))
     if (!s.notify.showDetails) return lines
     for (const e of linked.slice(0, 3)) {
-      const pinned = s.notes.filter((n) => n.entityId === e.id && n.pinned)
+      const pinned = notes.filter((n) => n.entityId === e.id && n.pinned)
       for (const n of pinned.slice(0, 2)) lines.push(`📌 ${e.title}: ${n.text}`)
       if (e.fields.birthday) {
         const b = parseISO(String(e.fields.birthday))
@@ -94,6 +102,7 @@ export function exportItems(s: Data, now = new Date()): ExportItem[] {
     })
 
   for (const ev of s.events as CalEvent[]) {
+    if (space && spaceOf(ev) !== space) continue
     const start = new Date(ev.start)
     const end = new Date(ev.end)
     if (end < from || start > to) continue
@@ -128,6 +137,7 @@ export function exportItems(s: Data, now = new Date()): ExportItem[] {
   if (s.calExport.includeTasks)
     for (const t of s.entities) {
       if (t.typeId !== 'task' || (!t.fields.start && !t.fields.due)) continue
+      if (space && spaceOf(t) !== space) continue
       // "any time" tasks become a short entry at the all-day time, so their reminder can fire that morning
       const timed = !!t.fields.start
       const start = timed
@@ -135,7 +145,7 @@ export function exportItems(s: Data, now = new Date()): ExportItem[] {
         : parseISO(`${String(t.fields.due).slice(0, 10)}T${s.notify.allDayTime}`)
       const end = new Date(start.getTime() + (timed ? Number(t.fields.duration) || 30 : 15) * 60000)
       if (end < from || start > to) continue
-      const linked = people(linkedIds(s.links, t.id))
+      const linked = people(linkedIds(links, t.id))
       const done = !!t.fields.done
       const icon = t.icon || (linked[0] ? lookOf(s.types, linked[0]).icon : '')
       const color = t.color || (linked[0] ? lookOf(s.types, linked[0]).color : '#1f8a5c')

@@ -4,6 +4,7 @@ import { Link, useSearchParams } from 'react-router-dom'
 import { LookFields } from '../components/Appearance'
 import { FilterEditor } from '../components/FilterEditor'
 import { NewEntityModal } from '../components/NewEntity'
+import { SpaceBadge } from '../components/Spaces'
 import { Empty, Modal, chipFilter } from '../components/ui'
 import { COLORS } from '../lib/palette'
 import {
@@ -302,7 +303,9 @@ function ResultRow({ e, hit, q, ctx, sort }: { e: Entity; hit: string; q: string
       <Link to={`/entities/${e.id}`} className="result" style={{ '--c': look.color } as CSSProperties}>
         <span className="result-icon">{look.icon}</span>
         <span className="result-main">
-          <span className={'result-title' + (e.typeId === 'task' && e.fields.done ? ' done' : '')}>{e.title}</span>
+          <span className={'result-title' + (e.typeId === 'task' && e.fields.done ? ' done' : '')}>
+            {e.title} <SpaceBadge record={e} />
+          </span>
           <span className="muted small">{hit ? `“…${snippet(hit, q)}…”` : subtitle() || t.name}</span>
         </span>
         <span className="result-meta muted small">

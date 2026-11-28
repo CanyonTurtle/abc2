@@ -1,6 +1,7 @@
 import { useState, type CSSProperties } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { useStore } from '../store'
+import { SpacePicker } from './Spaces'
 import { Modal } from './ui'
 
 export function NewEntityModal({
@@ -19,6 +20,7 @@ export function NewEntityModal({
   const nav = useNavigate()
   const [typeId, setTypeId] = useState(defaultType)
   const [title, setTitle] = useState('')
+  const [space, setSpace] = useState(useStore.getState().defaultSpace)
 
   const create = () => {
     if (!title.trim()) return
@@ -28,7 +30,7 @@ export function NewEntityModal({
         : typeId === 'task'
           ? { done: false }
           : {}
-    const e = createEntity(typeId, title.trim(), defaults)
+    const e = createEntity(typeId, title.trim(), defaults, { space })
     onClose()
     if (goTo) nav(`/entities/${e.id}`)
   }
@@ -73,6 +75,7 @@ export function NewEntityModal({
             ))}
           </div>
         )}
+        <SpacePicker value={space} onChange={setSpace} label="Save in" />
         <input
           className="title-input"
           autoFocus

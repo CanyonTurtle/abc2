@@ -9,9 +9,13 @@
  * Scopes: create and manage only the calendars this app creates, plus the account's email for display.
  */
 
-export const SCOPES = ['https://www.googleapis.com/auth/calendar.app.created', 'email'].join(' ')
+export const SCOPES = [
+  'https://www.googleapis.com/auth/calendar.app.created',
+  'https://www.googleapis.com/auth/drive.appdata',
+  'email',
+].join(' ')
 const API = 'https://www.googleapis.com/calendar/v3'
-const TOKEN_KEY = 'casebook-google-token'
+const TOKENS_KEY = 'casebook-google-tokens'
 const REDIRECT_KEY = 'casebook-google-redirect'
 
 export interface Token {
@@ -19,26 +23,26 @@ export interface Token {
   expires_at: number
 }
 
-/* ---------- token storage (session only: never persisted long-term) ---------- */
+/* ---------- tokens, one per signed-in account (session only: never persisted long-term) ---------- */
 
-let token: Token | null = null
+let tokens: Record<string, Token> = {}
 try {
-  const raw = sessionStorage.getItem(TOKEN_KEY)
-  if (raw) token = JSON.parse(raw)
+  tokens = JSON.parse(sessionStorage.getItem(TOKENS_KEY) ?? '{}')
 } catch {
   /* storage unavailable */
 }
 
-export function currentToken(): Token | null {
-  if (token && token.expires_at > Date.now() + 60_000) return token
-  return null
+export function currentToken(email: string | undefined | null): Token | null {
+  const t = email ? tokens[email.toLowerCase()] : undefined
+  return t && t.expires_at > Date.now() + 60_000 ? t : null
 }
 
-function saveToken(t: Token | null) {
-  token = t
+function saveToken(email: string, t: Token | null) {
+  const key = email.toLowerCase()
+  if (t) tokens[key] = t
+  else delete tokens[key]
   try {
-    if (t) sessionStorage.setItem(TOKEN_KEY, JSON.stringify(t))
-    else sessionStorage.removeItem(TOKEN_KEY)
+    sessionStorage.setItem(TOKENS_KEY, JSON.stringify(tokens))
   } catch {
     /* ignore */
   }
@@ -100,36 +104,48 @@ function loadGis(): Promise<void> {
 /** Load Google's script ahead of time so a later tap can open the popup synchronously. */
 export const preloadGoogle = () => loadGis().catch(() => {})
 
+async function emailFor(access_token: string): Promise<string> {
+  const r = await fetch('https://www.googleapis.com/oauth2/v3/userinfo', { headers: { Authorization: `Bearer ${access_token}` } })
+  if (!r.ok) throw new Error('Could not read the Google account')
+  const j = (await r.json()) as { email?: string }
+  if (!j.email) throw new Error('Google did not share the account email')
+  return j.email.toLowerCase()
+}
+
 /**
- * Ask Google for an access token. Must be called from a tap/click.
- * `prompt: 'consent'` the first time; '' afterwards (usually closes instantly).
+ * Ask Google for an access token and find out which account it's for. Must be called from a tap.
+ * `hint` pre-selects an account (renewals); prompt 'select_account consent' when adding one.
  */
-export async function signIn(clientId: string, opts: { prompt?: '' | 'consent' | 'select_account'; hint?: string } = {}): Promise<Token> {
+export async function signIn(
+  clientId: string,
+  opts: { prompt?: '' | 'consent' | 'select_account' | 'select_account consent'; hint?: string } = {},
+): Promise<{ email: string; token: Token }> {
   await loadGis()
-  return new Promise((resolve, reject) => {
+  const token = await new Promise<Token>((resolve, reject) => {
     const client = window.google!.accounts.oauth2.initTokenClient({
       client_id: clientId,
       scope: SCOPES,
       callback: (r) => {
         if (r.error || !r.access_token) return reject(new Error(r.error_description || r.error || 'Sign-in failed'))
-        const t = { access_token: r.access_token, expires_at: Date.now() + (r.expires_in ?? 3600) * 1000 }
-        saveToken(t)
-        resolve(t)
+        resolve({ access_token: r.access_token, expires_at: Date.now() + (r.expires_in ?? 3600) * 1000 })
       },
       error_callback: (e) =>
         reject(new Error(e.type === 'popup_closed' ? 'Sign-in window was closed' : e.type === 'popup_failed_to_open' ? 'popup_blocked' : e.message || e.type)),
     })
     client.requestAccessToken({ prompt: opts.prompt ?? '', login_hint: opts.hint })
   })
+  const email = await emailFor(token.access_token)
+  saveToken(email, token)
+  return { email, token }
 }
 
 /* ---------- redirect sign-in (fallback) ---------- */
 
 const redirectUri = () => `${location.origin}${import.meta.env.BASE_URL}`
 
-export function signInWithRedirect(clientId: string, hint?: string) {
+export function signInWithRedirect(clientId: string, opts: { hint?: string; adding?: boolean } = {}) {
   const state = Math.random().toString(36).slice(2)
-  sessionStorage.setItem(REDIRECT_KEY, JSON.stringify({ state, back: location.hash || '#/' }))
+  sessionStorage.setItem(REDIRECT_KEY, JSON.stringify({ state, back: location.hash || '#/', adding: !!opts.adding }))
   const p = new URLSearchParams({
     client_id: clientId,
     redirect_uri: redirectUri(),
@@ -137,34 +153,42 @@ export function signInWithRedirect(clientId: string, hint?: string) {
     scope: SCOPES,
     include_granted_scopes: 'true',
     state,
-    ...(hint ? { login_hint: hint } : {}),
+    ...(opts.adding ? { prompt: 'select_account consent' } : {}),
+    ...(opts.hint ? { login_hint: opts.hint } : {}),
   })
   location.assign(`https://accounts.google.com/o/oauth2/v2/auth?${p}`)
 }
 
 /**
  * On startup: if we just came back from the redirect flow, the token is in the URL fragment.
- * Store it and restore the route the user was on. Call before the router reads the hash.
+ * Take it out (restoring the route) before the router reads the hash; resolve the account afterwards.
  */
-export function completeRedirectSignIn(): boolean {
-  if (!location.hash.includes('access_token=') && !location.hash.includes('error=')) return false
+export function completeRedirectSignIn(): Promise<{ email: string; adding: boolean } | null> | null {
+  if (!location.hash.includes('access_token=') && !location.hash.includes('error=')) return null
   const p = new URLSearchParams(location.hash.slice(1))
-  let saved: { state: string; back: string } | null = null
+  let saved: { state: string; back: string; adding: boolean } | null = null
   try {
     saved = JSON.parse(sessionStorage.getItem(REDIRECT_KEY) ?? 'null')
   } catch {
     /* ignore */
   }
   sessionStorage.removeItem(REDIRECT_KEY)
-  const ok = saved && p.get('state') === saved.state && p.get('access_token')
-  if (ok) saveToken({ access_token: p.get('access_token')!, expires_at: Date.now() + Number(p.get('expires_in') ?? 3600) * 1000 })
   history.replaceState(null, '', location.pathname + location.search + (saved?.back ?? '#/'))
-  return !!ok
+  const access_token = p.get('access_token')
+  if (!saved || p.get('state') !== saved.state || !access_token) return Promise.resolve(null)
+  const token = { access_token, expires_at: Date.now() + Number(p.get('expires_in') ?? 3600) * 1000 }
+  const adding = saved.adding
+  return emailFor(access_token)
+    .then((email) => {
+      saveToken(email, token)
+      return { email, adding }
+    })
+    .catch(() => null)
 }
 
-export function signOut() {
-  const t = token
-  saveToken(null)
+export function signOut(email: string) {
+  const t = currentToken(email)
+  saveToken(email, null)
   if (t) {
     if (window.google?.accounts?.oauth2) window.google.accounts.oauth2.revoke(t.access_token)
     else fetch(`https://oauth2.googleapis.com/revoke?token=${encodeURIComponent(t.access_token)}`, { method: 'POST' }).catch(() => {})
@@ -181,14 +205,15 @@ export class GoogleError extends Error {
   }
 }
 
-export async function gapi<T = unknown>(path: string, init: RequestInit = {}): Promise<T> {
-  const t = currentToken()
+/** Call a Google API as `email`. Paths starting with "/" are Calendar API paths. */
+export async function gapi<T = unknown>(email: string, path: string, init: RequestInit = {}, raw = false): Promise<T> {
+  const t = currentToken(email)
   if (!t) throw new GoogleError(401, 'Not signed in')
   const res = await fetch(path.startsWith('http') ? path : API + path, {
     ...init,
-    headers: { Authorization: `Bearer ${t.access_token}`, 'Content-Type': 'application/json', ...(init.headers ?? {}) },
+    headers: { Authorization: `Bearer ${t.access_token}`, ...(init.body && typeof init.body === 'string' && !raw ? { 'Content-Type': 'application/json' } : {}), ...(init.headers ?? {}) },
   })
-  if (res.status === 401) saveToken(null)
+  if (res.status === 401) saveToken(email, null)
   if (!res.ok) {
     let msg = res.statusText
     try {
@@ -198,14 +223,7 @@ export async function gapi<T = unknown>(path: string, init: RequestInit = {}): P
     }
     throw new GoogleError(res.status, msg)
   }
-  return res.status === 204 ? (undefined as T) : ((await res.json()) as T)
-}
-
-export async function fetchEmail(): Promise<string | null> {
-  try {
-    const r = await gapi<{ email?: string }>('https://www.googleapis.com/oauth2/v3/userinfo')
-    return r.email ?? null
-  } catch {
-    return null
-  }
+  if (res.status === 204) return undefined as T
+  const text = await res.text()
+  return (text ? JSON.parse(text) : undefined) as T
 }

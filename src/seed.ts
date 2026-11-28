@@ -1,5 +1,5 @@
 import { addDays, format, setHours, setMinutes, startOfDay, subDays } from 'date-fns'
-import { DEFAULT_CAL_EXPORT, DEFAULT_GCAL, DEFAULT_NOTIFY, type Data } from './store'
+import { DEFAULT_CAL_EXPORT, DEFAULT_GCAL, DEFAULT_NOTIFY, LOCAL_SPACE, type Data } from './store'
 import type { CalEvent, Entity, EntityType, GoalLog, Link, Note, SavedView } from './types'
 
 export const BUILTIN_TYPES: EntityType[] = [
@@ -88,8 +88,10 @@ export function seedData(): Data {
     setMinutes(setHours(addDays(today, offset), h), m).toISOString()
   const ts = (offset: number) => addDays(today, offset).toISOString()
 
+  // unique per install, so demo records on two devices never collide when they sync
   let n = 0
-  const id = (p: string) => `${p}-${++n}`
+  const install = Math.random().toString(36).slice(2, 7)
+  const id = (p: string) => `${p}-${install}-${++n}`
 
   const ent = (typeId: string, title: string, fields: Entity['fields'], created = -20): Entity => ({
     id: id(typeId),
@@ -252,15 +254,19 @@ export function seedData(): Data {
     links,
     goalLogs,
     dayNotes: {
-      [d(0)]: 'Focus: finish homepage sketch, be present with Sam.',
+      [d(0)]: { text: 'Focus: finish homepage sketch, be present with Sam.' },
     },
     dashboardOrder: [goalFriends.id, goalRun.id, goalWater.id, goalSite.id],
     views: DEMO_VIEWS,
+    isDemo: true,
     chipOrder: ['all', ...DEMO_VIEWS.map((v) => 'view:' + v.id), 'type:person', 'type:project', 'type:goal', 'type:task', 'type:book'],
     hiddenChips: [],
     notify: DEFAULT_NOTIFY,
     calExport: DEFAULT_CAL_EXPORT,
     gcal: DEFAULT_GCAL,
+    spaces: [LOCAL_SPACE],
+    defaultSpace: 'local',
+    deleted: {},
   }
 }
 

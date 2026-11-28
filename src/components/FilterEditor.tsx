@@ -8,6 +8,7 @@ import { EntityChip, EntityPicker } from './ui'
 export function FilterEditor({ filter, onChange }: { filter: ViewFilter; onChange: (f: ViewFilter) => void }) {
   const types = useStore((s) => s.types)
   const entities = useStore((s) => s.entities)
+  const spaces = useStore((s) => s.spaces)
   const fields = filterFields(types, filter.types)
   const set = (patch: Partial<ViewFilter>) => onChange({ ...filter, ...patch })
   const setCond = (id: string, patch: Partial<Condition>) =>
@@ -50,6 +51,32 @@ export function FilterEditor({ filter, onChange }: { filter: ViewFilter; onChang
           })}
         </div>
       </div>
+
+      {spaces.length > 1 && (
+        <div className="fe-section">
+          <div className="label">In space</div>
+          <div className="filter-chips wrap">
+            <button type="button" className={'fchip' + (!filter.spaces?.length ? ' sel' : '')} onClick={() => set({ spaces: [] })}>
+              Any space
+            </button>
+            {spaces.map((sp) => {
+              const on = !!filter.spaces?.includes(sp.id)
+              return (
+                <button
+                  type="button"
+                  key={sp.id}
+                  className={'fchip' + (on ? ' sel' : '')}
+                  style={{ '--c': sp.color } as CSSProperties}
+                  aria-pressed={on}
+                  onClick={() => set({ spaces: on ? (filter.spaces ?? []).filter((x) => x !== sp.id) : [...(filter.spaces ?? []), sp.id] })}
+                >
+                  {sp.icon} {sp.name}
+                </button>
+              )
+            })}
+          </div>
+        </div>
+      )}
 
       <div className="fe-section">
         <div className="label row between">

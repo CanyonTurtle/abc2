@@ -4,6 +4,7 @@ import { Link } from 'react-router-dom'
 import { linkedIds, uid, useStore } from '../store'
 import type { CalEvent, Entity } from '../types'
 import { ReminderPicker } from './Reminders'
+import { SpacePicker } from './Spaces'
 import { EntityChip, EntityPicker, Modal } from './ui'
 
 export type ItemKind = 'event' | 'task'
@@ -83,6 +84,7 @@ export function PlanItemEditor({ target, onClose }: { target: EditTarget; onClos
   const [done, setDone] = useState(!!existingTask?.fields.done)
   const [entityIds, setEntityIds] = useState<string[]>(initialLinks)
   const [reminders, setReminders] = useState<number[] | undefined>(existingEvent ? existingEvent.reminders : existingTask?.reminders)
+  const [space, setSpace] = useState(existingEvent?.space ?? existingTask?.space ?? store.defaultSpace)
 
   const save = () => {
     const start = combine(date, allDay ? '00:00' : startT)
@@ -103,6 +105,7 @@ export function PlanItemEditor({ target, onClose }: { target: EditTarget; onClos
         description,
         entityIds,
         reminders,
+        space,
       })
     } else {
       const timeFields = noTime
@@ -115,6 +118,7 @@ export function PlanItemEditor({ target, onClose }: { target: EditTarget; onClos
         store.updateEntity(taskId, {
           title: t,
           reminders,
+          space,
           fields: {
             ...existingTask.fields,
             ...timeFields,
@@ -125,7 +129,7 @@ export function PlanItemEditor({ target, onClose }: { target: EditTarget; onClos
           },
         })
       } else {
-        taskId = store.createEntity('task', t, { done: false, due: date, priority, ...timeFields }).id
+        taskId = store.createEntity('task', t, { done: false, due: date, priority, ...timeFields }, { space }).id
         if (reminders !== undefined) store.updateEntity(taskId, { reminders })
       }
       // sync links to match the chips
@@ -190,6 +194,7 @@ export function PlanItemEditor({ target, onClose }: { target: EditTarget; onClos
           </div>
         )}
         <div className="row">
+          <SpacePicker value={space} onChange={setSpace} compact />
           {kind === 'task' && existingTask && (
             <input type="checkbox" className="task-check big" checked={done} onChange={(e) => setDone(e.target.checked)} aria-label="Done" />
           )}

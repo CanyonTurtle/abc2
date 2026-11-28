@@ -4,10 +4,11 @@ import { Link, useNavigate, useParams } from 'react-router-dom'
 import { PlanItemEditor, draftTarget, eventTarget, taskTarget, taskTimes, type EditTarget } from '../components/EventEditor'
 import { AppearancePicker } from '../components/Appearance'
 import { GoalSettings } from '../components/GoalSettings'
+import { SpaceBadge, SpacePicker } from '../components/Spaces'
 import { GoalWidget } from '../components/GoalWidget'
 import { TaskRow } from '../components/TaskRow'
 import { DateButton, Empty, EntityChip, EntityPicker, FieldDisplay, FieldInput, TypeBadge } from '../components/ui'
-import { linkedIds, lookOf, typeOf, useStore } from '../store'
+import { linkedIds, lookOf, spaceOf, typeOf, useStore } from '../store'
 import type { CalEvent, Entity } from '../types'
 
 export function EntityDetail() {
@@ -72,6 +73,7 @@ function Detail({ entity }: { entity: Entity }) {
           onChange={(e) => updateEntity(entity.id, { title: e.target.value })}
         />
         <TypeBadge typeId={entity.typeId} />
+        <SpacePicker value={spaceOf(entity)} onChange={(space) => updateEntity(entity.id, { space })} label="Move to space" />
         <button
           className="btn danger ghost small"
           onClick={() => {
@@ -151,6 +153,7 @@ function Notes({ entity }: { entity: Entity }) {
   const updateNote = useStore((s) => s.updateNote)
   const deleteNote = useStore((s) => s.deleteNote)
   const [text, setText] = useState('')
+  const [noteSpace, setNoteSpace] = useState(spaceOf(entity))
   const notes = allNotes
     .filter((n) => n.entityId === entity.id)
     .sort((a, b) => Number(!!b.pinned) - Number(!!a.pinned) || b.createdAt.localeCompare(a.createdAt))
@@ -163,7 +166,7 @@ function Notes({ entity }: { entity: Entity }) {
         onSubmit={(e) => {
           e.preventDefault()
           if (!text.trim()) return
-          addNote(entity.id, text.trim())
+          addNote(entity.id, text.trim(), noteSpace)
           setText('')
         }}
       >
@@ -180,9 +183,12 @@ function Notes({ entity }: { entity: Entity }) {
             if (e.key === 'Enter' && (e.metaKey || e.ctrlKey)) e.currentTarget.form?.requestSubmit()
           }}
         />
-        <button className="btn primary small" disabled={!text.trim()}>
-          Add note
-        </button>
+        <div className="row note-form-actions">
+          <SpacePicker value={noteSpace} onChange={setNoteSpace} label="Save note in" />
+          <button className="btn primary small" disabled={!text.trim()}>
+            Add note
+          </button>
+        </div>
       </form>
       {notes.length === 0 ? (
         <Empty>No notes yet.</Empty>
@@ -192,6 +198,7 @@ function Notes({ entity }: { entity: Entity }) {
             <li key={n.id} className={n.pinned ? 'pinned' : ''}>
               <div className="pre">{n.text}</div>
               <div className="note-meta">
+                <SpaceBadge record={n} />
                 <span className="muted small">{formatDistanceToNow(new Date(n.createdAt), { addSuffix: true })}</span>
                 <button className="link-btn small" onClick={() => updateNote(n.id, { pinned: !n.pinned })}>
                   {n.pinned ? '📌 Unpin' : 'Pin'}
@@ -253,6 +260,7 @@ function LinkedTasks({ entity }: { entity: Entity }) {
   const link = useStore((s) => s.link)
   const [title, setTitle] = useState('')
   const [due, setDue] = useState('')
+  const [taskSpace, setTaskSpace] = useState(spaceOf(entity))
   const ids = new Set(linkedIds(links, entity.id))
   const tasks = entities
     .filter((e) => e.typeId === 'task' && ids.has(e.id))
@@ -271,13 +279,14 @@ function LinkedTasks({ entity }: { entity: Entity }) {
         onSubmit={(e) => {
           e.preventDefault()
           if (!title.trim()) return
-          const t = createEntity('task', title.trim(), { done: false, due: due || null, priority: 'Normal' })
+          const t = createEntity('task', title.trim(), { done: false, due: due || null, priority: 'Normal' }, { space: taskSpace })
           link(t.id, entity.id)
           setTitle('')
           setDue('')
         }}
       >
         <input placeholder="Add a linked task…" value={title} onChange={(e) => setTitle(e.target.value)} />
+        <SpacePicker value={taskSpace} onChange={setTaskSpace} label="Save task in" compact />
         <DateButton value={due} onChange={setDue} placeholder="Due" label="Due date" clearable />
       </form>
       {tasks.length ? tasks.map((t) => <TaskRow key={t.id} task={t} hideLinked={entity.id} />) : <Empty>No tasks.</Empty>}

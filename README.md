@@ -32,41 +32,52 @@ linked records, linked tasks, and a timeline of every past/upcoming calendar eve
 Data lives in the browser's `localStorage` (no server). Use **Data → Export** to back up or move devices.
 First launch loads demo data; **Data → Start fresh** clears it.
 
-## Google Calendar sync (setup)
+## Spaces: sync across devices and share with family
 
-Casebook keeps a **Casebook** calendar in your Google account in sync with your events and tasks,
-including reminders (15 min before by default; per item in its editor). Google Calendar then
-notifies you on your phone, even when Casebook is closed. There's no Casebook server: the app talks
-to Google directly, and it can only see and change the calendar it creates
-(`calendar.app.created` scope, plus your email address for display).
+Every record (person, event, task, note, link, check-in) lives in a **space**:
+
+- **📱 This device**: stays on this device only.
+- **A Google account**: records sync through that account's Google Drive (a hidden app folder only Casebook can
+  see) and its events and tasks go to a **Casebook** calendar there, with reminders, so Google Calendar notifies
+  you even when Casebook is closed.
+
+Add as many Google accounts as you like (**Settings → Spaces & sync → Add Google account**). To share with
+someone, add an account you both sign in to (e.g. a family account) and mark it **Shared**: everyone who adds
+that account gets its records. Keep private things in your own account's space; a private note or task can
+still be linked to a shared person, and the link stays private. Shared calendars never get private notes or links.
+
+Each editor has a space switcher (shown once you have more than one space), records show a small space badge,
+and Library filters can pick spaces.
+
+**How sync works.** Each space is one JSON file. Every record carries `updatedAt`; merging keeps the newest
+version of each record, and deletions are remembered (as tombstones) so they reach other devices instead of
+coming back. Sync runs a few seconds after changes, every few minutes while open, on reconnect and on reopen.
+Google sign-ins last about an hour and need a tap to renew (browser rule), so after that the planner shows
+**Sign in to sync** (one tap per account).
 
 <a id="google-calendar-sync-setup"></a>
-### One-time setup: get an OAuth client ID (about 10 minutes, free)
+### One-time setup: Google Cloud (about 10 minutes, free)
 
 1. Open the [Google Cloud console](https://console.cloud.google.com/) and create a project (e.g. "Casebook").
-2. **APIs & Services → Library**: enable **Google Calendar API**.
-3. **Google Auth Platform → Branding**: app name "Casebook", your email as support and developer contact.
-   **Audience**: External, keep it in **Testing**, and add your own Google account under **Test users**.
-   **Data access**: add the scopes `.../auth/calendar.app.created` and `email`.
+2. **APIs & Services → Library**: enable **Google Calendar API** and **Google Drive API**.
+3. **Google Auth Platform → Branding**: app name, support email. **Audience**: External, keep it in **Testing**,
+   and add every Google account that will use Casebook under **Test users** (yours, your spouse's, and the shared one).
+   **Data access**: add the scopes `.../auth/calendar.app.created`, `.../auth/drive.appdata` and `email`.
 4. **Google Auth Platform → Clients → Create client → Web application**:
    - Authorized JavaScript origins: `https://canyonturtle.github.io` (add `http://localhost:5173` for local development)
    - Authorized redirect URIs: `https://canyonturtle.github.io/abc2/` (used by the "full-page redirect" sign-in fallback)
-5. Copy the **Client ID** (`…apps.googleusercontent.com`) and either
-   - paste it in **Casebook → Settings → Google Calendar → Google OAuth client ID**, or
-   - build it in: GitHub repo **Settings → Secrets and variables → Actions → Variables** → `GOOGLE_CLIENT_ID`,
-     then re-run the deploy workflow. (A client ID isn't a secret.)
-6. In Casebook: **Settings → Connect Google Calendar**. Because the app is in Testing, Google shows
-   "Google hasn't verified this app" → *Continue*.
+5. Copy the **Client ID** (`…apps.googleusercontent.com`; the client secret isn't used) and either paste it in
+   **Settings → Spaces & sync → Google OAuth client ID**, or set the repo variable `GOOGLE_CLIENT_ID`
+   (**Settings → Secrets and variables → Actions → Variables**) and re-run the deploy workflow.
+6. In Casebook: **Settings → Add Google account**. Google shows "hasn't verified this app" → *Continue*.
 
-**On your iPhone:** install the Google Calendar app, sign in, make sure the *Casebook* calendar is shown and
-notifications are allowed. (Or add your Google account under iOS Settings → Calendar → Accounts.)
+**On your iPhone:** install the Google Calendar app, sign in to the accounts whose Casebook calendars you want
+reminders from, and allow notifications. Calendar links open in Safari (iOS doesn't let Home Screen apps claim
+links); sign in there too and it works like another device.
 
-**How syncing works:** a few seconds after each change, while you're online and signed in. Google sign-ins last
-about an hour and need a tap to renew (browser rule), so after that the planner shows **Sign in to sync**;
-one tap renews and pushes everything waiting. Each item has a stable Google event ID, so edits update in place
-and deletions delete — no duplicates. All-day events remind the day before at your "all-day time" (default 9:00);
-"any time" tasks appear as a short entry at that time on their day. Changes made inside the Casebook calendar in
-Google are overwritten by the next sync (it's one-way).
+All-day events remind the day before at your "all-day time" (default 9:00); "any time" tasks appear as a short
+entry at that time on their day. Changes made inside a Casebook calendar in Google are overwritten by the next
+sync (calendars are one-way; records sync both ways through Drive).
 
 ## Install & offline
 
@@ -95,4 +106,4 @@ npm run dev      # http://localhost:5173
 npm run build    # static site in dist/ (hash routing, deploy anywhere)
 ```
 
-Stack: Vite, React 19, TypeScript, zustand (persisted store), react-router, date-fns. Google sync: Google Identity Services (token model) + Calendar API v3, called from the browser.
+Stack: Vite, React 19, TypeScript, zustand (persisted store), react-router, date-fns. Google sync: Google Identity Services (token model), Drive API v3 (appDataFolder) and Calendar API v3, called from the browser.

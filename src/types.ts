@@ -26,6 +26,7 @@ export interface EntityType {
   color: string
   builtin?: boolean
   fields: FieldDef[]
+  updatedAt?: string
 }
 
 export type FieldValue = string | number | boolean | null | undefined
@@ -45,6 +46,8 @@ export interface Entity {
   color?: string
   /** tasks: minutes before start (or before the "any time" hour on the due day); undefined = default */
   reminders?: number[]
+  /** which space (storage source) this record lives in; undefined = this device only */
+  space?: string
 }
 
 export interface Note {
@@ -53,6 +56,8 @@ export interface Note {
   text: string
   createdAt: string
   pinned?: boolean
+  updatedAt?: string
+  space?: string
 }
 
 export interface CalEvent {
@@ -68,6 +73,8 @@ export interface CalEvent {
   entityIds: string[]
   /** minutes before start to notify; undefined = use the default, [] = no reminders */
   reminders?: number[]
+  updatedAt?: string
+  space?: string
 }
 
 /** Undirected link between two entities */
@@ -75,6 +82,8 @@ export interface Link {
   id: string
   a: string
   b: string
+  updatedAt?: string
+  space?: string
 }
 
 export interface GoalLog {
@@ -84,6 +93,8 @@ export interface GoalLog {
   date: string
   value: number
   note?: string
+  updatedAt?: string
+  space?: string
 }
 
 export type GoalPeriod = 'day' | 'week' | 'month' | 'total'
@@ -130,6 +141,8 @@ export interface ViewFilter {
   linkedTo: string[]
   includeDone?: boolean
   sort?: SortKey
+  /** only records in these spaces (empty/undefined = all) */
+  spaces?: string[]
 }
 
 export interface SavedView {
@@ -138,6 +151,7 @@ export interface SavedView {
   icon: string
   color: string
   filter: ViewFilter
+  updatedAt?: string
 }
 
 /* ---------- notifications ---------- */
@@ -180,3 +194,39 @@ export interface GcalState {
   /** what Google currently holds, per item UID */
   synced: Record<string, { h: string; start: string; title: string }>
 }
+
+/* ---------- spaces & sync ---------- */
+
+/** A day's plan note. */
+export interface DayNote {
+  text: string
+  updatedAt?: string
+  space?: string
+}
+
+/**
+ * A storage source. "local" keeps records on this device only; a Google space keeps them in that
+ * account's Drive (hidden app folder) and its Casebook calendar. Sign in to a shared account to share.
+ */
+export interface Space {
+  id: string
+  name: string
+  icon: string
+  color: string
+  kind: 'local' | 'google'
+  email?: string
+  /** used by more than one person: keep private context out of it */
+  shared?: boolean
+  /** sync records via Google Drive */
+  drive: boolean
+  /** mirror events & tasks to a Casebook calendar in this account */
+  calendar: boolean
+  calendarId?: string | null
+  calSynced?: Record<string, { h: string; start: string; title: string }>
+  driveFileId?: string | null
+  lastDataSync?: string | null
+  lastCalSync?: string | null
+}
+
+/** A deletion (or move away) that must reach other devices: collection:id → when, and from which space. */
+export type Tombstones = Record<string, { at: string; space: string }>

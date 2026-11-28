@@ -2433,3 +2433,129 @@ html.modal-open body {
   font-weight: 600;
   margin-top: 0;
 }
+
+/* ---------- spaces ---------- */
+.space-picker {
+  position: relative;
+  display: inline-flex !important;
+  flex-direction: row !important;
+  align-items: center;
+  gap: 5px !important;
+  flex-shrink: 0;
+  padding: 4px 10px;
+  min-height: 34px;
+  border-radius: 999px;
+  border: 1px solid color-mix(in srgb, var(--c) 45%, var(--border));
+  background: color-mix(in srgb, var(--c) 12%, var(--surface));
+  color: var(--text) !important;
+  font-size: 0.85rem !important;
+  font-weight: 500;
+  cursor: pointer;
+  white-space: nowrap;
+}
+.space-picker.compact {
+  padding: 4px 8px;
+}
+.space-picker .caret {
+  font-size: 0.65rem;
+  color: var(--muted);
+}
+.space-picker select {
+  position: absolute;
+  inset: 0;
+  opacity: 0;
+  cursor: pointer;
+  width: 100%;
+  padding: 0 !important;
+}
+.space-badge {
+  display: inline-grid;
+  place-items: center;
+  min-width: 20px;
+  height: 20px;
+  padding: 0 3px;
+  margin-right: 4px;
+  border-radius: 6px;
+  font-size: 0.75rem;
+  background: color-mix(in srgb, var(--c) 16%, transparent);
+  border: 1px solid color-mix(in srgb, var(--c) 35%, transparent);
+  vertical-align: middle;
+  line-height: 1;
+}
+.ev-time .space-badge {
+  min-width: 16px;
+  height: 16px;
+  font-size: 0.65rem;
+}
+.note-form-actions {
+  justify-content: flex-end;
+}
+.space-list {
+  list-style: none;
+  margin: 12px 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.space-row {
+  border-radius: 12px;
+  padding: 10px 12px;
+  background: color-mix(in srgb, var(--c) 7%, var(--surface));
+  border: 1px solid color-mix(in srgb, var(--c) 28%, var(--border));
+}
+.space-main {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.space-icon {
+  width: 40px;
+  height: 40px;
+  flex-shrink: 0;
+  border-radius: 11px;
+  border: 1px solid color-mix(in srgb, var(--c) 40%, transparent);
+  background: color-mix(in srgb, var(--c) 18%, transparent);
+  font-size: 1.25rem;
+  cursor: pointer;
+}
+.space-text {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  flex: 1;
+}
+.space-text strong {
+  display: flex;
+  gap: 6px;
+  align-items: center;
+  flex-wrap: wrap;
+}
+.space-text .small {
+  overflow-wrap: anywhere;
+}
+.default-pill {
+  background: var(--accent-soft);
+  color: var(--accent);
+}
+.space-options {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 16px;
+  align-items: center;
+  margin-top: 8px;
+  padding-left: 50px;
+}
+.space-options label.check {
+  min-height: 28px;
+}
+
+/* record header on phones: name gets its own line, badges and space switcher wrap below */
+.detail-title {
+  flex: 1 1 calc(100% - 70px);
+}
+@media (min-width: 640px) {
+  .detail-title {
+    flex: 1 1 200px;
+  }
+}
