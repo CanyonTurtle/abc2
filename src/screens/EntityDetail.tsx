@@ -1,0 +1,369 @@
+import { format, formatDistanceToNow, isFuture, startOfHour, addHours } from 'date-fns'
+import { useMemo, useState } from 'react'
+import { Link, useNavigate, useParams } from 'react-router-dom'
+import { EventEditor, newEventDraft } from '../components/EventEditor'
+import { GoalSettings } from '../components/GoalSettings'
+import { GoalWidget } from '../components/GoalWidget'
+import { TaskRow } from '../components/TaskRow'
+import { Empty, EntityChip, EntityPicker, FieldDisplay, FieldInput, TypeBadge } from '../components/ui'
+import { linkedIds, typeOf, useStore } from '../store'
+import type { CalEvent, Entity } from '../types'
+
+export function EntityDetail() {
+  const { id } = useParams()
+  const entity = useStore((s) => s.entities.find((e) => e.id === id))
+  if (!entity)
+    return (
+      <div className="screen">
+        <Empty>
+          That record doesn't exist (anymore). <Link to="/entities">Back to search</Link>
+        </Empty>
+      </div>
+    )
+  return <Detail key={entity.id} entity={entity} />
+}
+
+function Detail({ entity }: { entity: Entity }) {
+  const types = useStore((s) => s.types)
+  const updateEntity = useStore((s) => s.updateEntity)
+  const setField = useStore((s) => s.setField)
+  const deleteEntity = useStore((s) => s.deleteEntity)
+  const toggleTask = useStore((s) => s.toggleTask)
+  const nav = useNavigate()
+  const t = typeOf(types, entity.typeId)
+  const [editing, setEditing] = useState(false)
+
+  const fields = t.fields.filter((f) => !f.system)
+
+  return (
+    <div className="screen detail">
+      <div className="crumbs">
+        <Link to={`/entities?type=${t.id}`}>
+          {t.icon} {t.plural}
+        </Link>
+      </div>
+      <header className="detail-head">
+        {entity.typeId === 'task' ? (
+          <input
+            type="checkbox"
+            className="task-check big"
+            checked={!!entity.fields.done}
+            onChange={() => toggleTask(entity.id)}
+          />
+        ) : (
+          <span className="detail-icon" style={{ background: `color-mix(in srgb, ${t.color} 18%, transparent)` }}>
+            {t.icon}
+          </span>
+        )}
+        <input
+          className="detail-title"
+          value={entity.title}
+          onChange={(e) => updateEntity(entity.id, { title: e.target.value })}
+        />
+        <TypeBadge typeId={entity.typeId} />
+        <button
+          className="btn danger ghost small"
+          onClick={() => {
+            if (confirm(`Delete “${entity.title}”? Its notes and links will be removed too.`)) {
+              deleteEntity(entity.id)
+              nav('/entities')
+            }
+          }}
+        >
+          Delete
+        </button>
+      </header>
+
+      <div className="detail-cols">
+        <div className="detail-main">
+          {entity.typeId === 'goal' && (
+            <section className="card">
+              <h3>Progress</h3>
+              <GoalWidget goal={entity} hideHead />
+              <details className="goal-config">
+                <summary>Goal settings</summary>
+                <GoalSettings goal={entity} />
+              </details>
+              <GoalLogList goal={entity} />
+            </section>
+          )}
+
+          {fields.length > 0 && (
+            <section className="card">
+              <h3>
+                Details
+                <button className="link-btn small" onClick={() => setEditing(!editing)}>
+                  {editing ? 'Done' : 'Edit'}
+                </button>
+              </h3>
+              <dl className="fields">
+                {fields.map((f) => (
+                  <div key={f.key} className="field-row">
+                    <dt>{f.label}</dt>
+                    <dd>
+                      {editing ? (
+                        <FieldInput def={f} value={entity.fields[f.key]} onChange={(v) => setField(entity.id, f.key, v)} />
+                      ) : (
+                        <FieldDisplay def={f} value={entity.fields[f.key]} />
+                      )}
+                    </dd>
+                  </div>
+                ))}
+              </dl>
+            </section>
+          )}
+
+          <Notes entity={entity} />
+        </div>
+
+        <div className="detail-side">
+          <Linked entity={entity} />
+          {entity.typeId !== 'task' && <LinkedTasks entity={entity} />}
+          <Timeline entity={entity} />
+        </div>
+      </div>
+    </div>
+  )
+}
+
+function Notes({ entity }: { entity: Entity }) {
+  const allNotes = useStore((s) => s.notes)
+  const addNote = useStore((s) => s.addNote)
+  const updateNote = useStore((s) => s.updateNote)
+  const deleteNote = useStore((s) => s.deleteNote)
+  const [text, setText] = useState('')
+  const notes = allNotes
+    .filter((n) => n.entityId === entity.id)
+    .sort((a, b) => Number(!!b.pinned) - Number(!!a.pinned) || b.createdAt.localeCompare(a.createdAt))
+
+  return (
+    <section className="card">
+      <h3>Notes</h3>
+      <form
+        className="note-form"
+        onSubmit={(e) => {
+          e.preventDefault()
+          if (!text.trim()) return
+          addNote(entity.id, text.trim())
+          setText('')
+        }}
+      >
+        <textarea
+          rows={2}
+          placeholder={
+            entity.typeId === 'person'
+              ? 'Gift ideas, kids’ names, what you talked about…'
+              : 'Add a note…'
+          }
+          value={text}
+          onChange={(e) => setText(e.target.value)}
+          onKeyDown={(e) => {
+            if (e.key === 'Enter' && (e.metaKey || e.ctrlKey)) e.currentTarget.form?.requestSubmit()
+          }}
+        />
+        <button className="btn primary small" disabled={!text.trim()}>
+          Add note
+        </button>
+      </form>
+      {notes.length === 0 ? (
+        <Empty>No notes yet.</Empty>
+      ) : (
+        <ul className="notes">
+          {notes.map((n) => (
+            <li key={n.id} className={n.pinned ? 'pinned' : ''}>
+              <div className="pre">{n.text}</div>
+              <div className="note-meta">
+                <span className="muted small">{formatDistanceToNow(new Date(n.createdAt), { addSuffix: true })}</span>
+                <button className="link-btn small" onClick={() => updateNote(n.id, { pinned: !n.pinned })}>
+                  {n.pinned ? '📌 Unpin' : 'Pin'}
+                </button>
+                <button
+                  className="link-btn small danger"
+                  onClick={() => confirm('Delete this note?') && deleteNote(n.id)}
+                >
+                  Delete
+                </button>
+              </div>
+            </li>
+          ))}
+        </ul>
+      )}
+    </section>
+  )
+}
+
+function Linked({ entity }: { entity: Entity }) {
+  const links = useStore((s) => s.links)
+  const entities = useStore((s) => s.entities)
+  const types = useStore((s) => s.types)
+  const link = useStore((s) => s.link)
+  const unlink = useStore((s) => s.unlink)
+  const ids = linkedIds(links, entity.id)
+  const linked = ids
+    .map((id) => entities.find((e) => e.id === id))
+    .filter((e): e is Entity => !!e && (entity.typeId === 'task' || e.typeId !== 'task'))
+
+  const groups = useMemo(() => {
+    const m = new Map<string, Entity[]>()
+    for (const e of linked) m.set(e.typeId, [...(m.get(e.typeId) ?? []), e])
+    return [...m.entries()]
+  }, [linked])
+
+  return (
+    <section className="card">
+      <h3>Linked</h3>
+      {groups.map(([typeId, list]) => (
+        <div key={typeId} className="link-group">
+          <div className="label">{typeOf(types, typeId).plural}</div>
+          <div className="chips">
+            {list.map((e) => (
+              <EntityChip key={e.id} entity={e} onRemove={() => unlink(entity.id, e.id)} />
+            ))}
+          </div>
+        </div>
+      ))}
+      <EntityPicker exclude={[entity.id, ...ids]} onPick={(id) => link(entity.id, id)} />
+    </section>
+  )
+}
+
+function LinkedTasks({ entity }: { entity: Entity }) {
+  const links = useStore((s) => s.links)
+  const entities = useStore((s) => s.entities)
+  const createEntity = useStore((s) => s.createEntity)
+  const link = useStore((s) => s.link)
+  const [title, setTitle] = useState('')
+  const [due, setDue] = useState('')
+  const ids = new Set(linkedIds(links, entity.id))
+  const tasks = entities
+    .filter((e) => e.typeId === 'task' && ids.has(e.id))
+    .sort(
+      (a, b) =>
+        Number(!!a.fields.done) - Number(!!b.fields.done) ||
+        String(a.fields.due ?? '9').localeCompare(String(b.fields.due ?? '9')),
+    )
+  return (
+    <section className="card">
+      <h3>
+        Tasks <span className="muted small">{tasks.filter((t) => !t.fields.done).length} open</span>
+      </h3>
+      <form
+        className="quick-add row"
+        onSubmit={(e) => {
+          e.preventDefault()
+          if (!title.trim()) return
+          const t = createEntity('task', title.trim(), { done: false, due: due || null, priority: 'Normal' })
+          link(t.id, entity.id)
+          setTitle('')
+          setDue('')
+        }}
+      >
+        <input placeholder="Add a linked task…" value={title} onChange={(e) => setTitle(e.target.value)} />
+        <input type="date" value={due} onChange={(e) => setDue(e.target.value)} aria-label="Due date" />
+      </form>
+      {tasks.length ? tasks.map((t) => <TaskRow key={t.id} task={t} hideLinked={entity.id} />) : <Empty>No tasks.</Empty>}
+    </section>
+  )
+}
+
+function Timeline({ entity }: { entity: Entity }) {
+  const events = useStore((s) => s.events)
+  const [editing, setEditing] = useState<CalEvent | null>(null)
+  const mine = events
+    .filter((e) => e.entityIds.includes(entity.id))
+    .sort((a, b) => b.start.localeCompare(a.start))
+  const upcoming = mine.filter((e) => isFuture(new Date(e.end))).reverse()
+  const past = mine.filter((e) => !isFuture(new Date(e.end)))
+
+  const item = (ev: CalEvent) => (
+    <li key={ev.id}>
+      <button className="tl-item" onClick={() => setEditing(ev)}>
+        <span className="tl-date">
+          <strong>{format(new Date(ev.start), 'd')}</strong>
+          {format(new Date(ev.start), 'MMM')}
+        </span>
+        <span className="tl-body">
+          <span>{ev.title}</span>
+          <span className="muted small">
+            {ev.allDay ? 'All day' : format(new Date(ev.start), 'EEE h:mm a')}
+            {ev.location && ` · ${ev.location}`}
+          </span>
+          {ev.description && <span className="small pre">{ev.description}</span>}
+        </span>
+      </button>
+    </li>
+  )
+
+  return (
+    <section className="card">
+      <h3>
+        Timeline
+        <button
+          className="btn small"
+          onClick={() => setEditing(newEventDraft(startOfHour(addHours(new Date(), 1)), 60, [entity.id]))}
+        >
+          ＋ Schedule
+        </button>
+      </h3>
+      {mine.length === 0 && <Empty>No events yet. Schedule time to build a history.</Empty>}
+      {upcoming.length > 0 && (
+        <>
+          <div className="label">Upcoming</div>
+          <ul className="timeline-list">{upcoming.map(item)}</ul>
+        </>
+      )}
+      {past.length > 0 && (
+        <>
+          <div className="label">
+            Past · last {formatDistanceToNow(new Date(past[0].start), { addSuffix: true })}
+          </div>
+          <ul className="timeline-list">{past.map(item)}</ul>
+        </>
+      )}
+      {editing && <EventEditor event={editing} onClose={() => setEditing(null)} />}
+    </section>
+  )
+}
+
+function GoalLogList({ goal }: { goal: Entity }) {
+  const logs = useStore((s) => s.goalLogs)
+  const del = useStore((s) => s.deleteGoalLog)
+  const logGoal = useStore((s) => s.logGoal)
+  const [date, setDate] = useState(format(new Date(), 'yyyy-MM-dd'))
+  const [val, setVal] = useState('')
+  const [note, setNote] = useState('')
+  if (goal.fields.source && goal.fields.source !== 'manual') return null
+  const mine = logs.filter((l) => l.goalId === goal.id).sort((a, b) => b.date.localeCompare(a.date))
+  return (
+    <details className="goal-config">
+      <summary>Check-in history ({mine.length})</summary>
+      <form
+        className="row wrap"
+        onSubmit={(e) => {
+          e.preventDefault()
+          if (!val) return
+          logGoal(goal.id, date, Number(val), note || undefined)
+          setVal('')
+          setNote('')
+        }}
+      >
+        <input type="date" value={date} onChange={(e) => setDate(e.target.value)} />
+        <input type="number" step="any" placeholder="Amount" value={val} onChange={(e) => setVal(e.target.value)} />
+        <input placeholder="Note (optional)" value={note} onChange={(e) => setNote(e.target.value)} />
+        <button className="btn small primary">Add</button>
+      </form>
+      <ul className="plain-list log-list">
+        {mine.slice(0, 50).map((l) => (
+          <li key={l.id}>
+            <span>{format(new Date(l.date + 'T12:00:00'), 'EEE MMM d')}</span>
+            <strong>{l.value}</strong>
+            <span className="muted small">{l.note}</span>
+            <button className="link-btn small danger" onClick={() => del(l.id)}>
+              ✕
+            </button>
+          </li>
+        ))}
+      </ul>
+    </details>
+  )
+}

@@ -1,0 +1,244 @@
+import { create } from 'zustand'
+import { persist } from 'zustand/middleware'
+import type {
+  CalEvent,
+  Entity,
+  EntityType,
+  FieldValue,
+  GoalLog,
+  Link,
+  Note,
+} from './types'
+import { BUILTIN_TYPES, seedData } from './seed'
+
+export const uid = () =>
+  typeof crypto !== 'undefined' && 'randomUUID' in crypto
+    ? crypto.randomUUID()
+    : Math.random().toString(36).slice(2) + Date.now().toString(36)
+
+const now = () => new Date().toISOString()
+
+export interface Data {
+  types: EntityType[]
+  entities: Entity[]
+  notes: Note[]
+  events: CalEvent[]
+  links: Link[]
+  goalLogs: GoalLog[]
+  dayNotes: Record<string, string>
+  dashboardOrder: string[]
+}
+
+interface Actions {
+  // types
+  upsertType: (t: EntityType) => void
+  deleteType: (id: string) => void
+  // entities
+  createEntity: (typeId: string, title: string, fields?: Record<string, FieldValue>) => Entity
+  updateEntity: (id: string, patch: Partial<Omit<Entity, 'id'>>) => void
+  setField: (id: string, key: string, value: FieldValue) => void
+  deleteEntity: (id: string) => void
+  toggleTask: (id: string) => void
+  // notes
+  addNote: (entityId: string, text: string) => void
+  updateNote: (id: string, patch: Partial<Note>) => void
+  deleteNote: (id: string) => void
+  // links
+  link: (a: string, b: string) => void
+  unlink: (a: string, b: string) => void
+  // events
+  upsertEvent: (e: CalEvent) => void
+  deleteEvent: (id: string) => void
+  // goals
+  logGoal: (goalId: string, date: string, value: number, note?: string) => void
+  deleteGoalLog: (id: string) => void
+  setDashboardOrder: (ids: string[]) => void
+  // planner
+  setDayNote: (date: string, text: string) => void
+  // data
+  importData: (d: Data) => void
+  resetDemo: () => void
+  clearAll: () => void
+}
+
+export type Store = Data & Actions
+
+const emptyData = (): Data => ({
+  types: BUILTIN_TYPES,
+  entities: [],
+  notes: [],
+  events: [],
+  links: [],
+  goalLogs: [],
+  dayNotes: {},
+  dashboardOrder: [],
+})
+
+export const useStore = create<Store>()(
+  persist(
+    (set, get) => ({
+      ...seedData(),
+
+      upsertType: (t) =>
+        set((s) => ({
+          types: s.types.some((x) => x.id === t.id)
+            ? s.types.map((x) => (x.id === t.id ? t : x))
+            : [...s.types, t],
+        })),
+      deleteType: (id) =>
+        set((s) => {
+          const t = s.types.find((x) => x.id === id)
+          if (!t || t.builtin) return s
+          const doomed = new Set(s.entities.filter((e) => e.typeId === id).map((e) => e.id))
+          return purgeEntities(s, doomed, { types: s.types.filter((x) => x.id !== id) })
+        }),
+
+      createEntity: (typeId, title, fields = {}) => {
+        const e: Entity = {
+          id: uid(),
+          typeId,
+          title,
+          fields,
+          tags: [],
+          createdAt: now(),
+          updatedAt: now(),
+        }
+        set((s) => ({
+          entities: [...s.entities, e],
+          dashboardOrder:
+            typeId === 'goal' ? [...s.dashboardOrder, e.id] : s.dashboardOrder,
+        }))
+        return e
+      },
+      updateEntity: (id, patch) =>
+        set((s) => ({
+          entities: s.entities.map((e) =>
+            e.id === id ? { ...e, ...patch, updatedAt: now() } : e,
+          ),
+        })),
+      setField: (id, key, value) =>
+        set((s) => ({
+          entities: s.entities.map((e) =>
+            e.id === id
+              ? { ...e, fields: { ...e.fields, [key]: value }, updatedAt: now() }
+              : e,
+          ),
+        })),
+      deleteEntity: (id) => set((s) => purgeEntities(s, new Set([id]))),
+      toggleTask: (id) => {
+        const e = get().entities.find((x) => x.id === id)
+        if (!e) return
+        const done = !e.fields.done
+        get().updateEntity(id, {
+          fields: { ...e.fields, done, completedAt: done ? now() : null },
+        })
+      },
+
+      addNote: (entityId, text) =>
+        set((s) => ({
+          notes: [...s.notes, { id: uid(), entityId, text, createdAt: now() }],
+        })),
+      updateNote: (id, patch) =>
+        set((s) => ({ notes: s.notes.map((n) => (n.id === id ? { ...n, ...patch } : n)) })),
+      deleteNote: (id) => set((s) => ({ notes: s.notes.filter((n) => n.id !== id) })),
+
+      link: (a, b) =>
+        set((s) => {
+          if (a === b || s.links.some((l) => isPair(l, a, b))) return s
+          return { links: [...s.links, { id: uid(), a, b }] }
+        }),
+      unlink: (a, b) => set((s) => ({ links: s.links.filter((l) => !isPair(l, a, b)) })),
+
+      upsertEvent: (ev) =>
+        set((s) => ({
+          events: s.events.some((x) => x.id === ev.id)
+            ? s.events.map((x) => (x.id === ev.id ? ev : x))
+            : [...s.events, ev],
+        })),
+      deleteEvent: (id) => set((s) => ({ events: s.events.filter((e) => e.id !== id) })),
+
+      logGoal: (goalId, date, value, note) =>
+        set((s) => ({ goalLogs: [...s.goalLogs, { id: uid(), goalId, date, value, note }] })),
+      deleteGoalLog: (id) => set((s) => ({ goalLogs: s.goalLogs.filter((l) => l.id !== id) })),
+      setDashboardOrder: (ids) => set({ dashboardOrder: ids }),
+
+      setDayNote: (date, text) => set((s) => ({ dayNotes: { ...s.dayNotes, [date]: text } })),
+
+      importData: (d) => set({ ...emptyData(), ...d }),
+      resetDemo: () => set(seedData()),
+      clearAll: () => set(emptyData()),
+    }),
+    {
+      name: 'casebook-v1',
+      version: 1,
+      partialize: (s) => ({
+        types: s.types,
+        entities: s.entities,
+        notes: s.notes,
+        events: s.events,
+        links: s.links,
+        goalLogs: s.goalLogs,
+        dayNotes: s.dayNotes,
+        dashboardOrder: s.dashboardOrder,
+      }),
+    },
+  ),
+)
+
+function isPair(l: Link, a: string, b: string) {
+  return (l.a === a && l.b === b) || (l.a === b && l.b === a)
+}
+
+function purgeEntities(s: Data, doomed: Set<string>, extra: Partial<Data> = {}): Partial<Data> {
+  return {
+    ...extra,
+    entities: s.entities.filter((e) => !doomed.has(e.id)),
+    notes: s.notes.filter((n) => !doomed.has(n.entityId)),
+    links: s.links.filter((l) => !doomed.has(l.a) && !doomed.has(l.b)),
+    goalLogs: s.goalLogs.filter((g) => !doomed.has(g.goalId)),
+    events: s.events.map((e) =>
+      e.entityIds.some((id) => doomed.has(id))
+        ? { ...e, entityIds: e.entityIds.filter((id) => !doomed.has(id)) }
+        : e,
+    ),
+    dashboardOrder: s.dashboardOrder.filter((id) => !doomed.has(id)),
+  }
+}
+
+export function exportData(): Data {
+  const s = useStore.getState()
+  return {
+    types: s.types,
+    entities: s.entities,
+    notes: s.notes,
+    events: s.events,
+    links: s.links,
+    goalLogs: s.goalLogs,
+    dayNotes: s.dayNotes,
+    dashboardOrder: s.dashboardOrder,
+  }
+}
+
+/* ---------- selectors / helpers ---------- */
+
+export function linkedIds(links: Link[], id: string): string[] {
+  const out: string[] = []
+  for (const l of links) {
+    if (l.a === id) out.push(l.b)
+    else if (l.b === id) out.push(l.a)
+  }
+  return out
+}
+
+export function typeOf(types: EntityType[], typeId: string): EntityType {
+  return (
+    types.find((t) => t.id === typeId) ?? {
+      id: typeId,
+      name: 'Unknown',
+      plural: 'Unknown',
+      icon: '❔',
+      color: '#888',
+      fields: [],
+    }
+  )
+}

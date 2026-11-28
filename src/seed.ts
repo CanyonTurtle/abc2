@@ -1,0 +1,245 @@
+import { addDays, format, setHours, setMinutes, startOfDay, subDays } from 'date-fns'
+import type { Data } from './store'
+import type { CalEvent, Entity, EntityType, GoalLog, Link, Note } from './types'
+
+export const BUILTIN_TYPES: EntityType[] = [
+  {
+    id: 'person',
+    name: 'Person',
+    plural: 'People',
+    icon: '👤',
+    color: '#2f7dd1',
+    builtin: true,
+    fields: [
+      { key: 'relationship', label: 'Relationship', type: 'select', options: ['Friend', 'Family', 'Colleague', 'Client', 'Neighbor', 'Other'] },
+      { key: 'phone', label: 'Phone', type: 'phone' },
+      { key: 'email', label: 'Email', type: 'email' },
+      { key: 'birthday', label: 'Birthday', type: 'date' },
+      { key: 'address', label: 'Address', type: 'text' },
+      { key: 'howWeMet', label: 'How we met', type: 'longtext' },
+    ],
+  },
+  {
+    id: 'project',
+    name: 'Project',
+    plural: 'Projects',
+    icon: '📁',
+    color: '#8a56cc',
+    builtin: true,
+    fields: [
+      { key: 'status', label: 'Status', type: 'select', options: ['Planning', 'Active', 'On hold', 'Done'] },
+      { key: 'dueDate', label: 'Due date', type: 'date' },
+      { key: 'summary', label: 'Summary', type: 'longtext' },
+    ],
+  },
+  {
+    id: 'goal',
+    name: 'Goal',
+    plural: 'Goals',
+    icon: '🎯',
+    color: '#d1702f',
+    builtin: true,
+    fields: [
+      { key: 'category', label: 'Category', type: 'select', options: ['Health', 'Fitness', 'Relationships', 'Spiritual', 'Learning', 'Career', 'Finance', 'Other'] },
+      { key: 'source', label: 'Progress from', type: 'select', options: ['manual', 'events', 'tasks'], system: true },
+      { key: 'target', label: 'Target', type: 'number', system: true },
+      { key: 'unit', label: 'Unit', type: 'text', system: true },
+      { key: 'period', label: 'Per', type: 'select', options: ['day', 'week', 'month', 'total'], system: true },
+      { key: 'widget', label: 'Widget', type: 'select', options: ['progress', 'streak', 'chart'], system: true },
+      { key: 'showOnDashboard', label: 'Show on dashboard', type: 'checkbox', system: true },
+      { key: 'why', label: 'Why this matters', type: 'longtext' },
+    ],
+  },
+  {
+    id: 'task',
+    name: 'Task',
+    plural: 'Tasks',
+    icon: '✅',
+    color: '#1f8a5c',
+    builtin: true,
+    fields: [
+      { key: 'done', label: 'Done', type: 'checkbox', system: true },
+      { key: 'due', label: 'Due', type: 'date' },
+      { key: 'priority', label: 'Priority', type: 'select', options: ['Low', 'Normal', 'High'] },
+      { key: 'completedAt', label: 'Completed at', type: 'text', system: true },
+    ],
+  },
+]
+
+const CUSTOM_EXAMPLE: EntityType = {
+  id: 'book',
+  name: 'Book',
+  plural: 'Books',
+  icon: '📚',
+  color: '#b3407d',
+  fields: [
+    { key: 'author', label: 'Author', type: 'text' },
+    { key: 'status', label: 'Status', type: 'select', options: ['Want to read', 'Reading', 'Finished'] },
+    { key: 'rating', label: 'Rating (1-5)', type: 'number' },
+  ],
+}
+
+export function seedData(): Data {
+  const today = startOfDay(new Date())
+  const d = (offset: number) => format(addDays(today, offset), 'yyyy-MM-dd')
+  const at = (offset: number, h: number, m = 0) =>
+    setMinutes(setHours(addDays(today, offset), h), m).toISOString()
+  const ts = (offset: number) => addDays(today, offset).toISOString()
+
+  let n = 0
+  const id = (p: string) => `${p}-${++n}`
+
+  const ent = (typeId: string, title: string, fields: Entity['fields'], created = -20): Entity => ({
+    id: id(typeId),
+    typeId,
+    title,
+    fields,
+    tags: [],
+    createdAt: ts(created),
+    updatedAt: ts(created),
+  })
+
+  const sam = ent('person', 'Sam Rivera', {
+    relationship: 'Friend',
+    phone: '555-0142',
+    birthday: format(addDays(today, 12), 'yyyy-MM-dd'),
+    howWeMet: 'College roommate. Bonded over terrible pickup basketball.',
+  })
+  const jordan = ent('person', 'Jordan Lee', {
+    relationship: 'Colleague',
+    email: 'jordan@example.com',
+    howWeMet: 'Started on the same team in 2023.',
+  })
+  const grandma = ent('person', 'Grandma Ruth', { relationship: 'Family', phone: '555-0199' })
+
+  const website = ent('project', 'Personal website', {
+    status: 'Active',
+    dueDate: d(21),
+    summary: 'Rebuild portfolio site with a blog.',
+  })
+
+  const goalFriends = ent('goal', 'Connect with friends', {
+    category: 'Relationships',
+    source: 'events',
+    target: 2,
+    unit: 'hangouts',
+    period: 'week',
+    widget: 'progress',
+    showOnDashboard: true,
+    why: 'Friendships need regular time together.',
+  })
+  const goalRun = ent('goal', 'Run 15 miles a week', {
+    category: 'Fitness',
+    source: 'manual',
+    target: 15,
+    unit: 'miles',
+    period: 'week',
+    widget: 'chart',
+    showOnDashboard: true,
+  })
+  const goalWater = ent('goal', 'Drink 8 glasses of water', {
+    category: 'Health',
+    source: 'manual',
+    target: 8,
+    unit: 'glasses',
+    period: 'day',
+    widget: 'streak',
+    showOnDashboard: true,
+  })
+  const goalSite = ent('goal', 'Ship the website', {
+    category: 'Career',
+    source: 'tasks',
+    target: 5,
+    unit: 'tasks',
+    period: 'total',
+    widget: 'progress',
+    showOnDashboard: true,
+  })
+
+  const task = (title: string, due: string | null, done = false, priority = 'Normal') =>
+    ent('task', title, { due, done, priority, completedAt: done ? ts(-2) : null })
+
+  const tGift = task("Buy Sam's birthday gift", d(7), false, 'High')
+  const tCallGma = task('Call Grandma', d(0))
+  const tDomain = task('Register domain', d(-3), true)
+  const tDesign = task('Sketch homepage layout', d(-1), true)
+  const tBlog = task('Write first blog post', d(4))
+  const tDeploy = task('Set up hosting & deploy', d(10))
+  const tReview = task('Ask Jordan to review site', d(14))
+  const tGroceries = task('Groceries', d(0), false, 'Low')
+
+  const book = ent('book', 'The Road Less Traveled', { author: 'M. Scott Peck', status: 'Reading' })
+
+  const entities = [
+    sam, jordan, grandma, website, goalFriends, goalRun, goalWater, goalSite,
+    tGift, tCallGma, tDomain, tDesign, tBlog, tDeploy, tReview, tGroceries, book,
+  ]
+
+  const L = (a: Entity, b: Entity): Link => ({ id: id('link'), a: a.id, b: b.id })
+  const links: Link[] = [
+    L(tGift, sam),
+    L(tCallGma, grandma),
+    L(goalFriends, sam),
+    L(goalFriends, grandma),
+    ...[tDomain, tDesign, tBlog, tDeploy, tReview].map((t) => L(t, website)),
+    ...[tDomain, tDesign, tBlog, tDeploy, tReview].map((t) => L(t, goalSite)),
+    L(tReview, jordan),
+    L(website, goalSite),
+    L(book, sam),
+  ]
+
+  const notes: Note[] = [
+    { id: id('note'), entityId: sam.id, text: 'Gift ideas: vintage Lakers jersey, good pour-over coffee set, anything from that ramen place downtown.', createdAt: ts(-15), pinned: true },
+    { id: id('note'), entityId: sam.id, text: 'Allergic to shellfish. Has a dog named Biscuit.', createdAt: ts(-30), pinned: true },
+    { id: id('note'), entityId: sam.id, text: 'Mentioned he is thinking about switching jobs — ask how interviews went.', createdAt: ts(-6) },
+    { id: id('note'), entityId: grandma.id, text: 'Loves hearing about the garden. Ask about her hip.', createdAt: ts(-10) },
+    { id: id('note'), entityId: book.id, text: 'Sam recommended this one.', createdAt: ts(-8) },
+  ]
+
+  const ev = (title: string, start: string, end: string, entityIds: string[], extra: Partial<CalEvent> = {}): CalEvent => ({
+    id: id('ev'),
+    title,
+    start,
+    end,
+    entityIds,
+    ...extra,
+  })
+
+  const events: CalEvent[] = [
+    ev('Pickup basketball with Sam', at(-9, 18), at(-9, 20), [sam.id], { location: 'Rec center' }),
+    ev('Lunch with Jordan', at(-2, 12), at(-2, 13), [jordan.id], { location: 'Thai Garden' }),
+    ev('Morning run', at(0, 6, 30), at(0, 7, 15), [goalRun.id]),
+    ev('Deep work: website', at(0, 9), at(0, 11, 30), [website.id, goalSite.id]),
+    ev('Coffee with Sam', at(0, 15), at(0, 16), [sam.id], { location: 'Blue Door Café', description: 'Ask about the job interviews.' }),
+    ev('Team standup', at(0, 10), at(0, 10, 30), [jordan.id]),
+    ev('Dinner at Grandma’s', at(2, 18), at(2, 20), [grandma.id]),
+    ev("Sam's birthday", at(12, 0), at(12, 23, 59), [sam.id], { allDay: true }),
+  ]
+
+  const goalLogs: GoalLog[] = []
+  // running history: ~ last 6 weeks
+  for (let i = 42; i >= 1; i--) {
+    if (i % 2 === 0 || i % 7 === 3) {
+      goalLogs.push({ id: id('log'), goalId: goalRun.id, date: format(subDays(today, i), 'yyyy-MM-dd'), value: 3 + ((i * 7) % 3) })
+    }
+  }
+  goalLogs.push({ id: id('log'), goalId: goalRun.id, date: d(0), value: 3 })
+  // water: streak of recent days
+  for (let i = 9; i >= 1; i--) {
+    goalLogs.push({ id: id('log'), goalId: goalWater.id, date: format(subDays(today, i), 'yyyy-MM-dd'), value: i === 6 ? 5 : 8 })
+  }
+  goalLogs.push({ id: id('log'), goalId: goalWater.id, date: d(0), value: 3 })
+
+  return {
+    types: [...BUILTIN_TYPES, CUSTOM_EXAMPLE],
+    entities,
+    notes,
+    events,
+    links,
+    goalLogs,
+    dayNotes: {
+      [d(0)]: 'Focus: finish homepage sketch, be present with Sam.',
+    },
+    dashboardOrder: [goalFriends.id, goalRun.id, goalWater.id, goalSite.id],
+  }
+}

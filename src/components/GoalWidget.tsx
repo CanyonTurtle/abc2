@@ -1,0 +1,150 @@
+import { format } from 'date-fns'
+import { useMemo, useState } from 'react'
+import { Link } from 'react-router-dom'
+import { goalStats, periodLabel } from '../lib/goals'
+import { useStore } from '../store'
+import type { Entity } from '../types'
+
+export function useGoalStats(goal: Entity) {
+  const links = useStore((s) => s.links)
+  const events = useStore((s) => s.events)
+  const entities = useStore((s) => s.entities)
+  const goalLogs = useStore((s) => s.goalLogs)
+  return useMemo(
+    () => goalStats(goal, { links, events, entities, goalLogs }),
+    [goal, links, events, entities, goalLogs],
+  )
+}
+
+function Ring({ pct, color }: { pct: number; color: string }) {
+  const r = 34
+  const c = 2 * Math.PI * r
+  return (
+    <svg viewBox="0 0 80 80" className="ring" aria-hidden>
+      <circle cx="40" cy="40" r={r} className="ring-track" />
+      <circle
+        cx="40"
+        cy="40"
+        r={r}
+        className="ring-fill"
+        style={{ stroke: color, strokeDasharray: c, strokeDashoffset: c * (1 - pct) }}
+      />
+    </svg>
+  )
+}
+
+function Bars({ history, target, color }: { history: ReturnType<typeof goalStats>['history']; target: number; color: string }) {
+  const max = Math.max(target, ...history.map((h) => h.value), 1)
+  return (
+    <div className="bars">
+      <div className="bars-target" style={{ bottom: `${(target / max) * 100}%` }} title={`Target ${target}`} />
+      {history.map((h, i) => (
+        <div key={i} className="bar-col" title={`${h.label}: ${h.value}`}>
+          <div
+            className={'bar' + (h.current ? ' current' : '')}
+            style={{ height: `${(h.value / max) * 100}%`, background: h.met ? color : undefined }}
+          />
+          <span className="bar-label">{h.label}</span>
+        </div>
+      ))}
+    </div>
+  )
+}
+
+export function GoalWidget({ goal, compact, hideHead }: { goal: Entity; compact?: boolean; hideHead?: boolean }) {
+  const stats = useGoalStats(goal)
+  const logGoal = useStore((s) => s.logGoal)
+  const [amt, setAmt] = useState('')
+  const { cfg } = stats
+  const color = '#d1702f'
+  const fmt = (n: number) => (Number.isInteger(n) ? n : n.toFixed(1))
+  const today = format(new Date(), 'yyyy-MM-dd')
+  const met = stats.current >= cfg.target
+
+  const quick = cfg.target <= 10 ? 1 : Math.max(1, Math.round(cfg.target / 10))
+
+  return (
+    <div className={'goal-widget' + (met ? ' met' : '')}>
+      {!hideHead && <div className="gw-head">
+        <Link to={`/entities/${goal.id}`} className="gw-title">
+          {goal.title}
+        </Link>
+        {typeof goal.fields.category === 'string' && <span className="pill">{goal.fields.category}</span>}
+      </div>}
+
+      {cfg.widget === 'streak' ? (
+        <div className="gw-streak">
+          <div className="streak-num">
+            {stats.streak}
+            <span>🔥</span>
+          </div>
+          <div className="muted small">
+            {cfg.period === 'day' ? 'day' : cfg.period} streak · {fmt(stats.current)}/{fmt(cfg.target)} {cfg.unit}{' '}
+            {periodLabel(cfg.period)}
+          </div>
+          <div className="dots">
+            {stats.history.map((h, i) => (
+              <span key={i} className={'dot' + (h.met ? ' met' : '') + (h.current ? ' current' : '')} title={`${h.label}: ${h.value}`} />
+            ))}
+          </div>
+        </div>
+      ) : cfg.widget === 'chart' && !compact ? (
+        <div className="gw-chart">
+          <div className="gw-big">
+            <strong>{fmt(stats.current)}</strong> / {fmt(cfg.target)} {cfg.unit}
+            <span className="muted small"> {periodLabel(cfg.period)}</span>
+          </div>
+          <Bars history={stats.history} target={cfg.period === 'total' ? 0 : cfg.target} color={color} />
+        </div>
+      ) : (
+        <div className="gw-progress">
+          <div className="ring-wrap">
+            <Ring pct={stats.pct} color={color} />
+            <div className="ring-text">{Math.round(stats.pct * 100)}%</div>
+          </div>
+          <div>
+            <div className="gw-big">
+              <strong>{fmt(stats.current)}</strong> / {fmt(cfg.target)} {cfg.unit}
+            </div>
+            <div className="muted small">
+              {periodLabel(cfg.period)}
+              {stats.streak > 1 && ` · ${stats.streak} ${cfg.period} streak 🔥`}
+            </div>
+          </div>
+        </div>
+      )}
+
+      <div className="gw-foot">
+        {cfg.source === 'manual' ? (
+          <form
+            className="log-form"
+            onSubmit={(e) => {
+              e.preventDefault()
+              const v = Number(amt || quick)
+              if (v) logGoal(goal.id, today, v)
+              setAmt('')
+            }}
+          >
+            <button type="button" className="btn small" onClick={() => logGoal(goal.id, today, quick)}>
+              +{quick}
+            </button>
+            <input
+              type="number"
+              step="any"
+              placeholder={cfg.unit || 'amount'}
+              value={amt}
+              onChange={(e) => setAmt(e.target.value)}
+            />
+            <button className="btn small primary">Log</button>
+          </form>
+        ) : cfg.source === 'events' ? (
+          <span className="muted small">Counts past events linked to this goal or its linked entities</span>
+        ) : (
+          <span className="muted small">
+            Counts completed linked tasks{stats.linkedTaskCount !== undefined && ` (${stats.linkedTaskCount} linked)`}
+          </span>
+        )}
+      </div>
+    </div>
+  )
+}
