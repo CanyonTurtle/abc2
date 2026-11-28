@@ -2752,3 +2752,119 @@ html.modal-open body {
   background: color-mix(in srgb, var(--c, var(--accent)) 14%, transparent);
   color: var(--text);
 }
+.kinds-head {
+  margin-top: 28px;
+}
+.kinds-head h2 {
+  margin: 0;
+}
+.mode-list {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+/* ---------- event kinds & outcomes ---------- */
+.kind-pick {
+  display: flex;
+  gap: 6px;
+  overflow-x: auto;
+  scrollbar-width: none;
+  padding-bottom: 2px;
+}
+.kind-chip {
+  flex: 0 0 auto;
+  border: 1px solid var(--border);
+  background: var(--surface, transparent);
+  color: var(--text);
+  border-radius: 999px;
+  padding: 5px 12px;
+  font-size: 0.85rem;
+  cursor: pointer;
+}
+.kind-chip.sel {
+  background: color-mix(in srgb, var(--c) 18%, transparent);
+  border-color: var(--c);
+  font-weight: 600;
+}
+.kind-fields {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(140px, 1fr));
+  gap: 10px;
+}
+.outcome-block {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.outcome-seg button {
+  flex: 1;
+}
+.outcome-why input {
+  flex: 1 1 160px;
+}
+.event.st-cancelled,
+.event.st-missed {
+  opacity: 0.55;
+}
+.event.st-cancelled .ev-title,
+.event.st-missed .ev-title {
+  text-decoration: line-through;
+}
+.event.st-awaiting {
+  outline: 1.5px dashed color-mix(in srgb, var(--c) 70%, transparent);
+  outline-offset: -1.5px;
+}
+.ev-mark {
+  margin-left: 4px;
+  font-size: 0.8em;
+  text-decoration: none;
+  display: inline-block;
+}
+.did-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 4px 0;
+}
+.did-what {
+  flex: 1;
+  min-width: 0;
+  text-align: left;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.did-actions {
+  display: flex;
+  gap: 4px;
+}
+.tl-title {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 2px 8px;
+}
+.tl-outcome {
+  font-size: 0.75rem;
+  font-weight: 600;
+  padding: 1px 8px;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--text) 8%, transparent);
+}
+.tl-outcome.happened {
+  background: color-mix(in srgb, #1f8a5c 18%, transparent);
+  color: #1f6f4a;
+}
+.tl-outcome.cancelled,
+.tl-outcome.missed {
+  background: color-mix(in srgb, #c0392b 14%, transparent);
+  color: #a33a2e;
+}
+.tl-outcome.awaiting {
+  background: color-mix(in srgb, #c9a227 22%, transparent);
+}
+li.st-cancelled .tl-title > :not(.tl-outcome),
+li.st-missed .tl-title > :not(.tl-outcome) {
+  opacity: 0.6;
+}

@@ -1,7 +1,9 @@
 import { addDays, differenceInCalendarDays, format, parseISO, setYear, startOfDay } from 'date-fns'
 import { linkedIds, lookOf, spaceOf, type Data } from '../store'
-import type { CalEvent, Entity } from '../types'
+import type { CalEvent, Entity, EventKind } from '../types'
 import { deepLink } from './deeplink'
+import { fieldText } from './fields'
+import { kindOf } from './outcomes'
 import { buildCalendar, hash, veventLines, type IcsAlarm, type IcsEvent } from './ics'
 
 /** One item as it would be written to the calendar, plus its fingerprint. */
@@ -107,13 +109,28 @@ export function exportItems(s: Data, now = new Date(), space?: string): ExportIt
     const end = new Date(ev.end)
     if (end < from || start > to) continue
     const linked = people(ev.entityIds)
-    const icon = linked[0] ? lookOf(s.types, linked[0]).icon : '🗓'
-    const color = linked[0] ? lookOf(s.types, linked[0]).color : '#1f6f5c'
-    const offsets = ev.reminders ?? s.notify.defaultEvent
-    const title = `${icon} ${ev.title}`
+    const kind = kindOf(s.eventKinds ?? [], ev.kind)
+    const icon = kind?.icon || (linked[0] ? lookOf(s.types, linked[0]).icon : '🗓')
+    const color = kind?.color || (linked[0] ? lookOf(s.types, linked[0]).color : '#1f6f5c')
+    // ✅ happened, ✕ called off (no reminders); you can set these from Google too
+    const off = ev.outcome === 'cancelled' || ev.outcome === 'missed'
+    const mark = ev.outcome === 'happened' ? '✅ ' : off ? '✕ ' : ''
+    const offsets = off ? [] : (ev.reminders ?? s.notify.defaultEvent)
+    const title = `${mark}${icon} ${ev.title}`
+    const kindLine = kind ? kindDetails(kind, ev) : ''
+    const outcomeLine = ev.outcome
+      ? `${{ happened: 'Happened', cancelled: 'Cancelled', missed: 'Missed' }[ev.outcome]}${ev.outcomeBy ? ` by ${ev.outcomeBy}` : ''}${ev.outcomeNote ? `: ${ev.outcomeNote}` : ''}`
+      : ''
     // opens the planner on that day with this event's editor open
     const link = deepLink(`/?d=${format(start, 'yyyy-MM-dd')}&event=${encodeURIComponent(ev.id)}`, title)
-    const desc = [...context(linked, start), ...(ev.description ? ['', ev.description] : []), '', `Open in Casebook: ${link}`]
+    const desc = [
+      ...(outcomeLine ? [outcomeLine] : []),
+      ...(kindLine ? [kindLine] : []),
+      ...context(linked, start),
+      ...(ev.description ? ['', ev.description] : []),
+      '',
+      `Open in Casebook: ${link}`,
+    ]
     push(
       'event',
       {
@@ -126,6 +143,7 @@ export function exportItems(s: Data, now = new Date(), space?: string): ExportIt
         location: ev.location || undefined,
         description: desc.join('\n').trim(),
         url: link,
+        transparent: off || undefined,
         alarms: offsets.map((m) => (ev.allDay ? allDayAlarm(start, m, title) : { minutesBefore: m, text: title })),
       },
       icon,
@@ -244,4 +262,13 @@ export async function shareIcs(ics: string, filename: string) {
   const file = new File([ics], filename, { type: 'text/calendar' })
   if (navigator.canShare?.({ files: [file] })) await navigator.share({ files: [file], title: 'Casebook schedule' })
   else deliverIcs(ics, filename)
+}
+
+/** "Workout · Run · Distance (mi): 3.1" */
+function kindDetails(kind: EventKind, ev: CalEvent): string {
+  const parts = kind.fields.map((f) => {
+    const t = fieldText(ev.fields?.[f.key])
+    return t ? (f.type === 'select' ? t : `${f.label}: ${t}`) : ''
+  })
+  return [`${kind.icon} ${kind.name}`, ...parts.filter(Boolean)].join(' · ')
 }

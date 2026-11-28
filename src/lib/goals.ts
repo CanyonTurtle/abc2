@@ -10,7 +10,8 @@ import {
   startOfMonth,
   startOfWeek,
 } from 'date-fns'
-import type { CalEvent, Entity, GoalLog, GoalPeriod, GoalSource, GoalWidget, Link } from '../types'
+import { happened } from './outcomes'
+import type { CalEvent, Entity, GoalLog, GoalPeriod, GoalSource, GoalWidget, Link, EventKind } from '../types'
 import { linkedIds } from '../store'
 
 export const WEEK_OPTS = { weekStartsOn: 1 as const }
@@ -64,6 +65,7 @@ export function periodLabel(period: GoalPeriod) {
 interface Ctx {
   links: Link[]
   events: CalEvent[]
+  eventKinds?: EventKind[]
   entities: Entity[]
   goalLogs: GoalLog[]
 }
@@ -87,7 +89,7 @@ export function valueInRange(g: Entity, ctx: Ctx, from: Date, to: Date): number 
   if (cfg.source === 'events') {
     const rel = relatedSet(g.id, ctx.links)
     return ctx.events.filter(
-      (e) => e.entityIds.some((id) => rel.has(id)) && inRange(new Date(e.start)) && new Date(e.start) <= new Date(),
+      (e) => e.entityIds.some((id) => rel.has(id)) && inRange(new Date(e.start)) && happened(e, ctx.eventKinds ?? []),
     ).length
   }
   // tasks

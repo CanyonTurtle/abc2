@@ -9,9 +9,10 @@ import { GoalWidget } from '../components/GoalWidget'
 import { TaskRow } from '../components/TaskRow'
 import { DateButton, Empty, EntityChip, EntityPicker, FieldDisplay, FieldInput, TypeBadge } from '../components/ui'
 import { linkedIds, lookOf, spaceOf, typeOf, useStore } from '../store'
-import type { CalEvent, Entity, FieldValue } from '../types'
+import type { CalEvent, Entity, FieldDef, FieldValue } from '../types'
 import { ReachButtons } from '../components/ListField'
-import { isBlankValue } from '../lib/fields'
+import { fieldText, isBlankValue } from '../lib/fields'
+import { eventStatus, kindOf, OUTCOME_LABEL, outcomeSummary } from '../lib/outcomes'
 
 export function EntityDetail() {
   const { id } = useParams()
@@ -299,31 +300,50 @@ function LinkedTasks({ entity }: { entity: Entity }) {
 
 function Timeline({ entity }: { entity: Entity }) {
   const events = useStore((s) => s.events)
+  const kinds = useStore((s) => s.eventKinds)
   const [editing, setEditing] = useState<EditTarget | null>(null)
   const mine = events
     .filter((e) => e.entityIds.includes(entity.id))
     .sort((a, b) => b.start.localeCompare(a.start))
   const upcoming = mine.filter((e) => isFuture(new Date(e.end))).reverse()
   const past = mine.filter((e) => !isFuture(new Date(e.end)))
+  const summary = outcomeSummary(past, kinds)
+  const lastHappened = past.find((e) => eventStatus(e, kinds) === 'happened')
 
-  const item = (ev: CalEvent) => (
-    <li key={ev.id}>
+  const item = (ev: CalEvent) => {
+    const k = kindOf(kinds, ev.kind)
+    const st = eventStatus(ev, kinds)
+    const shown = ev.outcome || st === 'awaiting'
+    return (
+    <li key={ev.id} className={'st-' + st}>
       <button className="tl-item" onClick={() => setEditing(eventTarget(ev))}>
         <span className="tl-date">
           <strong>{format(new Date(ev.start), 'd')}</strong>
           {format(new Date(ev.start), 'MMM')}
         </span>
         <span className="tl-body">
-          <span>{ev.title}</span>
+          <span className="tl-title">
+            {k && <span aria-hidden>{k.icon} </span>}
+            {ev.title}
+            {shown && (
+              <span className={'tl-outcome ' + st}>
+                {OUTCOME_LABEL[st]}
+                {ev.outcomeBy ? ` by ${ev.outcomeBy}` : ''}
+                {ev.outcomeNote ? ` · ${ev.outcomeNote}` : ''}
+              </span>
+            )}
+          </span>
           <span className="muted small">
             {ev.allDay ? 'All day' : format(new Date(ev.start), 'EEE h:mm a')}
             {ev.location && ` · ${ev.location}`}
+            {k && kindSummary(k.fields, ev.fields)}
           </span>
           {ev.description && <span className="small pre">{ev.description}</span>}
         </span>
       </button>
     </li>
-  )
+    )
+  }
 
   return (
     <section className="card">
@@ -346,7 +366,9 @@ function Timeline({ entity }: { entity: Entity }) {
       {past.length > 0 && (
         <>
           <div className="label">
-            Past · last {formatDistanceToNow(new Date(past[0].start), { addSuffix: true })}
+            Past
+            {lastHappened ? ` · last met ${formatDistanceToNow(new Date(lastHappened.start), { addSuffix: true })}` : ''}
+            {summary ? ` · ${summary}` : ''}
           </div>
           <ul className="timeline-list">{past.map(item)}</ul>
         </>
@@ -429,4 +451,19 @@ function TaskSchedule({ task }: { task: Entity }) {
       {editing && <PlanItemEditor target={editing} onClose={() => setEditing(null)} />}
     </div>
   )
+}
+
+/** " · Run · 3.1 mi"-style summary of an event's kind fields. */
+function kindSummary(defs: FieldDef[], values?: Record<string, FieldValue>) {
+  if (!values) return ''
+  const parts = defs
+    .map((f) => {
+      const t = fieldText(values[f.key])
+      if (!t || f.type !== 'number') return t
+      // "Distance (mi)" → "3.1 mi"; "Calories" → "500 calories"
+      const unit = f.label.match(/\(([^)]+)\)\s*$/)?.[1] ?? f.label.toLowerCase()
+      return `${t} ${unit}`
+    })
+    .filter(Boolean)
+  return parts.length ? ' · ' + parts.join(' · ') : ''
 }

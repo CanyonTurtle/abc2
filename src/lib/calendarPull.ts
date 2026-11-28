@@ -67,6 +67,8 @@ const minutesOf = (hhmm: string) => {
   return h * 60 + (m || 0)
 }
 const TICKS = /^(☐|☑️?|✅|✔️?)\s*/u
+/** what an event's title can start with: ✅ happened, ✕ / ❌ called off */
+const MARKS = /^(✅|☑️|✔️?|✕|❌|✖️?)\s*/u
 
 /** Strip what Casebook adds to a title: the task checkbox and the record's emoji. */
 function cleanTitle(summary: string, pushed: string, recordTitle: string, isTask: boolean) {
@@ -80,6 +82,13 @@ function cleanTitle(summary: string, pushed: string, recordTitle: string, isTask
       t = t.slice(m[0].length)
     }
     prefix = prefix.replace(TICKS, '')
+  } else {
+    const m = t.match(MARKS)
+    if (m) {
+      done = !/[✕❌✖]/u.test(m[1])
+      t = t.slice(m[0].length)
+    }
+    prefix = prefix.replace(MARKS, '')
   }
   // what Casebook put before the title, e.g. "🏀 " (derived from what it wrote last time)
   const icon = prefix.endsWith(recordTitle) ? prefix.slice(0, prefix.length - recordTitle.length) : ''
@@ -225,7 +234,19 @@ function applyEntry(spaceId: string, uid: string, g: GEvent): Outcome {
   const adt = s.notify.allDayTime
   if (ev) {
     const next: CalEvent = { ...ev }
-    if (changed('cbT') && p.cbT.length < 900) next.title = cleanTitle(g.summary ?? '', p.cbT, ev.title, false).title || ev.title
+    if (changed('cbT') && p.cbT.length < 900) {
+      const c = cleanTitle(g.summary ?? '', p.cbT, ev.title, false)
+      next.title = c.title || ev.title
+      // a ✅ or ✕ added or removed in Google records the outcome
+      const before = p.cbT.match(MARKS)?.[1]
+      const nowMark = g.summary?.trim().match(MARKS)?.[1]
+      if (before !== nowMark) {
+        if (c.done === true) next.outcome = 'happened'
+        else if (c.done === false) next.outcome = ev.outcome === 'missed' ? 'missed' : 'cancelled'
+        else next.outcome = undefined
+        if (next.outcome !== 'cancelled') next.outcomeBy = undefined
+      }
+    }
     if (changed('cbW') && (g.start?.date || g.start?.dateTime)) {
       next.allDay = !!g.start.date
       const range = next.allDay ? allDayRange(g) : { start: new Date(g.start.dateTime!), end: new Date(g.end?.dateTime ?? g.start.dateTime!) }

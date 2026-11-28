@@ -71,7 +71,8 @@ export function Library() {
   const selectChip = (id: string) => update({ chip: id === 'all' ? null : id, f: null })
   const setDraft = (f: ViewFilter) => update({ f: sameFilter(f, base) ? null : JSON.stringify(f) })
 
-  const ctx = useMemo(() => buildCtx({ types, links, notes, events }), [types, links, notes, events])
+  const eventKinds = useStore((st) => st.eventKinds)
+  const ctx = useMemo(() => buildCtx({ types, links, notes, events, eventKinds }), [types, links, notes, events, eventKinds])
   const results = useMemo(() => search(entities, draft, q, ctx), [entities, draft, q, ctx])
 
   const counts = useMemo(() => {

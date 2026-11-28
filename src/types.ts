@@ -107,6 +107,29 @@ export interface Note {
   space?: string
 }
 
+/**
+ * How an event kind treats "did it happen?":
+ * - required: counts only once you mark it happened (workouts);
+ * - auto: counts once it's past, unless you mark it cancelled or missed (routine meetings);
+ * - log: a record of something done (a meal, a reading); no outcome to track.
+ */
+export type OutcomeMode = 'required' | 'auto' | 'log'
+
+/** A kind of event (Workout, Time together, Food log…) with its own look and fields. */
+export interface EventKind {
+  /** added by an import (or `demo` for the demo data); the whole batch can be removed at once */
+  batch?: string
+  id: string
+  name: string
+  icon: string
+  color: string
+  fields: FieldDef[]
+  outcome: OutcomeMode
+  updatedAt?: string
+}
+
+export type EventOutcome = 'happened' | 'cancelled' | 'missed'
+
 export interface CalEvent {
   /** added by an import (or `demo` for the demo data); the whole batch can be removed at once */
   batch?: string
@@ -124,6 +147,17 @@ export interface CalEvent {
   reminders?: number[]
   updatedAt?: string
   space?: string
+  /** event kind id */
+  kind?: string
+  /** values for the kind's fields */
+  fields?: Record<string, FieldValue>
+  /** what happened; unset = planned (or, for kinds that don't need it, happened once past) */
+  outcome?: EventOutcome
+  /** for cancellations: who called it off */
+  outcomeBy?: 'me' | 'them'
+  outcomeNote?: string
+  /** the cancelled/missed event this one makes up for */
+  rescheduledFrom?: string
 }
 
 /** Undirected link between two entities */

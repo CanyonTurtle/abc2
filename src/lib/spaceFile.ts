@@ -60,7 +60,7 @@ export function mergeSpaceFile(s: Data, file: SpaceFile, spaceId: string): { pat
 
   // remote tombstones we haven't seen (or newer than ours)
   for (const [key, at] of Object.entries(file.deleted ?? {})) {
-    const space = key.startsWith('types:') || key.startsWith('views:') ? '*' : spaceId
+    const space = key.startsWith('types:') || key.startsWith('views:') || key.startsWith('eventKinds:') ? '*' : spaceId
     if (newer(at, deleted[key]?.at)) deleted[key] = { at, space }
   }
 

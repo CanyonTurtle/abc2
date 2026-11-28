@@ -1,25 +1,11 @@
 import { useState, type CSSProperties } from 'react'
 import { Link } from 'react-router-dom'
 import { Modal } from '../components/ui'
+import { FieldsEditor, finalizeFields } from '../components/FieldsEditor'
 import { COLORS } from '../lib/palette'
 import { uid, useStore } from '../store'
-import type { EntityType, FieldDef, FieldType } from '../types'
+import type { EntityType, EventKind, OutcomeMode } from '../types'
 
-const FIELD_TYPES: { v: FieldType; label: string }[] = [
-  { v: 'text', label: 'Short text' },
-  { v: 'longtext', label: 'Long text' },
-  { v: 'number', label: 'Number' },
-  { v: 'date', label: 'Date' },
-  { v: 'select', label: 'Choice' },
-  { v: 'checkbox', label: 'Checkbox' },
-  { v: 'phone', label: 'Phone' },
-  { v: 'email', label: 'Email' },
-  { v: 'url', label: 'Link' },
-  { v: 'list', label: 'Labeled list' },
-  { v: 'phones', label: 'Phone numbers (list)' },
-  { v: 'emails', label: 'Emails (list)' },
-]
-const typeLabel = (v: FieldType) => FIELD_TYPES.find((x) => x.v === v)?.label ?? v
 
 
 export function Types() {
@@ -66,7 +52,140 @@ export function Types() {
         ))}
       </ul>
       {editing && <TypeEditor initial={editing} onClose={() => setEditing(null)} />}
+      <EventKinds />
     </div>
+  )
+}
+
+const MODES: { v: OutcomeMode; label: string; hint: string }[] = [
+  { v: 'required', label: 'Mark each one', hint: 'Counts only once you mark it happened (e.g. workouts)' },
+  { v: 'auto', label: 'Counts unless cancelled', hint: 'Counts once it’s past; mark the ones that fell through' },
+  { v: 'log', label: 'Just a log', hint: 'A record of something done (meals, readings); nothing to mark' },
+]
+
+/** Kinds of event: their look, their fields and whether you record if they happened. */
+function EventKinds() {
+  const kinds = useStore((s) => s.eventKinds)
+  const events = useStore((s) => s.events)
+  const [editing, setEditing] = useState<EventKind | null>(null)
+  return (
+    <>
+      <header className="screen-head kinds-head">
+        <div>
+          <h2>Event kinds</h2>
+          <div className="muted">
+            Give events a kind to track them over time: its fields (distance, calories…) and whether it happened.
+          </div>
+        </div>
+        <button
+          className="btn"
+          onClick={() => setEditing({ id: 'kind-' + uid(), name: '', icon: '⭐', color: COLORS[2], outcome: 'required', fields: [] })}
+        >
+          ＋ Event kind
+        </button>
+      </header>
+      <ul className="result-list">
+        {kinds.map((k) => (
+          <li key={k.id}>
+            <button className="result" style={{ '--c': k.color } as CSSProperties} onClick={() => setEditing(k)}>
+              <span className="result-icon">{k.icon}</span>
+              <span className="result-main">
+                <span className="result-title">{k.name}</span>
+                <span className="muted small">
+                  {MODES.find((m) => m.v === k.outcome)?.label}
+                  {k.fields.length ? ' · ' + k.fields.map((f) => f.label).join(', ') : ''}
+                </span>
+              </span>
+              <span className="result-meta muted small">{events.filter((e) => e.kind === k.id).length} events</span>
+            </button>
+          </li>
+        ))}
+      </ul>
+      {editing && <KindEditor initial={editing} onClose={() => setEditing(null)} />}
+    </>
+  )
+}
+
+function KindEditor({ initial, onClose }: { initial: EventKind; onClose: () => void }) {
+  const upsert = useStore((s) => s.upsertKind)
+  const del = useStore((s) => s.deleteKind)
+  const exists = useStore((s) => s.eventKinds.some((k) => k.id === initial.id))
+  const count = useStore((s) => s.events.filter((e) => e.kind === initial.id).length)
+  const [k, setK] = useState<EventKind>(initial)
+  const save = () => {
+    if (!k.name.trim()) return
+    upsert({ ...k, name: k.name.trim(), fields: finalizeFields(k.fields) })
+    onClose()
+  }
+  return (
+    <Modal
+      wide
+      title={exists ? `Edit ${initial.name}` : 'New event kind'}
+      onClose={onClose}
+      footer={
+        <>
+          {exists && (
+            <button
+              className="btn danger ghost"
+              onClick={() => {
+                if (confirm(`Delete “${k.name}”? Its ${count} event(s) stay, without a kind.`)) {
+                  del(k.id)
+                  onClose()
+                }
+              }}
+            >
+              Delete
+            </button>
+          )}
+          <span className="spacer" />
+          <button className="btn ghost" onClick={onClose}>
+            Cancel
+          </button>
+          <button className="btn primary" onClick={save} disabled={!k.name.trim()}>
+            Save
+          </button>
+        </>
+      }
+    >
+      <div className="form">
+        <div className="row wrap">
+          <label style={{ width: 70 }}>
+            Icon
+            <input value={k.icon} maxLength={4} onChange={(e) => setK({ ...k, icon: e.target.value })} />
+          </label>
+          <label>
+            Name
+            <input value={k.name} placeholder="e.g. Workout, Food log, Teaching visit" onChange={(e) => setK({ ...k, name: e.target.value })} />
+          </label>
+        </div>
+        <div className="swatches">
+          {COLORS.map((c) => (
+            <button
+              key={c}
+              type="button"
+              className={'swatch' + (k.color === c ? ' sel' : '')}
+              style={{ background: c }}
+              onClick={() => setK({ ...k, color: c })}
+              aria-label={`Color ${c}`}
+            />
+          ))}
+        </div>
+        <div className="label">Did it happen?</div>
+        <div className="mode-list">
+          {MODES.map((m) => (
+            <label key={m.v} className="check">
+              <input type="radio" name="mode" checked={k.outcome === m.v} onChange={() => setK({ ...k, outcome: m.v })} />
+              <span>
+                {m.label}
+                <span className="muted small"> · {m.hint}</span>
+              </span>
+            </label>
+          ))}
+        </div>
+        <div className="label">Fields</div>
+        <FieldsEditor fields={k.fields} onChange={(fields) => setK({ ...k, fields })} />
+      </div>
+    </Modal>
   )
 }
 
@@ -77,15 +196,6 @@ function TypeEditor({ initial, onClose }: { initial: EntityType; onClose: () => 
   const count = useStore((s) => s.entities.filter((e) => e.typeId === initial.id).length)
   const [t, setT] = useState<EntityType>(initial)
 
-  const setField = (i: number, patch: Partial<FieldDef>) =>
-    setT({ ...t, fields: t.fields.map((f, j) => (j === i ? { ...f, ...patch } : f)) })
-  const move = (i: number, d: number) => {
-    const f = [...t.fields]
-    const j = i + d
-    if (j < 0 || j >= f.length) return
-    ;[f[i], f[j]] = [f[j], f[i]]
-    setT({ ...t, fields: f })
-  }
 
   const save = () => {
     if (!t.name.trim()) return
@@ -93,13 +203,7 @@ function TypeEditor({ initial, onClose }: { initial: EntityType; onClose: () => 
       ...t,
       name: t.name.trim(),
       plural: t.plural.trim() || t.name.trim() + 's',
-      fields: t.fields
-        .filter((f) => f.core || f.system || f.label.trim())
-        .map((f, _, all) => ({
-          ...f,
-          key: f.key || uniqueKey(slug(f.label), all.map((x) => x.key)),
-          options: f.type === 'select' ? (f.options ?? []).map((o) => o.trim()).filter(Boolean) : undefined,
-        })),
+      fields: finalizeFields(t.fields),
     })
     onClose()
   }
@@ -179,95 +283,9 @@ function TypeEditor({ initial, onClose }: { initial: EntityType; onClose: () => 
             renamed, changed or deleted; you can hide them or reorder them. Add your own fields below.
           </p>
         )}
-        <div className="field-editor">
-          {t.fields.map((f, i) =>
-            f.system ? null : f.core ? (
-              <div key={i} className={'fe-row core' + (f.hidden ? ' is-hidden' : '')}>
-                <span className="fe-core">
-                  <span>
-                    🔒 <b>{f.label}</b> <span className="muted small">· {typeLabel(f.type)}</span>
-                  </span>
-                  {f.hint && <span className="muted small">{f.hint}</span>}
-                </span>
-                <span className="fe-actions">
-                  <label className="check small" title="Hidden fields keep their data but don't show on records">
-                    <input type="checkbox" checked={!f.hidden} onChange={(e) => setField(i, { hidden: !e.target.checked })} />
-                    Show
-                  </label>
-                  <button type="button" className="icon-btn" onClick={() => move(i, -1)} aria-label="Move up">
-                    ↑
-                  </button>
-                  <button type="button" className="icon-btn" onClick={() => move(i, 1)} aria-label="Move down">
-                    ↓
-                  </button>
-                </span>
-              </div>
-            ) : (
-              <div key={i} className="fe-row">
-                <input
-                  placeholder="Field label"
-                  value={f.label}
-                  onChange={(e) => setField(i, { label: e.target.value })}
-                />
-                <select value={f.type} onChange={(e) => setField(i, { type: e.target.value as FieldType })}>
-                  {FIELD_TYPES.map((ft) => (
-                    <option key={ft.v} value={ft.v}>
-                      {ft.label}
-                    </option>
-                  ))}
-                </select>
-                {f.type === 'select' && (
-                  <input
-                    placeholder="Options, comma separated"
-                    value={(f.options ?? []).join(',')}
-                    onChange={(e) => setField(i, { options: e.target.value.split(',') })}
-                  />
-                )}
-                <span className="fe-actions">
-                  <button type="button" className="icon-btn" onClick={() => move(i, -1)} aria-label="Move up">
-                    ↑
-                  </button>
-                  <button type="button" className="icon-btn" onClick={() => move(i, 1)} aria-label="Move down">
-                    ↓
-                  </button>
-                  <button
-                    type="button"
-                    className="icon-btn"
-                    onClick={() => setT({ ...t, fields: t.fields.filter((_, j) => j !== i) })}
-                    aria-label="Remove field"
-                  >
-                    ✕
-                  </button>
-                </span>
-              </div>
-            ),
-          )}
-          <button
-            type="button"
-            className="btn small"
-            onClick={() => setT({ ...t, fields: [...t.fields, { key: '', label: '', type: 'text' }] })}
-          >
-            ＋ Add field
-          </button>
-        </div>
+        <FieldsEditor fields={t.fields} onChange={(fields) => setT({ ...t, fields })} />
       </div>
     </Modal>
   )
 }
 
-/** A key for a new field that doesn't collide with existing ones (or with ones older versions used). */
-function uniqueKey(base: string, taken: string[]) {
-  const used = new Set([...taken, 'phone', 'email'])
-  let k = base || 'field'
-  for (let n = 2; used.has(k); n++) k = `${base}${n}`
-  return k
-}
-
-function slug(s: string) {
-  return (
-    s
-      .toLowerCase()
-      .replace(/[^a-z0-9]+/g, '_')
-      .replace(/^_|_$/g, '') || 'field'
-  ) + '_' + Math.random().toString(36).slice(2, 6)
-}

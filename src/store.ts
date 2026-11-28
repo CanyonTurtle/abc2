@@ -14,10 +14,11 @@ import type {
   SavedView,
   DayNote,
   ImportBatch,
+  EventKind,
   Space,
   Tombstones,
 } from './types'
-import { BUILTIN_TYPES, DEMO, demoData } from './seed'
+import { BUILTIN_TYPES, DEMO, STARTER_KINDS, demoData } from './seed'
 import { normalizeEntity, normalizeType, normalizeTypes } from './lib/fields'
 
 export const DEFAULT_NOTIFY: NotifySettings = {
@@ -71,6 +72,8 @@ export const isApplyingRemote = () => applyingRemote
 
 export interface Data {
   types: EntityType[]
+  /** kinds of event (Workout, Time together…), shared by every space */
+  eventKinds: EventKind[]
   entities: Entity[]
   notes: Note[]
   events: CalEvent[]
@@ -144,6 +147,9 @@ interface Actions {
   applyRemote: (patch: Partial<Data>) => void
   // data
   importData: (d: Data) => void
+  upsertKind: (k: EventKind) => void
+  /** delete a kind; its events keep their details but lose the kind */
+  deleteKind: (id: string) => void
   /** add the demo records (tagged, kept on this device) or remove every demo record */
   setDemo: (on: boolean) => void
   /** remove every record an import (or the demo data) added */
@@ -157,6 +163,7 @@ export type Store = Data & Actions
 
 const emptyData = (): Data => ({
   types: BUILTIN_TYPES,
+  eventKinds: STARTER_KINDS,
   entities: [],
   notes: [],
   events: [],
@@ -195,6 +202,15 @@ export const useStore = create<Store>()(
           types: s.types.some((x) => x.id === t.id)
             ? s.types.map((x) => (x.id === t.id ? normalizeType(t) : x))
             : [...s.types, normalizeType(t)],
+        })),
+      upsertKind: (k) =>
+        set((s) => ({
+          eventKinds: s.eventKinds.some((x) => x.id === k.id) ? s.eventKinds.map((x) => (x.id === k.id ? k : x)) : [...s.eventKinds, k],
+        })),
+      deleteKind: (id) =>
+        set((s) => ({
+          eventKinds: s.eventKinds.filter((x) => x.id !== id),
+          events: s.events.map((e) => (e.kind === id ? { ...e, kind: undefined } : e)),
         })),
       deleteType: (id) =>
         set((s) => {
@@ -378,6 +394,7 @@ export const useStore = create<Store>()(
           ...emptyData(),
           ...d,
           types: normalizeTypes(d.types ?? []),
+          eventKinds: d.eventKinds ?? s.eventKinds,
           entities: (d.entities ?? []).map(normalizeEntity),
           imports: s.imports,
           dayNotes: normalizeDayNotes(d.dayNotes),
@@ -428,6 +445,7 @@ export const useStore = create<Store>()(
       version: 1,
       partialize: (s) => ({
         types: s.types,
+        eventKinds: s.eventKinds,
         entities: s.entities,
         notes: s.notes,
         events: s.events,
@@ -453,6 +471,7 @@ export const useStore = create<Store>()(
           ...current,
           ...p,
           types: normalizeTypes(p.types ?? current.types),
+          eventKinds: p.eventKinds ?? STARTER_KINDS,
           entities: (p.entities ?? current.entities).map(normalizeEntity),
           imports: p.imports ?? [],
           dayNotes: normalizeDayNotes(p.dayNotes ?? current.dayNotes),
@@ -498,6 +517,7 @@ export function exportData(): Data {
   const s = useStore.getState()
   return {
     types: s.types,
+    eventKinds: s.eventKinds,
     entities: s.entities,
     notes: s.notes,
     events: s.events,
@@ -521,9 +541,9 @@ export function exportData(): Data {
 /* ---------- change stamping (local edits → sync metadata) ---------- */
 
 /** Collections that sync. Types and views are shared by every space ("*"). */
-export const SYNCED = ['entities', 'events', 'notes', 'links', 'goalLogs', 'types', 'views'] as const
+export const SYNCED = ['entities', 'events', 'notes', 'links', 'goalLogs', 'types', 'views', 'eventKinds'] as const
 export type SyncedCollection = (typeof SYNCED)[number]
-export const SPACELESS: ReadonlySet<SyncedCollection> = new Set(['types', 'views'])
+export const SPACELESS: ReadonlySet<SyncedCollection> = new Set(['types', 'views', 'eventKinds'])
 
 let lastStamp = 0
 /** Strictly increasing ISO timestamps, so two edits in the same millisecond still order. */

@@ -154,7 +154,8 @@ export function EntityPicker({
     () => (typeFilter ? [] : chipList({ types, views, chipOrder, hiddenChips }).filter((c) => c.kind !== 'all' && !c.hidden && c.id !== 'type:task')),
     [types, views, chipOrder, hiddenChips, typeFilter],
   )
-  const ctx = useMemo(() => buildCtx({ types, links, notes, events }), [types, links, notes, events])
+  const eventKinds = useStore((st) => st.eventKinds)
+  const ctx = useMemo(() => buildCtx({ types, links, notes, events, eventKinds }), [types, links, notes, events, eventKinds])
 
   const results = useMemo(() => {
     const ql = q.trim().toLowerCase()

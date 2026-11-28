@@ -27,6 +27,14 @@ linked records, linked tasks, and a timeline of every past/upcoming calendar eve
 - **Entities** — records of a type. Each can have its own emoji and color (tap the icon on its page); otherwise it uses its type's. That look follows it everywhere: planner events/tasks linked to it, the Library, tags/chips and goal widgets.
 - **Links** — undirected many-to-many links between any two entities (e.g. a task ↔ a friend).
 - **Calendar events** — many-to-many linked to entities via `entityIds`; that's what builds each entity's timeline.
+- **Event kinds** — e.g. 🏋️ Workout, ☕ Time together, 🍽️ Food log (Library → Types). A kind has a look, its own
+  fields (distance, calories…) and an outcome mode: *mark each one* (counts only once marked happened), *counts
+  unless cancelled*, or *just a log*.
+- **Outcomes** — an event is planned, then happened ✅, cancelled (by me / by them, with a reason) or missed.
+  The planner asks "Did these happen?" for past events that need an answer; cancelling offers *Reschedule*, which
+  links the follow-up to the original. Timelines show each outcome and a summary ("3 happened · 1 cancelled");
+  "last contact" and event-based goals only count what happened. In Google Calendar, ✅ / ✕ before the title
+  show the outcome, and adding or removing them there records it in Casebook.
 - **Saved views** — a named filter (types + conditions matched all/any + linked-to + sort) with an emoji and color. The chip bar order and hidden chips are saved too.
 - **Notes** — timestamped, pinnable notes on any entity. Each day can also have a "plan for the day" note.
 - **Tasks on the calendar** — a task can carry a time slot (`start` + `duration`), which puts it on the day timeline next to events; without one it's an "any time" task for its due day.

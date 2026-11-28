@@ -1,11 +1,12 @@
-import { format } from 'date-fns'
-import { useState } from 'react'
+import { addDays, format } from 'date-fns'
+import { useState, type CSSProperties } from 'react'
 import { Link } from 'react-router-dom'
 import { linkedIds, uid, useStore } from '../store'
-import type { CalEvent, Entity } from '../types'
+import type { CalEvent, Entity, EventOutcome } from '../types'
+import { kindOf } from '../lib/outcomes'
 import { ReminderPicker } from './Reminders'
 import { SpacePicker } from './Spaces'
-import { EntityChip, EntityPicker, Modal } from './ui'
+import { EntityChip, EntityPicker, FieldInput, Modal } from './ui'
 
 export type ItemKind = 'event' | 'task'
 
@@ -18,6 +19,11 @@ export interface EditTarget {
   entityIds?: string[]
   /** new items may switch between event and task */
   allowKindSwitch?: boolean
+  /** new events: start with this kind and field values (e.g. when rescheduling) */
+  eventKind?: string
+  fields?: CalEvent['fields']
+  rescheduledFrom?: string
+  title?: string
 }
 
 export const draftTarget = (start: Date, minutes = 60, entityIds: string[] = [], kind: ItemKind = 'event'): EditTarget => ({
@@ -52,7 +58,13 @@ export const taskTarget = (t: Entity, fallbackDay = new Date()): EditTarget => {
 
 const combine = (d: string, t: string) => new Date(`${d}T${t || '00:00'}`)
 
+/** The editor can hand over to another item (e.g. Reschedule opens the follow-up event). */
 export function PlanItemEditor({ target, onClose }: { target: EditTarget; onClose: () => void }) {
+  const [cur, setCur] = useState(target)
+  return <ItemEditor key={`${cur.kind}:${cur.id ?? ''}:${cur.start.getTime()}:${cur.rescheduledFrom ?? ''}`} target={cur} onClose={onClose} onSwitch={setCur} />
+}
+
+function ItemEditor({ target, onClose, onSwitch }: { target: EditTarget; onClose: () => void; onSwitch: (t: EditTarget) => void }) {
   const store = useStore()
   const existingEvent = target.kind === 'event' && target.id ? store.events.find((e) => e.id === target.id) : undefined
   const existingTask = target.kind === 'task' && target.id ? store.entities.find((e) => e.id === target.id) : undefined
@@ -65,7 +77,13 @@ export function PlanItemEditor({ target, onClose }: { target: EditTarget; onClos
       : (target.entityIds ?? [])
 
   const [kind, setKind] = useState<ItemKind>(target.kind)
-  const [title, setTitle] = useState(existingEvent?.title ?? existingTask?.title ?? '')
+  const [title, setTitle] = useState(existingEvent?.title ?? existingTask?.title ?? target.title ?? '')
+  const [evKind, setEvKind] = useState(existingEvent?.kind ?? target.eventKind ?? '')
+  const [evFields, setEvFields] = useState<NonNullable<CalEvent['fields']>>(existingEvent?.fields ?? target.fields ?? {})
+  const [outcome, setOutcome] = useState<EventOutcome | ''>(existingEvent?.outcome ?? '')
+  const [outcomeBy, setOutcomeBy] = useState<'me' | 'them' | ''>(existingEvent?.outcomeBy ?? '')
+  const [outcomeNote, setOutcomeNote] = useState(existingEvent?.outcomeNote ?? '')
+  const kindDef = kindOf(store.eventKinds, evKind)
   const [date, setDate] = useState(format(target.start, 'yyyy-MM-dd'))
   const [startT, setStartT] = useState(format(target.start, 'HH:mm'))
   const [endT, setEndT] = useState(format(target.end, 'HH:mm'))
@@ -86,16 +104,20 @@ export function PlanItemEditor({ target, onClose }: { target: EditTarget; onClos
   const [reminders, setReminders] = useState<number[] | undefined>(existingEvent ? existingEvent.reminders : existingTask?.reminders)
   const [space, setSpace] = useState(existingEvent?.space ?? existingTask?.space ?? store.defaultSpace)
 
-  const save = () => {
+  const save = (): CalEvent | null => {
     const start = combine(date, allDay ? '00:00' : startT)
     let end = combine(date, allDay ? '23:59' : endT)
     if (end <= start) end = new Date(start.getTime() + 30 * 60000)
     const first = store.entities.find((e) => e.id === entityIds[0])
-    const fallbackTitle = kind === 'task' ? 'Untitled task' : first ? `Time with ${first.title}` : 'Untitled event'
+    const fallbackTitle =
+      kind === 'task' ? 'Untitled task' : kindDef && !first ? kindDef.name : first ? `${kindDef?.name ?? 'Time'} with ${first.title}` : 'Untitled event'
     const t = title.trim() || fallbackTitle
 
     if (kind === 'event') {
-      store.upsertEvent({
+      const keep = new Set(kindDef?.fields.map((f) => f.key) ?? [])
+      const fields = Object.fromEntries(Object.entries(evFields).filter(([k]) => keep.has(k)))
+      const ev: CalEvent = {
+        ...(existingEvent ?? {}),
         id: existingEvent?.id ?? uid(),
         title: t,
         start: start.toISOString(),
@@ -106,7 +128,15 @@ export function PlanItemEditor({ target, onClose }: { target: EditTarget; onClos
         entityIds,
         reminders,
         space,
-      })
+        kind: kindDef?.id,
+        fields: Object.keys(fields).length ? fields : undefined,
+        outcome: kindDef?.outcome === 'log' ? undefined : outcome || undefined,
+        outcomeBy: outcome === 'cancelled' && outcomeBy ? outcomeBy : undefined,
+        outcomeNote: outcome === 'cancelled' || outcome === 'missed' ? outcomeNote.trim() || undefined : undefined,
+        rescheduledFrom: existingEvent?.rescheduledFrom ?? target.rescheduledFrom,
+      }
+      store.upsertEvent(ev)
+      return ev
     } else {
       const timeFields = noTime
         ? { start: null, duration: null }
@@ -137,7 +167,28 @@ export function PlanItemEditor({ target, onClose }: { target: EditTarget; onClos
       for (const id of entityIds) if (!before.has(id)) store.link(taskId, id)
       for (const id of before) if (!entityIds.includes(id)) store.unlink(taskId, id)
     }
+    return null
+  }
+  const saveAndClose = () => {
+    save()
     onClose()
+  }
+  /** Save this one, then open a follow-up a week later with the same people, kind and details. */
+  const reschedule = () => {
+    const ev = save()
+    if (!ev) return
+    const s = new Date(ev.start)
+    const e = new Date(ev.end)
+    onSwitch({
+      kind: 'event',
+      start: addDays(s, 7),
+      end: addDays(e, 7),
+      entityIds: ev.entityIds,
+      eventKind: ev.kind,
+      fields: ev.fields,
+      title: ev.title,
+      rescheduledFrom: ev.id,
+    })
   }
 
   const remove = () => {
@@ -170,7 +221,7 @@ export function PlanItemEditor({ target, onClose }: { target: EditTarget; onClos
           <button className="btn ghost" onClick={onClose}>
             Cancel
           </button>
-          <button className="btn primary" onClick={save}>
+          <button className="btn primary" onClick={saveAndClose}>
             Save
           </button>
         </>
@@ -180,7 +231,7 @@ export function PlanItemEditor({ target, onClose }: { target: EditTarget; onClos
         className="form"
         onSubmit={(e) => {
           e.preventDefault()
-          save()
+          saveAndClose()
         }}
       >
         {isNew && target.allowKindSwitch && (
@@ -191,6 +242,23 @@ export function PlanItemEditor({ target, onClose }: { target: EditTarget; onClos
             <button type="button" role="tab" aria-selected={kind === 'task'} className={kind === 'task' ? 'sel' : ''} onClick={() => switchKind('task')}>
               📋 Task
             </button>
+          </div>
+        )}
+        {kind === 'event' && store.eventKinds.length > 0 && (
+          <div className="kind-pick" role="radiogroup" aria-label="Kind">
+            {store.eventKinds.map((k) => (
+              <button
+                key={k.id}
+                type="button"
+                role="radio"
+                aria-checked={evKind === k.id}
+                className={'kind-chip' + (evKind === k.id ? ' sel' : '')}
+                style={{ '--c': k.color } as CSSProperties}
+                onClick={() => setEvKind(evKind === k.id ? '' : k.id)}
+              >
+                {k.icon} {k.name}
+              </button>
+            ))}
           </div>
         )}
         <div className="row">
@@ -239,6 +307,50 @@ export function PlanItemEditor({ target, onClose }: { target: EditTarget; onClos
             </label>
           )}
         </div>
+        {kind === 'event' && kindDef && kindDef.fields.length > 0 && (
+          <div className="kind-fields">
+            {kindDef.fields.map((f) => (
+              <label key={f.key}>
+                {f.label}
+                <FieldInput def={f} value={evFields[f.key]} onChange={(v) => setEvFields({ ...evFields, [f.key]: v })} />
+              </label>
+            ))}
+          </div>
+        )}
+        {kind === 'event' && existingEvent && kindDef?.outcome !== 'log' && (
+          <div className="outcome-block">
+            <div className="label">Did it happen?</div>
+            <div className="seg outcome-seg" role="radiogroup" aria-label="Outcome">
+              {(
+                [
+                  ['', 'Planned'],
+                  ['happened', '✅ Happened'],
+                  ['cancelled', 'Cancelled'],
+                  ['missed', 'Missed'],
+                ] as const
+              ).map(([v, label]) => (
+                <button key={v} type="button" role="radio" aria-checked={outcome === v} className={outcome === v ? 'sel' : ''} onClick={() => setOutcome(v)}>
+                  {label}
+                </button>
+              ))}
+            </div>
+            {(outcome === 'cancelled' || outcome === 'missed') && (
+              <div className="row wrap outcome-why">
+                {outcome === 'cancelled' && (
+                  <select value={outcomeBy} onChange={(e) => setOutcomeBy(e.target.value as 'me' | 'them' | '')} aria-label="Cancelled by">
+                    <option value="">Cancelled by…</option>
+                    <option value="them">By them</option>
+                    <option value="me">By me</option>
+                  </select>
+                )}
+                <input placeholder="Reason (optional)" value={outcomeNote} onChange={(e) => setOutcomeNote(e.target.value)} />
+                <button type="button" className="btn small" onClick={reschedule}>
+                  ↻ Reschedule…
+                </button>
+              </div>
+            )}
+          </div>
+        )}
         {kind === 'event' ? (
           <>
             <label>

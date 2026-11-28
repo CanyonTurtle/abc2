@@ -38,6 +38,7 @@ import { Empty } from '../components/ui'
 import { overallStatus, syncAll, useSyncStatus } from '../lib/sync'
 import { WEEK_OPTS } from '../lib/goals'
 import { linkedIds, lookOf, typeOf, useStore } from '../store'
+import { eventStatus, kindOf, OUTCOME_LABEL, OUTCOME_MARK } from '../lib/outcomes'
 import type { CalEvent, Entity } from '../types'
 
 const HOUR_PX = 52
@@ -125,6 +126,7 @@ export function Planner() {
   const setDay = (d: Date) => setParams({ d: format(d, 'yyyy-MM-dd') }, { replace: true })
 
   const events = useStore((s) => s.events)
+  const eventKinds = useStore((s) => s.eventKinds)
   const entities = useStore((s) => s.entities)
   const types = useStore((s) => s.types)
   const links = useStore((s) => s.links)
@@ -522,8 +524,12 @@ export function Planner() {
                   // otherwise the first linked person/project/goal, otherwise the default.
                   const lead = linked[0] ? lookOf(types, linked[0]) : null
                   const own = item.task && (item.task.icon || item.task.color) ? lookOf(types, item.task) : null
-                  const color = item.task?.color || lead?.color || (isTask ? typeOf(types, 'task').color : 'var(--accent)')
-                  const icon = item.task?.icon || lead?.icon || own?.icon
+                  // events of a kind take the kind's look (the people are shown as chips)
+                  const kd = kindOf(eventKinds, item.event?.kind)
+                  const color = item.task?.color || kd?.color || lead?.color || (isTask ? typeOf(types, 'task').color : 'var(--accent)')
+                  const icon = item.task?.icon || kd?.icon || lead?.icon || own?.icon
+                  const status = item.event ? eventStatus(item.event, eventKinds, now.getTime()) : null
+                  const mark = status ? OUTCOME_MARK[status] : undefined
                   const dragging = preview?.key === item.key
                   const done = isTask && !!item.task?.fields.done
                   const ev = item.event
@@ -538,6 +544,7 @@ export function Planner() {
                         (isTask ? ' task' : '') +
                         (done ? ' done' : '') +
                         (height < 40 ? ' short' : '') +
+                        (status ? ' st-' + status : '') +
                         (dragging ? ' dragging ' + preview!.mode : '')
                       }
                       style={{
@@ -569,6 +576,11 @@ export function Planner() {
                         <span className="ev-title">
                           {icon && <span className="ev-icon">{icon}</span>}
                           {item.title}
+                          {mark && (ev?.outcome || status === 'awaiting') && (
+                            <span className="ev-mark" title={OUTCOME_LABEL[status!]}>
+                              {mark}
+                            </span>
+                          )}
                         </span>
                         <span className="ev-time">
                           <SpaceBadge record={item.event ?? item.task ?? {}} hideDefault />
@@ -610,6 +622,7 @@ export function Planner() {
               onChange={(e) => setDayNote(dayKey, e.target.value)}
             />
           </section>
+          <DidItHappen now={now} onOpen={(ev) => setEditing(eventTarget(ev))} />
           <DayTasks day={day} onSchedule={scheduleTask} onOpen={(t) => setEditing(taskTarget(t, day))} />
           <ComingUp day={day} />
           <GoalsGlance />
@@ -618,6 +631,48 @@ export function Planner() {
 
       {editing && <PlanItemEditor target={editing} onClose={() => setEditing(null)} />}
     </div>
+  )
+}
+
+/** Past events whose kind needs an answer: one tap each. */
+function DidItHappen({ now, onOpen }: { now: Date; onOpen: (ev: CalEvent) => void }) {
+  const events = useStore((s) => s.events)
+  const kinds = useStore((s) => s.eventKinds)
+  const upsertEvent = useStore((s) => s.upsertEvent)
+  const since = addDays(now, -14).getTime()
+  const waiting = events
+    .filter((e) => Date.parse(e.start) >= since && eventStatus(e, kinds, now.getTime()) === 'awaiting')
+    .sort((a, b) => a.start.localeCompare(b.start))
+  if (!waiting.length) return null
+  const set = (ev: CalEvent, outcome: CalEvent['outcome']) => upsertEvent({ ...ev, outcome })
+  return (
+    <section className="card did-it">
+      <h3>
+        Did these happen? <span className="muted small">{waiting.length}</span>
+      </h3>
+      <ul className="plain-list">
+        {waiting.map((ev) => {
+          const k = kindOf(kinds, ev.kind)
+          return (
+            <li key={ev.id} className="did-row">
+              <button className="link-btn did-what" onClick={() => onOpen(ev)}>
+                {k?.icon} {ev.title}
+                <span className="muted small"> · {format(new Date(ev.start), isToday(new Date(ev.start)) ? 'h:mm a' : 'EEE MMM d')}</span>
+              </button>
+              <span className="did-actions">
+                <button className="btn small" onClick={() => set(ev, 'happened')} aria-label={`${ev.title} happened`}>
+                  ✅
+                </button>
+                <button className="btn small ghost" onClick={() => set(ev, 'missed')} aria-label={`${ev.title} didn't happen`}>
+                  ✕
+                </button>
+              </span>
+            </li>
+          )
+        })}
+      </ul>
+      <p className="muted small">✕ marks it missed; open it to say it was cancelled, why, or to reschedule.</p>
+    </section>
   )
 }
 

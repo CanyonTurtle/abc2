@@ -1,4 +1,5 @@
 import { fieldText, normPhone } from './fields'
+import { eventStatus } from './outcomes'
 import { addYears, differenceInCalendarDays, parseISO, setYear, startOfDay } from 'date-fns'
 import { linkedIds } from '../store'
 import type {
@@ -12,6 +13,7 @@ import type {
   Note,
   SortKey,
   ViewFilter,
+  EventKind,
 } from '../types'
 
 export const emptyFilter = (types: string[] = []): ViewFilter => ({
@@ -34,7 +36,7 @@ export interface FilterCtx {
   now: number
 }
 
-export function buildCtx(s: { types: EntityType[]; links: Link[]; notes: Note[]; events: CalEvent[] }): FilterCtx {
+export function buildCtx(s: { types: EntityType[]; links: Link[]; notes: Note[]; events: CalEvent[]; eventKinds?: EventKind[] }): FilterCtx {
   const now = Date.now()
   const notesBy = new Map<string, string[]>()
   for (const n of s.notes) notesBy.set(n.entityId, [...(notesBy.get(n.entityId) ?? []), n.text])
@@ -42,8 +44,12 @@ export function buildCtx(s: { types: EntityType[]; links: Link[]; notes: Note[];
   const nextEvent = new Map<string, number>()
   for (const ev of s.events) {
     const t = new Date(ev.start).getTime()
+    // "last contact" only counts what actually happened
+    const st = eventStatus(ev, s.eventKinds ?? [], now)
+    if (st === 'cancelled' || st === 'missed') continue
     for (const id of ev.entityIds) {
       if (t <= now) {
+        if (st !== 'happened') continue
         if (t > (lastContact.get(id) ?? -Infinity)) lastContact.set(id, t)
       } else if (t < (nextEvent.get(id) ?? Infinity)) nextEvent.set(id, t)
     }

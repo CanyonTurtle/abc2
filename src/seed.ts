@@ -1,6 +1,6 @@
 import { addDays, format, setHours, setMinutes, startOfDay, subDays } from 'date-fns'
 import type { Data } from './store'
-import type { CalEvent, Entity, EntityType, GoalLog, Link, Note, SavedView } from './types'
+import type { CalEvent, Entity, EntityType, EventKind, GoalLog, Link, Note, SavedView } from './types'
 
 const PHONE_LABELS = ['mobile', 'home', 'work', 'other']
 const EMAIL_LABELS = ['personal', 'work', 'other']
@@ -73,6 +73,37 @@ export const BUILTIN_TYPES: EntityType[] = [
       { key: 'completedAt', label: 'Completed at', type: 'text', system: true },
       { key: 'start', label: 'Scheduled start', type: 'text', system: true },
       { key: 'duration', label: 'Duration (min)', type: 'number', system: true },
+    ],
+  },
+]
+
+/**
+ * Starter event kinds (fixed IDs, so every device starts with the same ones). Edit or delete freely.
+ */
+export const STARTER_KINDS: EventKind[] = [
+  {
+    id: 'kind-workout',
+    name: 'Workout',
+    icon: '🏋️',
+    color: '#1f8a5c',
+    outcome: 'required',
+    fields: [
+      { key: 'activity', label: 'Activity', type: 'select', options: ['Run', 'Lift', 'Swim', 'Bike', 'Walk', 'Other'] },
+      { key: 'distance', label: 'Distance (mi)', type: 'number' },
+    ],
+  },
+  { id: 'kind-together', name: 'Time together', icon: '☕', color: '#d1702f', outcome: 'auto', fields: [] },
+  {
+    id: 'kind-food',
+    name: 'Food log',
+    icon: '🍽️',
+    color: '#c9a227',
+    outcome: 'log',
+    fields: [
+      { key: 'calories', label: 'Calories', type: 'number' },
+      { key: 'protein', label: 'Protein (g)', type: 'number' },
+      { key: 'carbs', label: 'Carbs (g)', type: 'number' },
+      { key: 'fat', label: 'Fat (g)', type: 'number' },
     ],
   },
 ]
@@ -236,13 +267,15 @@ export function demoData(): DemoData {
   })
 
   const events: CalEvent[] = [
-    ev('Pickup basketball with Sam', at(-9, 18), at(-9, 20), [sam.id], { location: 'Rec center' }),
-    ev('Lunch with Jordan', at(-2, 12), at(-2, 13), [jordan.id], { location: 'Thai Garden' }),
-    ev('Morning run', at(0, 6, 30), at(0, 7, 15), [goalRun.id]),
+    ev('Pickup basketball with Sam', at(-9, 18), at(-9, 20), [sam.id], { location: 'Rec center', kind: 'kind-together' }),
+    ev('Lunch with Jordan', at(-2, 12), at(-2, 13), [jordan.id], { location: 'Thai Garden', kind: 'kind-together', outcome: 'cancelled', outcomeBy: 'them', outcomeNote: 'Sick kid' }),
+    ev('Run', at(-3, 6, 30), at(-3, 7, 15), [goalRun.id], { kind: 'kind-workout', fields: { activity: 'Run', distance: 3.1 }, outcome: 'happened' }),
+    ev('Lift', at(-1, 17, 30), at(-1, 18, 30), [], { kind: 'kind-workout', fields: { activity: 'Lift' } }),
+    ev('Morning run', at(0, 6, 30), at(0, 7, 15), [goalRun.id], { kind: 'kind-workout', fields: { activity: 'Run' } }),
     ev('Deep work: website', at(0, 9), at(0, 11, 30), [website.id, goalSite.id]),
-    ev('Coffee with Sam', at(0, 15), at(0, 16), [sam.id], { location: 'Blue Door Café', description: 'Ask about the job interviews.' }),
+    ev('Coffee with Sam', at(0, 15), at(0, 16), [sam.id], { location: 'Blue Door Café', description: 'Ask about the job interviews.', kind: 'kind-together' }),
     ev('Team standup', at(0, 10), at(0, 10, 30), [jordan.id]),
-    ev('Dinner at Grandma’s', at(2, 18), at(2, 20), [grandma.id]),
+    ev('Dinner at Grandma’s', at(2, 18), at(2, 20), [grandma.id], { kind: 'kind-together' }),
   ]
 
   const goalLogs: GoalLog[] = []

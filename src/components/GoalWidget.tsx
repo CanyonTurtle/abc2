@@ -10,9 +10,10 @@ export function useGoalStats(goal: Entity) {
   const events = useStore((s) => s.events)
   const entities = useStore((s) => s.entities)
   const goalLogs = useStore((s) => s.goalLogs)
+  const eventKinds = useStore((s) => s.eventKinds)
   return useMemo(
-    () => goalStats(goal, { links, events, entities, goalLogs }),
-    [goal, links, events, entities, goalLogs],
+    () => goalStats(goal, { links, events, entities, goalLogs, eventKinds }),
+    [goal, links, events, entities, goalLogs, eventKinds],
   )
 }
 
