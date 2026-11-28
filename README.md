@@ -23,6 +23,11 @@ linked records, linked tasks, and a timeline of every past/upcoming calendar eve
   Task: due, priority; Project: status, due date). They're defined in code and can't be renamed, retyped or deleted,
   only hidden or reordered, so app updates can evolve them. You can add your own fields to any type (e.g. *Discord*
   on Person).
+- **Important dates** — Person has a 🔒 *Important dates* list (💍 Anniversary, ✨ First met…), and any type can add a
+  *Dates (yearly)* field. Like birthdays, they come round every year: they show in the planner's all-day row and
+  *Coming up*, in planning sessions ("Birthdays & special days"), in "anniversary within" filters, and as yearly
+  all-day calendar entries with a reminder the day before (Settings → Default reminders to turn off). The year is
+  optional; when known it counts ("11 years", "turns 36").
 - **List fields** — ordered, labeled entries (`[{ label: 'mobile', value: '…' }]`): phones, emails, or any labeled
   list. The first entry is the preferred one; a person's page offers Call / Text / Email for it.
 - **Entities** — records of a type. Each can have its own emoji and color (tap the icon on its page); otherwise it uses its type's. That look follows it everywhere: planner events/tasks linked to it, the Library, tags/chips and goal widgets.

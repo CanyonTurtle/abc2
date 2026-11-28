@@ -1,11 +1,12 @@
 import { useId } from 'react'
-import { asList, entryHref } from '../lib/fields'
+import { asList, entryHref, NO_YEAR } from '../lib/fields'
 import type { FieldDef, ListEntry } from '../types'
 
 const DEFAULT_LABELS: Record<string, string[]> = {
   phones: ['mobile', 'home', 'work', 'other'],
   emails: ['personal', 'work', 'other'],
   list: [],
+  dates: ['💍 Anniversary', '✨ First met', '🏡 Moved in', '🎓 Graduation', '🕯️ Remembrance'],
 }
 
 /**
@@ -18,7 +19,7 @@ export function ListInput({ def, value, onChange }: { def: FieldDef; value: unkn
   const labels = def.labels ?? DEFAULT_LABELS[def.type] ?? []
   const set = (next: ListEntry[]) => onChange(next)
   const patch = (i: number, p: Partial<ListEntry>) => set(items.map((x, j) => (j === i ? { ...x, ...p } : x)))
-  const kind = def.type === 'phones' ? 'tel' : def.type === 'emails' ? 'email' : 'text'
+  const kind = def.type === 'phones' ? 'tel' : def.type === 'emails' ? 'email' : def.type === 'dates' ? 'date' : 'text'
   return (
     <div className="list-input">
       <datalist id={listId}>
@@ -37,11 +38,11 @@ export function ListInput({ def, value, onChange }: { def: FieldDef; value: unkn
             onChange={(e) => patch(i, { label: e.target.value })}
           />
           <input
-            className="li-value"
             type={kind}
             inputMode={kind === 'tel' ? 'tel' : undefined}
             value={x.value}
             placeholder={kind === 'tel' ? 'Number' : kind === 'email' ? 'Email' : 'Value'}
+            className={'li-value' + (kind === 'date' ? ' li-date' : '')}
             aria-label={`${def.label} ${i + 1}`}
             onChange={(e) => patch(i, { value: e.target.value })}
           />
@@ -81,6 +82,7 @@ export function ListDisplay({ def, value }: { def: FieldDef; value: unknown }) {
   return (
     <ul className="list-display">
       {items.map((x, i) => {
+        if (def.type === 'dates') return <DateEntry key={i} label={x.label} value={x.value} />
         const href = entryHref(def.type, x.value)
         return (
           <li key={i}>
@@ -130,5 +132,26 @@ export function ReachButtons({ fields, defs }: { fields: Record<string, unknown>
         </a>
       )}
     </div>
+  )
+}
+
+/** "💍 Wedding anniversary · Jun 20, 2015 · 11 years (in 3 weeks)" */
+function DateEntry({ label, value }: { label: string; value: string }) {
+  if (!/^\d{4}-\d{2}-\d{2}/.test(value)) return <li>{label}</li>
+  const d = new Date(value.slice(0, 10) + 'T12:00:00')
+  const noYear = value.startsWith(NO_YEAR)
+  const today = new Date()
+  let next = new Date(today.getFullYear(), d.getMonth(), d.getDate())
+  if (next < new Date(today.getFullYear(), today.getMonth(), today.getDate())) next = new Date(today.getFullYear() + 1, d.getMonth(), d.getDate())
+  const years = noYear ? 0 : next.getFullYear() - d.getFullYear()
+  const days = Math.round((next.getTime() - new Date(today.getFullYear(), today.getMonth(), today.getDate()).getTime()) / 864e5)
+  return (
+    <li>
+      <span className="muted small">{label}</span>
+      <span>
+        {d.toLocaleDateString(undefined, { month: 'short', day: 'numeric', ...(noYear ? {} : { year: 'numeric' }) })}
+        {days <= 30 && <span className="muted small"> · {days === 0 ? 'today' : `in ${days} day${days === 1 ? '' : 's'}`}{years > 0 ? ` (${years} years)` : ''}</span>}
+      </span>
+    </li>
   )
 }

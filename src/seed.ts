@@ -4,6 +4,7 @@ import type { CalEvent, Entity, EntityType, EventKind, GoalLog, Link, Note, Save
 
 const PHONE_LABELS = ['mobile', 'home', 'work', 'other']
 const EMAIL_LABELS = ['personal', 'work', 'other']
+const DATE_LABELS = ['💍 Anniversary', '✨ First met', '🏡 Moved in', '🎓 Graduation', '🕯️ Remembrance']
 
 /**
  * Built-in types. `core` fields are part of the data model (the app relies on them, imports fill
@@ -22,6 +23,7 @@ export const BUILTIN_TYPES: EntityType[] = [
       { key: 'phones', label: 'Phone', type: 'phones', labels: PHONE_LABELS, core: true, hint: 'Call and text buttons; matching when importing contacts' },
       { key: 'emails', label: 'Email', type: 'emails', labels: EMAIL_LABELS, core: true, hint: 'Email button; matching when importing contacts' },
       { key: 'birthday', label: 'Birthday', type: 'date', core: true, hint: 'Upcoming birthdays on the planner and in calendar reminders' },
+      { key: 'dates', label: 'Important dates', type: 'dates', labels: DATE_LABELS, core: true, hint: 'Anniversaries and other yearly days: planner, coming up, planning sessions and calendar reminders' },
       { key: 'address', label: 'Address', type: 'longtext', core: true, hint: 'Filled in by contact imports' },
       { key: 'company', label: 'Company', type: 'text', core: true, hint: 'Filled in by contact imports' },
       { key: 'relationship', label: 'Relationship', type: 'select', options: ['Friend', 'Family', 'Colleague', 'Client', 'Neighbor', 'Other'] },
@@ -162,7 +164,11 @@ export function demoData(): DemoData {
     emails: [{ label: 'work', value: 'jordan@example.com' }],
     howWeMet: 'Started on the same team in 2023.',
   })
-  const grandma = ent('person', 'Grandma Ruth', { relationship: 'Family', phones: [{ label: 'home', value: '555-0199' }] })
+  const grandma = ent('person', 'Grandma Ruth', {
+    relationship: 'Family',
+    phones: [{ label: 'home', value: '555-0199' }],
+    dates: [{ label: '💍 Wedding anniversary', value: `1962-${format(addDays(today, 9), 'MM-dd')}` }],
+  })
 
   const website = ent('project', 'Personal website', {
     status: 'Active',

@@ -362,6 +362,8 @@ function countIn(s: Data, spaceId: string) {
 function RemindersCard() {
   const notify = useStore((s) => s.notify)
   const setNotify = useStore((s) => s.setNotify)
+  const calExport = useStore((s) => s.calExport)
+  const setCalExport = useStore((s) => s.setCalExport)
   return (
     <section className="card">
       <h3>
@@ -384,6 +386,14 @@ function RemindersCard() {
       <label className="check">
         <input type="checkbox" checked={notify.showDetails} onChange={(e) => setNotify({ showDetails: e.target.checked })} />
         Put pinned notes &amp; birthdays in calendar event details
+      </label>
+      <label className="check">
+        <input
+          type="checkbox"
+          checked={calExport.occasions !== false}
+          onChange={(e) => setCalExport({ occasions: e.target.checked })}
+        />
+        Put birthdays &amp; important dates on the calendar (reminder the day before)
       </label>
     </section>
   )

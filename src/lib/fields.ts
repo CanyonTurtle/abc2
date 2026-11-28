@@ -2,7 +2,7 @@ import { BUILTIN_TYPES } from '../seed'
 import type { Entity, EntityType, FieldDef, FieldValue, ListEntry } from '../types'
 
 /** Field types that hold an ordered, labeled list. */
-export const LIST_TYPES = new Set(['phones', 'emails', 'list'])
+export const LIST_TYPES = new Set(['phones', 'emails', 'list', 'dates'])
 export const isListType = (t: string) => LIST_TYPES.has(t)
 
 export const asList = (v: FieldValue): ListEntry[] => (Array.isArray(v) ? v.filter((x) => x && typeof x.value === 'string') : [])

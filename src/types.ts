@@ -12,6 +12,8 @@ export type FieldType =
   | 'phones'
   | 'emails'
   | 'list'
+  /** labeled dates that come round every year (anniversaries…) */
+  | 'dates'
 
 export interface FieldDef {
   key: string
@@ -271,6 +273,8 @@ export interface CalExportState {
   off?: boolean
   daysAhead: number
   includeTasks: boolean
+  /** birthdays & important dates as yearly all-day calendar entries (default on) */
+  occasions?: boolean
   lastAt: string | null
   items: Record<string, { h: string; seq: number; start: string; title: string }>
 }

@@ -130,6 +130,15 @@ export const OPS: Record<FilterField['type'], { op: CondOp; label: string; needs
       { op: 'notEmpty', label: 'is set' },
       { op: 'empty', label: 'is not set' },
     ],
+    dates: [
+      { op: 'nextDays', label: 'in the next … days', needs: 'days' },
+      { op: 'pastDays', label: 'in the past … days', needs: 'days' },
+      { op: 'yearlyWithin', label: 'anniversary within … days', needs: 'days' },
+      { op: 'before', label: 'before', needs: 'date' },
+      { op: 'after', label: 'after', needs: 'date' },
+      { op: 'notEmpty', label: 'is set' },
+      { op: 'empty', label: 'is not set' },
+    ],
     checkbox: [
       { op: 'checked', label: 'is checked' },
       { op: 'unchecked', label: 'is not checked' },
@@ -153,8 +162,8 @@ const blank = (v: unknown) =>
   v === null || v === undefined || v === '' || v === false || (Array.isArray(v) && !v.some((x) => x?.value?.trim()))
 
 export function testCondition(e: Entity, c: Condition, ctx: FilterCtx): boolean {
-  const n = Number(c.value)
   if (c.field === '_lastContact') {
+    const n = Number(c.value)
     const last = ctx.lastContact.get(e.id)
     const days = last === undefined ? Infinity : (ctx.now - last) / 86400000
     if (c.op === 'olderThan') return days > n
@@ -162,6 +171,14 @@ export function testCondition(e: Entity, c: Condition, ctx: FilterCtx): boolean 
     return true
   }
   const v = fieldValue(e, c.field, ctx)
+  // date conditions on a list of dates: true if any entry matches
+  if (Array.isArray(v) && !['empty', 'notEmpty', 'contains', 'is', 'isNot'].includes(c.op))
+    return v.some((x) => testValue(x?.value, c, ctx))
+  return testValue(v, c, ctx)
+}
+
+function testValue(v: unknown, c: Condition, ctx: FilterCtx): boolean {
+  const n = Number(c.value)
   const s = blank(v) ? '' : Array.isArray(v) ? fieldText(v) : String(v)
   // list fields (phones, emails…): match any entry; phone numbers also match ignoring formatting
   if (Array.isArray(v) && (c.op === 'contains' || c.op === 'is')) {

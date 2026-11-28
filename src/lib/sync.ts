@@ -139,7 +139,9 @@ function inSpace(s: Data, calUid: string, spaceId: string) {
       ? s.events.find((e) => e.id === id)
       : kind === 'routine'
         ? s.routines.find((x) => x.id === id.split('~')[0])
-        : s.entities.find((e) => e.id === id)
+        : kind === 'occasion'
+          ? s.entities.find((e) => e.id === id.split('~')[0])
+          : s.entities.find((e) => e.id === id)
   return !!r && spaceOf(r) === spaceId
 }
 

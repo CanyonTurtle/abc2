@@ -1,7 +1,8 @@
-import { addDays, addMonths, differenceInCalendarDays, format, isLeapYear, parseISO, setYear, startOfDay } from 'date-fns'
+import { addDays, addMonths, differenceInCalendarDays, format, parseISO, startOfDay } from 'date-fns'
 import type { Data } from '../store'
 import type { CalEvent, Cadence, Entity, PlanSession, ReviewSource, Routine, RoutineStep } from '../types'
 import { eventStatus } from './outcomes'
+import { upcomingOccasions, whenLabel, yearsLabel } from './occasions'
 import { buildCtx, matchesFilter, sortEntities } from './views'
 
 const WEEKDAYS = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday']
@@ -80,7 +81,7 @@ export interface ReviewItem {
 export const SOURCES: { type: ReviewSource['type']; label: string; days?: number }[] = [
   { type: 'awaiting', label: 'Events waiting for “did it happen?”' },
   { type: 'openTasks', label: 'Open tasks: overdue or undated (carry forward)' },
-  { type: 'birthdays', label: 'Upcoming birthdays', days: 21 },
+  { type: 'birthdays', label: 'Birthdays & special days', days: 21 },
   { type: 'noContact', label: 'People you haven’t seen in a while', days: 30 },
   { type: 'upcoming', label: 'Coming up on the calendar', days: 7 },
   { type: 'deadlines', label: 'Project deadlines', days: 30 },
@@ -92,7 +93,7 @@ export function describeSource(src: ReviewSource, s: Pick<Data, 'views'>): strin
     case 'view':
       return `View: ${s.views.find((v) => v.id === src.viewId)?.name ?? '(deleted view)'}`
     case 'birthdays':
-      return `Birthdays in the next ${src.days} days`
+      return `Birthdays & special days, next ${src.days} days`
     case 'noContact':
       return `Not seen in ${src.days}+ days`
     case 'openTasks':
@@ -119,23 +120,15 @@ export function reviewItems(src: ReviewSource, s: Data, now = new Date()): Revie
       const list = sortEntities(s.entities.filter((e) => matchesFilter(e, v.filter, ctx)), v.filter.sort, ctx)
       return list.slice(0, 50).map((e) => ({ id: e.id, label: e.title, entity: e }))
     }
-    case 'birthdays': {
-      const out: (ReviewItem & { n: number })[] = []
-      for (const e of people) {
-        const b = typeof e.fields.birthday === 'string' ? e.fields.birthday : ''
-        if (b.length < 10) continue
-        let d = parseISO(b)
-        if (b.slice(5, 10) === '02-29' && !isLeapYear(today)) d = parseISO(`${b.slice(0, 4)}-02-28`)
-        let next = setYear(d, today.getFullYear())
-        if (next < today) next = setYear(d, today.getFullYear() + 1)
-        const n = differenceInCalendarDays(next, today)
-        if (n > src.days) continue
-        const year = Number(b.slice(0, 4))
-        const age = year > 1604 ? next.getFullYear() - year : 0
-        out.push({ id: e.id, label: e.title, icon: '🎂', sub: `${daysWord(n)} · ${format(next, 'EEE MMM d')}${age ? ` · turns ${age}` : ''}`, entity: e, n })
-      }
-      return out.sort((a, b) => a.n - b.n)
-    }
+    case 'birthdays':
+      // birthdays and important dates (anniversaries…)
+      return upcomingOccasions(s.entities, s.types, today, src.days).map((o) => ({
+        id: o.key,
+        label: o.entity.title,
+        icon: o.icon,
+        sub: `${o.birthday ? 'birthday' : o.text} ${whenLabel(o)}${yearsLabel(o) ? ` · ${yearsLabel(o)}` : ''}`,
+        entity: o.entity,
+      }))
     case 'noContact': {
       const ctx = buildCtx(s)
       const cutoff = now.getTime() - src.days * 864e5
@@ -211,7 +204,7 @@ export const TEMPLATES: RoutineTemplate[] = [
       step('reflect', 'How did last week go?', 'Wins, misses, and anything you learned about how you work best.'),
       step('review', 'Did these happen?', 'Record what happened so your goals and case files stay honest.', { source: { type: 'awaiting' } }),
       step('review', 'Carry forward', 'For each open task: do it this week (give it a day), drop it, or keep it for later.', { source: { type: 'openTasks' } }),
-      step('review', 'Birthdays coming up', 'Gift? Card? Plans? Add a task now so it doesn’t sneak up on you.', { source: { type: 'birthdays', days: 21 } }),
+      step('review', 'Birthdays & special days', 'Gift? Card? Plans? Add a task now so it doesn’t sneak up on you.', { source: { type: 'birthdays', days: 21 } }),
       step('review', 'Reach out', 'Who would you like to connect with this week? Schedule time or add a task to reach out.', {
         source: { type: 'noContact', days: 30 },
       }),

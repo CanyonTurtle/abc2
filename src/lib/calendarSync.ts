@@ -1,10 +1,11 @@
-import { addDays, differenceInCalendarDays, format, parseISO, setYear, startOfDay } from 'date-fns'
+import { addDays, format, parseISO, startOfDay } from 'date-fns'
 import { linkedIds, lookOf, spaceOf, type Data } from '../store'
 import type { CalEvent, Entity, EventKind } from '../types'
 import { deepLink } from './deeplink'
 import { fieldText } from './fields'
 import { kindOf } from './outcomes'
 import { occurrences } from './routines'
+import { upcomingOccasions, yearsLabel } from './occasions'
 import { buildCalendar, hash, veventLines, type IcsAlarm, type IcsEvent } from './ics'
 
 /** One item as it would be written to the calendar, plus its fingerprint. */
@@ -72,12 +73,9 @@ export function exportItems(s: Data, now = new Date(), space?: string): ExportIt
     for (const e of linked.slice(0, 3)) {
       const pinned = notes.filter((n) => n.entityId === e.id && n.pinned)
       for (const n of pinned.slice(0, 2)) lines.push(`📌 ${e.title}: ${n.text}`)
-      if (e.fields.birthday) {
-        const b = parseISO(String(e.fields.birthday))
-        let next = setYear(b, at.getFullYear())
-        if (differenceInCalendarDays(next, at) < 0) next = setYear(b, at.getFullYear() + 1)
-        const days = differenceInCalendarDays(next, at)
-        if (days <= 14) lines.push(`🎂 ${e.title}'s birthday ${days === 0 ? 'is today' : `in ${days} day${days === 1 ? '' : 's'}`}`)
+      for (const o of upcomingOccasions([e], s.types, at, 14)) {
+        const what = o.birthday ? `${e.title}'s birthday` : `${o.text} (${e.title})`
+        lines.push(`${o.icon} ${what} ${o.days === 0 ? 'is today' : `in ${o.days} day${o.days === 1 ? '' : 's'}`}`)
       }
     }
     return lines
@@ -192,6 +190,36 @@ export function exportItems(s: Data, now = new Date(), space?: string): ExportIt
       )
     }
 
+  // birthdays and important dates: an all-day entry each year, reminding the day before
+  if (s.calExport.occasions !== false) {
+    const subjects = s.entities.filter((e) => !space || spaceOf(e) === space)
+    for (const o of upcomingOccasions(subjects, s.types, from, s.calExport.daysAhead)) {
+      const e = o.entity
+      const y = yearsLabel(o)
+      const title = o.birthday ? `🎂 ${e.title}'s birthday${y ? ` (${y})` : ''}` : `${o.icon} ${o.text} · ${e.title}${y ? ` (${y})` : ''}`
+      const link = deepLink(`/entities/${encodeURIComponent(e.id)}`, title)
+      const pinned = s.notify.showDetails ? notes.filter((n) => n.entityId === e.id && n.pinned).slice(0, 3).map((n) => `📌 ${n.text}`) : []
+      push(
+        'event',
+        {
+          uid: `occasion-${o.key}~${format(o.next, 'yyyy')}@casebook`,
+          sequence: 0,
+          title,
+          start: o.next,
+          end: o.next,
+          allDay: true,
+          transparent: true,
+          description: [...pinned, ...(pinned.length ? [''] : []), `Open in Casebook: ${link}`].join('\n'),
+          url: link,
+          alarms: [allDayAlarm(o.next, 0, title)],
+        },
+        o.icon,
+        title,
+        lookOf(s.types, e).color,
+      )
+    }
+  }
+
   // planning routines: one entry per occurrence, opening the session
   for (const r of s.routines ?? []) {
     if (!r.calendar || (space && spaceOf(r) !== space)) continue
@@ -242,6 +270,12 @@ export function stillExists(s: Data, uid: string) {
   const id = rest.replace(/@casebook$/, '')
   if (kind === 'event') return s.events.some((e) => e.id === id)
   if (kind === 'routine') return s.routines.some((r) => r.id === id.split('~')[0] && r.calendar)
+  if (kind === 'occasion') {
+    // entity~label~MM-DD~year: still there if that date is still on the record
+    const [eid, label, md] = id.split('~')
+    const e = s.entities.find((x) => x.id === eid)
+    return s.calExport.occasions !== false && !!e && upcomingOccasions([e], s.types, new Date(), 366).some((o) => o.key === `${eid}~${label}~${md}`)
+  }
   const t = s.entities.find((e) => e.id === id)
   return !!t && (!!t.fields.start || !!t.fields.due)
 }

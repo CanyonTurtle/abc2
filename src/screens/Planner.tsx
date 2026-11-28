@@ -6,10 +6,8 @@ import {
   isSameDay,
   isToday,
   parseISO,
-  setYear,
   startOfDay,
   startOfWeek,
-  isLeapYear,
 } from 'date-fns'
 import {
   useEffect,
@@ -40,6 +38,7 @@ import { WEEK_OPTS } from '../lib/goals'
 import { linkedIds, lookOf, typeOf, useStore } from '../store'
 import { eventStatus, kindOf, OUTCOME_LABEL, OUTCOME_MARK } from '../lib/outcomes'
 import { routineState } from '../lib/routines'
+import { upcomingOccasions, yearsLabel } from '../lib/occasions'
 import type { CalEvent, Entity } from '../types'
 
 const HOUR_PX = 52
@@ -187,23 +186,14 @@ export function Planner() {
 
   const allDay = items.filter((i) => i.event?.allDay)
   // birthdays show up automatically, unless there's already an all-day birthday event for that person
-  const birthdays = useMemo(() => {
-    const md = format(day, 'MM-dd')
-    const leapless = md === '02-28' && !isLeapYear(day) // Feb 29 birthdays show on the 28th
-    return entities
-      .filter((e) => {
-        const b = typeof e.fields.birthday === 'string' ? e.fields.birthday : ''
-        if (e.typeId !== 'person' || b.length < 10) return false
-        const bmd = b.slice(5, 10)
-        if (bmd !== md && !(leapless && bmd === '02-29')) return false
-        return !allDay.some((i) => i.event?.entityIds.includes(e.id) && /birthday/i.test(i.title))
-      })
-      .map((e) => {
-        const year = Number(e.fields.birthday!.toString().slice(0, 4))
-        const age = year > 1604 && year < day.getFullYear() ? day.getFullYear() - year : null
-        return { e, age }
-      })
-  }, [entities, day, allDay])
+  // birthdays and important dates show up on their day, unless there's already an all-day event for it
+  const birthdays = useMemo(
+    () =>
+      upcomingOccasions(entities, types, day, 0).filter(
+        (o) => !allDay.some((i) => i.event?.entityIds.includes(o.entity.id) && i.title.toLowerCase().includes(o.text.toLowerCase())),
+      ),
+    [entities, types, day, allDay],
+  )
   const timed = useMemo(
     () =>
       layout(
@@ -484,10 +474,10 @@ export function Planner() {
         <section className="timeline-card card">
           {allDay.length + birthdays.length > 0 && (
             <div className="all-day">
-              {birthdays.map(({ e, age }) => (
-                <Link key={'bd:' + e.id} className="all-day-ev birthday" to={`/entities/${e.id}`} style={{ '--c': lookOf(types, e).color } as CSSProperties}>
-                  🎂 {e.title}
-                  {age ? <span className="muted"> · turns {age}</span> : null}
+              {birthdays.map((o) => (
+                <Link key={'oc:' + o.key} className="all-day-ev birthday" to={`/entities/${o.entity.id}`} style={{ '--c': lookOf(types, o.entity).color } as CSSProperties}>
+                  {o.icon} {o.birthday ? o.entity.title : `${o.text} · ${o.entity.title}`}
+                  {yearsLabel(o) ? <span className="muted"> · {yearsLabel(o)}</span> : null}
                 </Link>
               ))}
               {allDay.map((it) => (
@@ -739,14 +729,9 @@ function ComingUp({ day }: { day: Date }) {
   const entities = useStore((s) => s.entities)
   const types = useStore((s) => s.types)
   const items: { e: Entity; label: string; days: number }[] = []
+  for (const o of upcomingOccasions(entities, types, day, 30))
+    items.push({ e: o.entity, label: `${o.icon} ${o.birthday ? 'Birthday' : o.text}${yearsLabel(o) ? ` (${yearsLabel(o)})` : ''}`, days: o.days })
   for (const e of entities) {
-    if (e.typeId === 'person' && e.fields.birthday) {
-      const b = parseISO(String(e.fields.birthday))
-      let next = setYear(b, day.getFullYear())
-      if (differenceInCalendarDays(next, day) < 0) next = setYear(b, day.getFullYear() + 1)
-      const days = differenceInCalendarDays(next, day)
-      if (days <= 30) items.push({ e, label: '🎂 Birthday', days })
-    }
     if (e.typeId === 'project' && e.fields.dueDate && e.fields.status !== 'Done') {
       const days = differenceInCalendarDays(parseISO(String(e.fields.dueDate)), day)
       if (days >= 0 && days <= 30) items.push({ e, label: '📁 Due', days })
