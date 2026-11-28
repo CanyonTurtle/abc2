@@ -17,20 +17,30 @@ linked records, linked tasks, and a timeline of every past/upcoming calendar eve
 ## Data model
 
 - **Entity types** — built-in `Person`, `Project`, `Goal`, `Task`, plus custom types with your own fields
-  (text, number, date, choice, checkbox, phone, email, link). Manage them from Search → *Manage types*.
-- **Entities** — records of a type. Each can have its own emoji and color (tap the icon on its page); otherwise it uses its type's. That look follows it everywhere: planner events/tasks linked to it, search results, tags/chips and goal widgets.
+  (text, number, date, choice, checkbox, phone, email, link). Manage them from Library → *Manage types*.
+- **Entities** — records of a type. Each can have its own emoji and color (tap the icon on its page); otherwise it uses its type's. That look follows it everywhere: planner events/tasks linked to it, the Library, tags/chips and goal widgets.
 - **Links** — undirected many-to-many links between any two entities (e.g. a task ↔ a friend).
 - **Calendar events** — many-to-many linked to entities via `entityIds`; that's what builds each entity's timeline.
 - **Saved views** — a named filter (types + conditions matched all/any + linked-to + sort) with an emoji and color. The chip bar order and hidden chips are saved too.
-- **Notes** — timestamped, pinnable notes on any entity.
+- **Notes** — timestamped, pinnable notes on any entity. Each day can also have a "plan for the day" note.
 - **Tasks on the calendar** — a task can carry a time slot (`start` + `duration`), which puts it on the day timeline next to events; without one it's an "any time" task for its due day.
 - **Goals** measure progress per day / week / month / total from one of:
   - *manual check-ins* (e.g. miles run),
   - *calendar events* linked to the goal **or to anything linked to the goal** (link "Connect with friends" to your friends and every hangout counts),
   - *completed tasks* linked to the goal.
 
-Data lives in the browser's `localStorage` (no server). Use **Data → Export** to back up or move devices.
-First launch loads demo data; **Data → Start fresh** clears it.
+- **Spaces** — every record (entity, event, note, link, check-in, day note) belongs to one space: *This device*
+  or a Google account (see below). A link between records in different spaces is stored in the more private one.
+  Types and saved views aren't tied to a space; they go to every space so all devices share them.
+- **Sync metadata** — each record carries `updatedAt` (and `space`); deleted records leave a tombstone
+  (`deleted`, keyed `collection:id`) so the deletion syncs instead of the record coming back.
+
+**Where it's stored.** Each device keeps a full working copy in the browser's `localStorage`, so the app works
+offline and opens instantly. Records in a Google space also sync, through one JSON file per space in that
+account's Google Drive, and its events and tasks sync both ways with that account's Casebook calendar. There's no
+Casebook server: the browser talks to Google directly. Records in *This device* never leave it; **Data → Export**
+backs up everything as a file. First launch loads demo data; **Data → Start fresh** clears it (and when you add a
+Google account you're offered to remove it).
 
 ## Spaces: sync across devices and share with family
 
@@ -91,7 +101,8 @@ Casebook is a **mobile-first PWA**. Open it on your phone and use *Add to Home S
 Home Screen; Android Chrome: the install prompt / menu → Install app). It then launches full-screen like a native app.
 
 - A service worker (Workbox, via `vite-plugin-pwa`) precaches the whole app shell, so it opens with no connection.
-- All data is local, so everything — adding events, tasks, notes, goal check-ins — works offline.
+- Every device keeps a full local copy, so everything (adding events, tasks, notes, goal check-ins) works
+  offline; changes sync to Google when you're back online.
 - The app asks the browser for *persistent storage* so your data isn't evicted.
 - When a new version is deployed you get a "new version available · Reload" prompt instead of a surprise reload.
 
