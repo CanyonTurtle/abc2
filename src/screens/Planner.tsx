@@ -10,7 +10,7 @@ import {
   startOfDay,
   startOfWeek,
 } from 'date-fns'
-import { useEffect, useMemo, useRef, useState, type MouseEvent } from 'react'
+import { useEffect, useMemo, useRef, useState, type MouseEvent, type TouchEvent } from 'react'
 import { Link, useSearchParams } from 'react-router-dom'
 import { EventEditor, newEventDraft } from '../components/EventEditor'
 import { useGoalStats } from '../components/GoalWidget'
@@ -117,14 +117,34 @@ export function Planner() {
 
   const entityById = (id: string) => entities.find((x) => x.id === id)
 
+  const [tab, setTab] = useState<'schedule' | 'day'>('schedule')
+  const openTasks = entities.filter(
+    (t) => t.typeId === 'task' && !t.fields.done && t.fields.due && (t.fields.due === dayKey || (isToday(day) && String(t.fields.due) < dayKey)),
+  ).length
+
+  // swipe horizontally to move between days
+  const touch = useRef<{ x: number; y: number } | null>(null)
+  const onTouchStart = (e: TouchEvent) => {
+    const t = e.touches[0]
+    touch.current = { x: t.clientX, y: t.clientY }
+  }
+  const onTouchEnd = (e: TouchEvent) => {
+    if (!touch.current) return
+    const t = e.changedTouches[0]
+    const dx = t.clientX - touch.current.x
+    const dy = t.clientY - touch.current.y
+    touch.current = null
+    if (Math.abs(dx) > 70 && Math.abs(dx) > Math.abs(dy) * 2) setDay(addDays(day, dx < 0 ? 1 : -1))
+  }
+
   return (
     <div className="screen planner">
-      <header className="screen-head">
-        <div>
+      <header className="planner-head">
+        <div className="planner-title">
           <h1>{format(day, 'EEEE')}</h1>
           <div className="muted">{format(day, 'MMMM d, yyyy')}</div>
         </div>
-        <div className="row">
+        <div className="planner-controls">
           <button className="btn ghost" onClick={() => setDay(addDays(day, -1))} aria-label="Previous day">
             ‹
           </button>
@@ -134,14 +154,20 @@ export function Planner() {
           <button className="btn ghost" onClick={() => setDay(addDays(day, 1))} aria-label="Next day">
             ›
           </button>
-          <input
-            type="date"
-            className="date-jump"
-            value={dayKey}
-            onChange={(e) => e.target.value && setDay(parseISO(e.target.value))}
-          />
+          <label className="date-jump btn" title="Jump to date">
+            <span aria-hidden>📅</span>
+            <span className="date-jump-text">{format(day, 'MMM d, yyyy')}</span>
+            <input
+              type="date"
+              aria-label="Jump to date"
+              value={dayKey}
+              onChange={(e) => e.target.value && setDay(parseISO(e.target.value))}
+            />
+          </label>
+          <span className="spacer" />
           <button
             className="btn primary"
+            aria-label="New event"
             onClick={() => {
               const start = new Date(day)
               const h = isToday(day) ? new Date().getHours() + 1 : 9
@@ -172,7 +198,18 @@ export function Planner() {
         ))}
       </div>
 
-      <div className="planner-body">
+      <div className="seg" role="tablist">
+        <button role="tab" aria-selected={tab === 'schedule'} className={tab === 'schedule' ? 'sel' : ''} onClick={() => setTab('schedule')}>
+          Schedule
+          {dayEvents.length > 0 && <span className="badge">{dayEvents.length}</span>}
+        </button>
+        <button role="tab" aria-selected={tab === 'day'} className={tab === 'day' ? 'sel' : ''} onClick={() => setTab('day')}>
+          Tasks &amp; plan
+          {openTasks > 0 && <span className="badge">{openTasks}</span>}
+        </button>
+      </div>
+
+      <div className="planner-body" data-tab={tab} onTouchStart={onTouchStart} onTouchEnd={onTouchEnd}>
         <section className="timeline-card card">
           {allDay.length > 0 && (
             <div className="all-day">

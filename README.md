@@ -30,6 +30,25 @@ linked records, linked tasks, and a timeline of every past/upcoming calendar eve
 Data lives in the browser's `localStorage` (no server). Use **Data → Export** to back up or move devices.
 First launch loads demo data; **Data → Start fresh** clears it.
 
+## Install & offline
+
+Casebook is a **mobile-first PWA**. Open it on your phone and use *Add to Home Screen* (iOS Safari: Share → Add to
+Home Screen; Android Chrome: the install prompt / menu → Install app). It then launches full-screen like a native app.
+
+- A service worker (Workbox, via `vite-plugin-pwa`) precaches the whole app shell, so it opens with no connection.
+- All data is local, so everything — adding events, tasks, notes, goal check-ins — works offline.
+- The app asks the browser for *persistent storage* so your data isn't evicted.
+- When a new version is deployed you get a "new version available · Reload" prompt instead of a surprise reload.
+
+Layout: phones get a bottom tab bar, bottom-sheet dialogs and a Schedule / Tasks switcher on the planner (swipe
+left/right to change day); tablets get a side rail; desktops get the full sidebar with planner + tasks side by side.
+
+## Deploy (GitHub Pages)
+
+`.github/workflows/deploy.yml` builds and publishes on every push to `main` (or run it manually from the Actions tab).
+One-time setup: **Settings → Pages → Build and deployment → Source: GitHub Actions**.
+The site is served at `https://<user>.github.io/<repo>/`; the workflow sets the correct base path automatically.
+
 ## Develop
 
 ```sh

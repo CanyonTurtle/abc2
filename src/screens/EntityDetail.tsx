@@ -97,7 +97,12 @@ function Detail({ entity }: { entity: Entity }) {
                 </button>
               </h3>
               <dl className="fields">
-                {fields.map((f) => (
+                {!editing && fields.every((f) => isBlank(entity.fields[f.key])) && (
+                  <button className="link-btn" onClick={() => setEditing(true)}>
+                    ＋ Add details
+                  </button>
+                )}
+                {fields.filter((f) => editing || !isBlank(entity.fields[f.key])).map((f) => (
                   <div key={f.key} className="field-row">
                     <dt>{f.label}</dt>
                     <dd>
@@ -367,3 +372,5 @@ function GoalLogList({ goal }: { goal: Entity }) {
     </details>
   )
 }
+
+const isBlank = (v: unknown) => v === null || v === undefined || v === '' || v === false

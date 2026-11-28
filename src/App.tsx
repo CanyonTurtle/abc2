@@ -1,5 +1,6 @@
 import { useRef, useState } from 'react'
 import { HashRouter, NavLink, Navigate, Route, Routes } from 'react-router-dom'
+import { PwaStatus } from './components/PwaStatus'
 import { Modal } from './components/ui'
 import { EntityDetail } from './screens/EntityDetail'
 import { Goals } from './screens/Goals'
@@ -23,6 +24,7 @@ export default function App() {
             <Route path="*" element={<Navigate to="/" replace />} />
           </Routes>
         </main>
+        <PwaStatus />
       </div>
     </HashRouter>
   )
