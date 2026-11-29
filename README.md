@@ -167,25 +167,13 @@ Setup (once):
      7 days. Unverified is fine for personal use; you'll click through an "unverified app" notice once per account.
    - *Credentials* → your OAuth client (type *Web application*): make sure **Authorized redirect URIs** has
      `https://canyonturtle.github.io/abc2/`, and copy the **client secret**.
-2. **GitHub environment** `cloudflare` on this repo, with the [GitHub CLI](https://cli.github.com) (secrets can't
-   be read back, so they're entered again; the account ID is a variable and can be copied from mvpgc):
-   ```sh
-   R=CanyonTurtle/abc2
-   gh api -X PUT repos/$R/environments/cloudflare
-   gh variable set CLOUDFLARE_ACCOUNT_ID --env cloudflare --repo $R \
-     --body "$(gh variable get CLOUDFLARE_ACCOUNT_ID --env cloudflare --repo CanyonTurtle/mvpgc)"
-   gh secret set CLOUDFLARE_DEPLOY_TOKEN --env cloudflare --repo $R   # paste mvpgc's token, or a new "Edit Cloudflare Workers" token
-   gh secret set GOOGLE_CLIENT_SECRET --env cloudflare --repo $R      # paste the client secret
-   openssl rand -base64 32 | gh secret set SEAL_KEY --env cloudflare --repo $R
-   gh variable set GOOGLE_CLIENT_ID --repo $R --body "<your client ID>.apps.googleusercontent.com"
-   ```
-   (Or in the browser: Settings → Environments → New environment `cloudflare`, then add the same secrets and
-   variable; the account ID is on the Cloudflare dashboard's overview page.)
-3. **Deploy the Worker**: Actions → *Sign-in helper* → *Run workflow*. It checks `/v1/health` at
-   `https://casebook-auth.canyonturtle.org` when done.
-4. **Point the app at it**: `gh variable set AUTH_URL --repo $R --body https://casebook-auth.canyonturtle.org`, then
-   Actions → *Deploy to GitHub Pages* → *Run workflow*.
-5. On each phone, the next "Sign in to sync" goes through Google once (with a consent screen); after that, sign-ins
+2. **Deploy**: for now the Worker is deployed from CanyonTurtle/mvpgc, whose `cloudflare` environment holds the
+   Cloudflare credentials. Add the client secret there once as the secret `GOOGLE_CLIENT_SECRET`, then Actions →
+   *Casebook sign-in helper* → *Run workflow* (with your client ID). It tests and deploys `server/auth` from this
+   repo to `https://casebook-auth.canyonturtle.org`, creates the seal key in Cloudflare the first time (it never
+   touches GitHub, and redeploys keep it), and checks the helper answers.
+3. The app's Pages build uses that URL (`VITE_AUTH_URL`; a repository variable `AUTH_URL` overrides it).
+4. On each phone, the next "Sign in to sync" goes through Google once (with a consent screen); after that, sign-ins
    renew on their own.
 
 `npm test` in `server/auth` runs the Worker's tests (no account needed).
