@@ -3951,3 +3951,18 @@ body:has(.bulk-bar) .sync-fab {
 .menu-item.danger {
   color: var(--danger);
 }
+.vp-debug {
+  position: fixed;
+  z-index: 1000;
+  top: calc(env(safe-area-inset-top) + 2px);
+  left: 6px;
+  right: 6px;
+  margin: 0;
+  padding: 4px 8px;
+  border-radius: 8px;
+  background: rgb(0 0 0 / 0.75);
+  color: #fff;
+  font: 11px/1.35 ui-monospace, Menlo, monospace;
+  white-space: pre-wrap;
+  pointer-events: none;
+}

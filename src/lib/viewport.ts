@@ -18,6 +18,8 @@
  * bar and made the layout flutter. There, the real height comes from the screen itself (portrait or
  * landscape), and everything that spans the screen is sized from --app-h.
  */
+export const DEBUG_KEY = 'casebook-vpdebug'
+
 /** Is a text field (one that brings up the on-screen keyboard) focused? */
 function typing() {
   const el = document.activeElement
@@ -31,8 +33,21 @@ export function initViewport() {
     (nav.standalone === true || matchMedia('(display-mode: standalone)').matches) &&
     (/iP(hone|ad|od)/.test(navigator.userAgent) || (navigator.userAgent.includes('Mac') && navigator.maxTouchPoints > 1))
   root.classList.toggle('ios-standalone', iosStandalone)
+  const iPhone = /iPhone|iPod/.test(navigator.userAgent)
   const vv = window.visualViewport
   let raf = 0
+  // optional on-screen readout of what the browser reports (Settings → About), for troubleshooting
+  let debug: HTMLElement | null = null
+  try {
+    if (localStorage.getItem(DEBUG_KEY) === '1') {
+      debug = document.createElement('pre')
+      debug.className = 'vp-debug'
+      document.body.appendChild(debug)
+      setInterval(() => update(), 500)
+    }
+  } catch {
+    /* storage unavailable */
+  }
   const update = () => {
     cancelAnimationFrame(raf)
     raf = requestAnimationFrame(() => {
@@ -51,14 +66,27 @@ export function initViewport() {
       // (rather than only the visible area) must be measured against the screen too. Only while
       // typing, so iOS's short-viewport bug (a status bar's worth) is never taken for a keyboard.
       if (iosStandalone && typing()) kb = Math.max(kb, appH - vvH - vvTop)
-      const kbOpen = kb > (iosStandalone ? 150 : 80)
+      let kbOpen = kb > (iosStandalone ? 150 : 80)
+      let visible = kbOpen ? vvH : appH
+      let how = kbOpen ? 'measured' : 'none'
+      // Some iOS versions don't report the keyboard to a Home Screen app at all (nothing resizes).
+      // On iPhone, while typing, assume a typical keyboard rather than hide half the sheet behind it.
+      if (!kbOpen && iosStandalone && iPhone && typing()) {
+        const landscape = window.innerWidth > window.innerHeight
+        kb = Math.round(appH * (landscape ? 0.58 : 0.4))
+        visible = appH - kb - vvTop
+        kbOpen = true
+        how = 'assumed'
+      }
       root.style.setProperty('--app-h', `${appH}px`)
       root.style.setProperty('--gap', `${appH - reported}px`)
       root.style.setProperty('--vv-top', `${vvTop}px`)
       // with no keyboard, sheets cover the whole app (iOS may under-report the visual viewport too)
-      root.style.setProperty('--vv-height', `${kbOpen ? vvH : appH}px`)
+      root.style.setProperty('--vv-height', `${visible}px`)
       root.style.setProperty('--kb', `${kb}px`)
       root.classList.toggle('kb-open', kbOpen)
+      if (debug)
+        debug.textContent = `screen ${screen.width}×${screen.height} · inner ${window.innerWidth}×${reported}\nvv ${vv ? `${Math.round(vv.width)}×${Math.round(vvH)} top ${Math.round(vvTop)}` : 'none'} · app ${appH}\nkeyboard ${kb} (${how}) · typing ${typing()} · standalone ${iosStandalone}`
     })
   }
   // the keyboard comes and goes with focus; check again once it has finished moving

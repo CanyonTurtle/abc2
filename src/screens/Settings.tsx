@@ -1,3 +1,4 @@
+import { DEBUG_KEY } from '../lib/viewport'
 import { format, formatDistanceToNow } from 'date-fns'
 import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react'
 import { Link, useParams } from 'react-router-dom'
@@ -555,10 +556,42 @@ function AboutCard() {
   return (
     <Group title="Casebook" hint="A day planner, goal tracker and personal CRM. Works offline; syncs through your own Google accounts.">
       <AppVersion />
+      <ViewportDebugToggle />
       <a className="link-btn small" href="https://github.com/CanyonTurtle/abc2#readme" target="_blank" rel="noreferrer">
         How Casebook works (README)
       </a>
     </Group>
+  )
+}
+
+/** Show what the browser reports about the screen and keyboard (applies after a reload). */
+function ViewportDebugToggle() {
+  const read = () => {
+    try {
+      return localStorage.getItem(DEBUG_KEY) === '1'
+    } catch {
+      return false
+    }
+  }
+  const [on, setOn] = useState(read)
+  return (
+    <label className="check small">
+      <input
+        type="checkbox"
+        checked={on}
+        onChange={(e) => {
+          try {
+            if (e.target.checked) localStorage.setItem(DEBUG_KEY, '1')
+            else localStorage.removeItem(DEBUG_KEY)
+          } catch {
+            /* storage unavailable */
+          }
+          setOn(e.target.checked)
+          location.reload()
+        }}
+      />
+      Show screen &amp; keyboard readout (troubleshooting)
+    </label>
   )
 }
 
