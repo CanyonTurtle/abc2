@@ -189,12 +189,6 @@ export function Library() {
           <button className="btn ghost small" onClick={() => startSel()} disabled={!results.length}>
             Select
           </button>
-          <button className="btn ghost small" onClick={() => setImporting(true)}>
-            Import
-          </button>
-          <Link className="btn ghost small" to="/types">
-            Types
-          </Link>
           <button className="btn primary" onClick={() => setCreating(true)}>
             ＋ New
           </button>
@@ -314,6 +308,9 @@ export function Library() {
                   <button className="link-btn small" onClick={() => (setMenu(null), setEditingChips(true))}>
                     Reorder views…
                   </button>
+                  <Link className="link-btn small" to="/types">
+                    Types, event kinds &amp; tags…
+                  </Link>
                 </div>
               </>
             ) : (
@@ -440,7 +437,9 @@ export function Library() {
       )}
 
       {importing && <ImportContacts onClose={() => setImporting(false)} />}
-      {creating && <NewEntityModal defaultType={newDefaultType} onClose={() => setCreating(false)} />}
+      {creating && (
+        <NewEntityModal defaultType={newDefaultType} onClose={() => setCreating(false)} onImport={() => (setCreating(false), setImporting(true))} />
+      )}
       {viewEditor && (
         <ViewEditor
           view={viewEditor}

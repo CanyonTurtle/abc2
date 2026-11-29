@@ -113,9 +113,10 @@ function ItemEditor({ target, onClose, onSwitch }: { target: EditTarget; onClose
   const initialRule = series?.repeat ?? existingEvent?.repeat ?? existingTask?.repeat
   const [repeat, setRepeat] = useState<Repeat | undefined>(initialRule)
   // a question to answer before saving or deleting an occurrence of a series
-  const [ask, setAsk] = useState<{ kind: 'save' | 'delete'; ev?: CalEvent } | null>(null)
+  const [ask, setAsk] = useState<{ kind: 'save' | 'delete' | 'taskTime'; ev?: CalEvent } | null>(null)
 
-  const save = (): CalEvent | null => {
+  /** Saves, or returns 'ask' when a repeating item needs "this one or the following too?" first. */
+  const save = (taskScope?: Scope): CalEvent | null | 'ask' => {
     const start = combine(date, allDay ? '00:00' : startT)
     let end = combine(date, allDay ? '23:59' : endT)
     if (end <= start) end = new Date(start.getTime() + 30 * 60000)
@@ -153,7 +154,7 @@ function ItemEditor({ target, onClose, onSwitch }: { target: EditTarget; onClose
         else if (!sameRule(repeat, series.repeat)) commitOccurrence(ev, 'future')
         else {
           setAsk({ kind: 'save', ev })
-          return null
+          return 'ask'
         }
         return ev
       }
@@ -170,13 +171,20 @@ function ItemEditor({ target, onClose, onSwitch }: { target: EditTarget; onClose
         : { start: start.toISOString(), duration: Math.round((end.getTime() - start.getTime()) / 60000) }
       let taskId: string
       if (existingTask) {
+        // a repeating task's time changed: for this one only, or the following ones too? (as when dragging)
+        const oldStart = existingTask.fields.start ? format(new Date(String(existingTask.fields.start)), 'HH:mm') : null
+        const timeChanged = (timeFields.start ? startT : null) !== oldStart || (!!timeFields.start && Number(existingTask.fields.duration) !== timeFields.duration)
+        if (existingTask.repeat && repeat && sameRule(repeat, existingTask.repeat) && timeChanged && !taskScope) {
+          setAsk({ kind: 'taskTime' })
+          return 'ask'
+        }
         taskId = existingTask.id
         const becameDone = done && !existingTask.fields.done
         store.updateEntity(taskId, {
           title: t,
           reminders,
           space,
-          repeat: taskRule(),
+          repeat: taskScope === 'this' ? keepSeriesTime() : taskRule(),
           fields: {
             ...existingTask.fields,
             ...timeFields,
@@ -198,6 +206,12 @@ function ItemEditor({ target, onClose, onSwitch }: { target: EditTarget; onClose
     }
     return null
   }
+  /** "Just this one": the series keeps the time it had. */
+  function keepSeriesTime(): Repeat | undefined {
+    const rule = existingTask?.repeat
+    if (!rule || rule.time || !existingTask.fields.start) return rule
+    return { ...rule, time: format(new Date(String(existingTask.fields.start)), 'HH:mm'), duration: Number(existingTask.fields.duration) || 30 }
+  }
   /** A repeating task remembers its time of day, so the next ones keep it. */
   function taskRule(): Repeat | undefined {
     if (!repeat) return undefined
@@ -218,13 +232,13 @@ function ItemEditor({ target, onClose, onSwitch }: { target: EditTarget; onClose
     store.changeOccurrence(existingEvent, scope === 'future' ? { ...ev, repeat } : ev, scope === 'all' ? 'future' : scope)
   }
   const saveAndClose = () => {
-    if (save() === null && ask === null && kind === 'event' && series) return // waiting for an answer
+    if (save() === 'ask') return // waiting for an answer
     onClose()
   }
   /** Save this one, then open a follow-up a week later with the same people, kind and details. */
   const reschedule = () => {
     const ev = save()
-    if (!ev) return
+    if (!ev || ev === 'ask') return
     const s = new Date(ev.start)
     const e = new Date(ev.end)
     onSwitch({
@@ -247,7 +261,18 @@ function ItemEditor({ target, onClose, onSwitch }: { target: EditTarget; onClose
     onClose()
   }
 
-  const scopeDialog = ask && existingEvent && (
+  const scopeDialog = ask?.kind === 'taskTime' ? (
+    <ScopeChoice
+      title="Change repeating task"
+      noun="task"
+      onCancel={() => setAsk(null)}
+      onPick={(scope) => {
+        save(scope === 'all' ? 'future' : scope)
+        setAsk(null)
+        onClose()
+      }}
+    />
+  ) : ask && existingEvent && (
     <ScopeChoice
       title={ask.kind === 'delete' ? 'Delete repeating event' : 'Change repeating event'}
       verb={ask.kind === 'delete' ? 'Delete' : 'Change'}

@@ -60,8 +60,8 @@ export function Types() {
 }
 
 const MODES: { v: OutcomeMode; label: string; hint: string }[] = [
-  { v: 'required', label: 'Mark each one', hint: 'Counts only once you mark it happened (e.g. workouts)' },
-  { v: 'auto', label: 'Counts unless cancelled', hint: 'Counts once it’s past; mark the ones that fell through' },
+  { v: 'required', label: 'Mark each one', hint: 'Counts only once you mark it happened (e.g. workouts); the planner asks “Did these happen?” about past ones' },
+  { v: 'auto', label: 'Counts unless cancelled', hint: 'Counts once it’s past, without asking; mark the ones that fell through' },
   { v: 'log', label: 'Just a log', hint: 'A record of something done (meals, readings); nothing to mark' },
 ]
 

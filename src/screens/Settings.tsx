@@ -470,6 +470,7 @@ function CalendarCard() {
             ))}
           </select>
         </label>
+        <p className="muted small">Repeating events go on for their next 4 weeks, so a daily one is a few dozen entries, not hundreds.</p>
         <label className="check">
           <input type="checkbox" checked={calExport.includeTasks} onChange={(e) => setCalExport({ includeTasks: e.target.checked })} />
           Tasks with a day or time
@@ -482,6 +483,10 @@ function CalendarCard() {
           <input type="checkbox" checked={notify.showDetails} onChange={(e) => setNotify({ showDetails: e.target.checked })} />
           Pinned notes &amp; upcoming birthdays in event details
         </label>
+        <p className="muted small">
+          Changes go both ways: move or rename an event in Google Calendar and it changes here. Put ✅ before a title to mark
+          it happened, or ✕ to mark it cancelled.
+        </p>
       </Group>
     </>
   )

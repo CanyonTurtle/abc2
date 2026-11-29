@@ -9,7 +9,10 @@ export function NewEntityModal({
   defaultType = 'person',
   lockType,
   goTo = true,
+  onImport,
 }: {
+  /** offer "Import contacts…" (the Library) */
+  onImport?: () => void
   onClose: () => void
   defaultType?: string
   lockType?: boolean
@@ -42,6 +45,11 @@ export function NewEntityModal({
       onClose={onClose}
       footer={
         <>
+          {onImport && (
+            <button className="btn ghost" onClick={onImport}>
+              Import contacts…
+            </button>
+          )}
           <span className="spacer" />
           <button className="btn ghost" onClick={onClose}>
             Cancel
