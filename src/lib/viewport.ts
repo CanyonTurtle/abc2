@@ -1,31 +1,61 @@
 /**
- * Track the *visual* viewport (the part of the screen not covered by the on-screen keyboard)
- * and expose it to CSS so fixed-position sheets can sit right on top of the keyboard:
+ * Track the screen area the app can use and expose it to CSS.
  *
+ *   --app-h      full height of the app (see the iOS note below)
+ *   --gap        how much shorter than that iOS claims the viewport is (0 normally)
  *   --vv-top     offset of the visible area from the top of the layout viewport
- *   --vv-height  height of the visible area
+ *   --vv-height  height of the visible area (above the keyboard when it's open)
  *   --kb         height of the keyboard (0 when closed)
- *   html.kb-open when a keyboard is showing
+ *   html.kb-open        a keyboard is showing
+ *   html.ios-standalone running as a Home Screen app on iPhone/iPad
  *
- * On iOS (and Android Chrome with interactive-widget=resizes-visual) the keyboard shrinks only
- * the visual viewport, so `position: fixed; bottom: 0` ends up hidden behind it.
+ * The keyboard: on iOS (and Android Chrome with interactive-widget=resizes-visual) it shrinks only
+ * the visual viewport, so `position: fixed; bottom: 0` would end up hidden behind it.
+ *
+ * iOS 26 Home Screen apps: with viewport-fit=cover and the translucent status bar, WebKit often
+ * reports the viewport one status-bar height too short (100dvh, innerHeight and visualViewport all
+ * agree on the wrong number), sometimes correcting itself later. That left a strip below the tab
+ * bar and made the layout flutter. There, the real height comes from the screen itself (portrait or
+ * landscape), and everything that spans the screen is sized from --app-h.
  */
 export function initViewport() {
-  const vv = window.visualViewport
-  if (!vv) return
   const root = document.documentElement
+  const nav = navigator as Navigator & { standalone?: boolean }
+  const iosStandalone =
+    (nav.standalone === true || matchMedia('(display-mode: standalone)').matches) &&
+    (/iP(hone|ad|od)/.test(navigator.userAgent) || (navigator.userAgent.includes('Mac') && navigator.maxTouchPoints > 1))
+  root.classList.toggle('ios-standalone', iosStandalone)
+  const vv = window.visualViewport
   let raf = 0
   const update = () => {
     cancelAnimationFrame(raf)
     raf = requestAnimationFrame(() => {
-      const kb = Math.max(0, window.innerHeight - vv.height - vv.offsetTop)
-      root.style.setProperty('--vv-top', `${vv.offsetTop}px`)
-      root.style.setProperty('--vv-height', `${vv.height}px`)
+      const reported = window.innerHeight
+      let appH = reported
+      if (iosStandalone) {
+        const long = Math.max(screen.width, screen.height)
+        const short = Math.min(screen.width, screen.height)
+        const landscape = window.innerWidth > window.innerHeight
+        appH = Math.max(reported, landscape ? short : long)
+      }
+      const vvH = vv ? vv.height : reported
+      const vvTop = vv ? vv.offsetTop : 0
+      const kb = Math.max(0, reported - vvH - vvTop)
+      const kbOpen = kb > 80
+      root.style.setProperty('--app-h', `${appH}px`)
+      root.style.setProperty('--gap', `${appH - reported}px`)
+      root.style.setProperty('--vv-top', `${vvTop}px`)
+      // with no keyboard, sheets cover the whole app (iOS may under-report the visual viewport too)
+      root.style.setProperty('--vv-height', `${kbOpen ? vvH : appH}px`)
       root.style.setProperty('--kb', `${kb}px`)
-      root.classList.toggle('kb-open', kb > 80)
+      root.classList.toggle('kb-open', kbOpen)
     })
   }
-  vv.addEventListener('resize', update)
-  vv.addEventListener('scroll', update)
+  vv?.addEventListener('resize', update)
+  vv?.addEventListener('scroll', update)
+  window.addEventListener('resize', update)
+  window.addEventListener('orientationchange', () => setTimeout(update, 300))
+  window.addEventListener('pageshow', update)
+  document.addEventListener('visibilitychange', () => document.visibilityState === 'visible' && update())
   update()
 }

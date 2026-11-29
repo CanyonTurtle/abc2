@@ -3508,3 +3508,43 @@ textarea.reflect {
     display: none;
   }
 }
+
+/* ---------- iOS Home Screen app: one full-screen frame sized from the real screen ---------- */
+/* see src/lib/viewport.ts for why (iOS 26 under-reports the viewport in standalone mode) */
+html.ios-standalone,
+html.ios-standalone body {
+  height: var(--app-h);
+  overflow: hidden;
+  overscroll-behavior: none;
+}
+html.ios-standalone .app {
+  position: fixed;
+  top: 0;
+  left: 0;
+  right: 0;
+  height: var(--app-h);
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  -webkit-overflow-scrolling: touch;
+}
+/* things pinned to the bottom go down to the real bottom edge */
+html.ios-standalone .nav,
+html.ios-standalone .toast,
+html.ios-standalone .sync-fab,
+html.ios-standalone .offline-pill {
+  transform: translateY(var(--gap, 0px));
+}
+html.ios-standalone .screen.planner {
+  height: calc(var(--app-h) - env(safe-area-inset-top));
+}
+@media (min-width: 768px) {
+  /* tablets: the nav is a side rail, not a bottom bar */
+  html.ios-standalone .nav {
+    transform: none;
+    height: var(--app-h);
+  }
+  .screen.planner {
+    padding-bottom: 14px;
+  }
+}
