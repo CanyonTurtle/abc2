@@ -1,0 +1,9 @@
+{
+  "name": "casebook-auth",
+  "private": true,
+  "type": "module",
+  "description": "Casebook sign-in helper (Cloudflare Worker): keeps Google sign-ins alive with device-bound refresh tokens",
+  "scripts": {
+    "test": "node --test test/*.test.js"
+  }
+}

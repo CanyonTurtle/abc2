@@ -152,6 +152,44 @@ task. Events created directly in a Casebook calendar become Casebook events in t
 description edits stay Google-only. If the record also changed in Casebook after the Google edit, Casebook's
 version wins.
 
+## Sign-in helper (optional): stay signed in
+
+Without it, Google sign-ins last an hour (a web page can't hold the secret a refresh token needs). The helper is a
+small Cloudflare Worker (`server/auth`) that holds the OAuth client secret: sign-in becomes a one-time redirect, and
+the Worker returns the refresh token *sealed* together with the public half of a key this device made (its private
+half can't be read by any script). Renewals are signed by that key, so a copied blob is useless elsewhere. The Worker
+stores nothing. Revoking Casebook in your Google account (Security → Third-party access) ends it everywhere.
+
+Setup (once):
+
+1. **Google Cloud** → *APIs & Services*:
+   - *OAuth consent screen* → **Publish app** (to *In production*). In *Testing*, Google expires refresh tokens after
+     7 days. Unverified is fine for personal use; you'll click through an "unverified app" notice once per account.
+   - *Credentials* → your OAuth client (type *Web application*): make sure **Authorized redirect URIs** has
+     `https://canyonturtle.github.io/abc2/`, and copy the **client secret**.
+2. **GitHub environment** `cloudflare` on this repo, with the [GitHub CLI](https://cli.github.com) (secrets can't
+   be read back, so they're entered again; the account ID is a variable and can be copied from mvpgc):
+   ```sh
+   R=CanyonTurtle/abc2
+   gh api -X PUT repos/$R/environments/cloudflare
+   gh variable set CLOUDFLARE_ACCOUNT_ID --env cloudflare --repo $R \
+     --body "$(gh variable get CLOUDFLARE_ACCOUNT_ID --env cloudflare --repo CanyonTurtle/mvpgc)"
+   gh secret set CLOUDFLARE_DEPLOY_TOKEN --env cloudflare --repo $R   # paste mvpgc's token, or a new "Edit Cloudflare Workers" token
+   gh secret set GOOGLE_CLIENT_SECRET --env cloudflare --repo $R      # paste the client secret
+   openssl rand -base64 32 | gh secret set SEAL_KEY --env cloudflare --repo $R
+   gh variable set GOOGLE_CLIENT_ID --repo $R --body "<your client ID>.apps.googleusercontent.com"
+   ```
+   (Or in the browser: Settings → Environments → New environment `cloudflare`, then add the same secrets and
+   variable; the account ID is on the Cloudflare dashboard's overview page.)
+3. **Deploy the Worker**: Actions → *Sign-in helper* → *Run workflow*. It checks `/v1/health` at
+   `https://casebook-auth.canyonturtle.org` when done.
+4. **Point the app at it**: `gh variable set AUTH_URL --repo $R --body https://casebook-auth.canyonturtle.org`, then
+   Actions → *Deploy to GitHub Pages* → *Run workflow*.
+5. On each phone, the next "Sign in to sync" goes through Google once (with a consent screen); after that, sign-ins
+   renew on their own.
+
+`npm test` in `server/auth` runs the Worker's tests (no account needed).
+
 ## Install & offline
 
 Casebook is a **mobile-first PWA**. Open it on your phone and use *Add to Home Screen* (iOS Safari: Share → Add to

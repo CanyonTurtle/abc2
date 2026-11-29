@@ -6,8 +6,13 @@
  * popup, which browsers only allow from a gesture). A full-page redirect flow is offered as a
  * fallback for environments where the popup misbehaves (e.g. some iOS home-screen apps).
  *
+ * With the sign-in helper (src/lib/authHelper.ts, server/auth), sign-in instead uses the redirect
+ * with an authorization code and offline access: the helper trades it for a refresh token sealed to
+ * this device, and expired access tokens are renewed silently.
+ *
  * Scopes: create and manage only the calendars this app creates, plus the account's email for display.
  */
+import { canRenew, exchangeCode, forget, hasHelper, rememberSignIn, renew } from './authHelper'
 
 export const SCOPES = [
   'https://www.googleapis.com/auth/calendar.app.created',
@@ -120,6 +125,11 @@ export async function signIn(
   clientId: string,
   opts: { prompt?: '' | 'consent' | 'select_account' | 'select_account consent'; hint?: string } = {},
 ): Promise<{ email: string; token: Token }> {
+  // with the helper, sign-in is the redirect (it can ask for offline access); the page navigates away
+  if (hasHelper()) {
+    signInWithRedirect(clientId, { hint: opts.hint, adding: !!opts.prompt?.includes('select_account') })
+    return new Promise(() => {})
+  }
   await loadGis()
   const token = await new Promise<Token>((resolve, reject) => {
     const client = window.google!.accounts.oauth2.initTokenClient({
@@ -145,15 +155,18 @@ const redirectUri = () => `${location.origin}${import.meta.env.BASE_URL}`
 
 export function signInWithRedirect(clientId: string, opts: { hint?: string; adding?: boolean } = {}) {
   const state = Math.random().toString(36).slice(2)
+  const code = hasHelper()
   sessionStorage.setItem(REDIRECT_KEY, JSON.stringify({ state, back: location.hash || '#/', adding: !!opts.adding }))
   const p = new URLSearchParams({
     client_id: clientId,
     redirect_uri: redirectUri(),
-    response_type: 'token',
+    // with the helper: a one-time code it trades for a refresh token (consent makes Google issue one)
+    response_type: code ? 'code' : 'token',
+    ...(code ? { access_type: 'offline' } : {}),
     scope: SCOPES,
     include_granted_scopes: 'true',
     state,
-    ...(opts.adding ? { prompt: 'select_account consent' } : {}),
+    ...(opts.adding ? { prompt: 'select_account consent' } : code ? { prompt: 'consent' } : {}),
     ...(opts.hint ? { login_hint: opts.hint } : {}),
   })
   location.assign(`https://accounts.google.com/o/oauth2/v2/auth?${p}`)
@@ -164,6 +177,9 @@ export function signInWithRedirect(clientId: string, opts: { hint?: string; addi
  * Take it out (restoring the route) before the router reads the hash; resolve the account afterwards.
  */
 export function completeRedirectSignIn(): Promise<{ email: string; adding: boolean } | null> | null {
+  // the code flow (sign-in helper) comes back with ?code=… in the query
+  const q = new URLSearchParams(location.search)
+  if (q.has('code') || (q.has('error') && q.has('state'))) return completeCodeSignIn(q)
   if (!location.hash.includes('access_token=') && !location.hash.includes('error=')) return null
   const p = new URLSearchParams(location.hash.slice(1))
   let saved: { state: string; back: string; adding: boolean } | null = null
@@ -186,7 +202,41 @@ export function completeRedirectSignIn(): Promise<{ email: string; adding: boole
     .catch(() => null)
 }
 
+function completeCodeSignIn(q: URLSearchParams): Promise<{ email: string; adding: boolean } | null> {
+  let saved: { state: string; back: string; adding: boolean } | null = null
+  try {
+    saved = JSON.parse(sessionStorage.getItem(REDIRECT_KEY) ?? 'null')
+  } catch {
+    /* ignore */
+  }
+  sessionStorage.removeItem(REDIRECT_KEY)
+  history.replaceState(null, '', location.pathname + (saved?.back ?? '#/'))
+  const code = q.get('code')
+  if (!saved || q.get('state') !== saved.state || !code) return Promise.resolve(null)
+  const adding = saved.adding
+  return exchangeCode(code, redirectUri())
+    .then(async (t) => {
+      const token = { access_token: t.access_token, expires_at: Date.now() + (t.expires_in ?? 3600) * 1000 }
+      const email = await emailFor(token.access_token)
+      saveToken(email, token)
+      rememberSignIn(email, t.blob)
+      return { email, adding }
+    })
+    .catch(() => null)
+}
+
+/** Renew an expired sign-in without asking (sign-in helper). True when there's a fresh token. */
+export async function renewToken(email: string): Promise<boolean> {
+  if (currentToken(email)) return true
+  const t = await renew(email)
+  if (!t) return false
+  saveToken(email, { access_token: t.access_token, expires_at: Date.now() + (t.expires_in ?? 3600) * 1000 })
+  return true
+}
+export { canRenew }
+
 export function signOut(email: string) {
+  void forget(email)
   const t = currentToken(email)
   saveToken(email, null)
   if (t) {
@@ -207,6 +257,8 @@ export class GoogleError extends Error {
 
 /** Call a Google API as `email`. Paths starting with "/" are Calendar API paths. */
 export async function gapi<T = unknown>(email: string, path: string, init: RequestInit = {}, raw = false): Promise<T> {
+  // an expired sign-in renews itself when the helper can
+  if (!currentToken(email) && canRenew(email)) await renewToken(email).catch(() => false)
   const t = currentToken(email)
   if (!t) throw new GoogleError(401, 'Not signed in')
   const res = await fetch(path.startsWith('http') ? path : API + path, {

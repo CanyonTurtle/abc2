@@ -7,7 +7,7 @@ import type { Space } from '../types'
 import { exportItems, stillExists, type ExportItem } from './calendarSync'
 import { pullCalendar, snapOf } from './calendarPull'
 import { readSpaceFile, syncSpaceData } from './driveSync'
-import { currentToken, gapi, GoogleError, onTokenChange, signIn, signInWithRedirect, signOut } from './google'
+import { canRenew, currentToken, gapi, GoogleError, onTokenChange, renewToken, signIn, signInWithRedirect, signOut } from './google'
 
 /* ---------- status (runtime only) ---------- */
 
@@ -344,6 +344,8 @@ async function doSyncAll(interactive: boolean) {
     }
     // the last attempt said this sign-in lacks a permission (e.g. Drive): ask Google for consent again
     const needConsent = !!useSyncStatus.getState().spaces[id]?.message?.includes('permission')
+    // the sign-in helper renews an expired sign-in without asking
+    if (!currentToken(space.email) && !needConsent && canRenew(space.email)) await renewToken(space.email!).catch(() => false)
     if (!currentToken(space.email) || needConsent) {
       // a tap can open one Google sign-in (browsers allow one pop-up per tap)
       if (!interactive || renewed) {
@@ -394,7 +396,7 @@ export function refreshPending() {
   const s = useStore.getState()
   for (const sp of googleSpaces(s)) {
     const st = useSyncStatus.getState().spaces[sp.id]
-    const state = !currentToken(sp.email) ? 'needs-auth' : !navigator.onLine ? 'offline' : st?.state === 'syncing' ? 'syncing' : (st?.state ?? 'idle')
+    const state = !currentToken(sp.email) && !canRenew(sp.email) ? 'needs-auth' : !navigator.onLine ? 'offline' : st?.state === 'syncing' ? 'syncing' : (st?.state ?? 'idle')
     setSpaceStatus(sp.id, { state: state === 'needs-auth' || state === 'offline' ? state : (st?.state ?? 'idle'), pending: pendingFor(s, sp) })
   }
 }

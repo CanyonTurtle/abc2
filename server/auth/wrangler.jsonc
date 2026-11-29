@@ -1,0 +1,20 @@
+// Casebook sign-in helper (see src/index.js for what it does and why).
+//
+// Secrets (not in the repo; CI uploads them from the GitHub "cloudflare" environment):
+//   GOOGLE_CLIENT_SECRET   the OAuth client's secret (Google Cloud → Credentials)
+//   SEAL_KEY               32 random bytes, base64 (openssl rand -base64 32)
+// GOOGLE_CLIENT_ID comes from the repository variable of the same name (CI passes it with --var).
+//
+//   npm test                   unit tests, no account needed
+//   wrangler deploy            casebook-auth.canyonturtle.org (CI, on pushes to main touching server/auth)
+{
+  "name": "casebook-auth",
+  "main": "src/index.js",
+  "compatibility_date": "2026-05-01",
+  // only at our domain, not also at *.workers.dev
+  "workers_dev": false,
+  "routes": [{ "pattern": "casebook-auth.canyonturtle.org", "custom_domain": true }],
+  "vars": {
+    "ALLOWED_ORIGINS": "https://canyonturtle.github.io,http://localhost:5173"
+  }
+}
