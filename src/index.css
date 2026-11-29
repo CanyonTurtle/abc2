@@ -3556,11 +3556,6 @@ textarea.reflect {
   font-size: 0.82rem;
   white-space: nowrap;
 }
-.planner-seg .badge {
-  min-width: 16px;
-  line-height: 16px;
-  font-size: 0.65rem;
-}
 .week-strip {
   margin-bottom: 10px;
 }
@@ -4467,9 +4462,6 @@ body:has(.bulk-bar) .sync-fab {
   min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
-}
-.planner-seg .badge {
-  flex: none;
 }
 .goal-target {
   align-items: center;

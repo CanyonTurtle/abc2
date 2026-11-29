@@ -460,7 +460,6 @@ export function Planner() {
   const dayPreviews = entities.filter(
     (t) => t.typeId === 'task' && t.repeat && !t.repeat.time && !t.fields.start && !t.fields.done && taskPreviews(t, startOfDay(day), endOfDay(day)).length > 0,
   )
-  const openTasks = dayTasks.filter((t) => !t.fields.done).length
   const taskColor = (t: Entity) => {
     const lead = linkedIds(links, t.id).map(entityById).find((x) => x && x.typeId !== 'task' && !isNote(x))
     return t.color || (lead ? lookOf(types, lead).color : typeOf(types, 'task').color)
@@ -494,7 +493,6 @@ export function Planner() {
         <div className="seg planner-seg" role="tablist">
           <button role="tab" aria-selected={tab === 'schedule'} className={tab === 'schedule' ? 'sel' : ''} onClick={() => setTab('schedule')}>
             <span className="tab-label">Schedule</span>
-            {items.length + openTasks > 0 && <span className="badge">{items.length + openTasks}</span>}
           </button>
           <button role="tab" aria-selected={tab === 'day'} className={tab === 'day' ? 'sel' : ''} onClick={() => setTab('day')}>
             <span className="tab-label">Plan</span>
