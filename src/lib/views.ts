@@ -293,6 +293,30 @@ export function describeCondition(c: Condition, fields: FilterField[]): string {
   return `${label} ${spec.label} ${c.value ?? ''}`
 }
 
+/**
+ * What differs between a filter and the one it started from (a saved view, or "everything"), per
+ * category, plus a count for the funnel badge: each added/removed/changed condition or linked record
+ * counts once; a changed type, space or done-tasks choice counts once each. Sort isn't a filter.
+ */
+export function filterChanges(f: ViewFilter, base: ViewFilter) {
+  const sameSet = (a: string[] = [], b: string[] = []) => a.length === b.length && a.every((x) => b.includes(x))
+  const key = (c: Condition) => JSON.stringify([c.field, c.op, c.value ?? ''])
+  const mine = f.conditions.filter(isComplete).map(key)
+  const theirs = base.conditions.filter(isComplete).map(key)
+  const conds = mine.filter((k) => !theirs.includes(k)).length + theirs.filter((k) => !mine.includes(k)).length
+  const linked = f.linkedTo.filter((x) => !base.linkedTo.includes(x)).length + base.linkedTo.filter((x) => !f.linkedTo.includes(x)).length
+  const changed = {
+    type: !sameSet(f.types, base.types),
+    space: !sameSet(f.spaces, base.spaces),
+    where: conds > 0 || (mine.length > 1 && f.match !== base.match),
+    linked: linked > 0,
+    sort: (f.sort ?? 'updated') !== (base.sort ?? 'updated') || !!f.includeDone !== !!base.includeDone,
+  }
+  const count =
+    Number(changed.type) + Number(changed.space) + conds + (mine.length > 1 && f.match !== base.match ? 1 : 0) + linked + Number(!!f.includeDone !== !!base.includeDone)
+  return { changed, count }
+}
+
 export function sameFilter(a: ViewFilter, b: ViewFilter) {
   const norm = (f: ViewFilter) =>
     JSON.stringify({

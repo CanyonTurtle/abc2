@@ -3243,3 +3243,12 @@ textarea.reflect {
   color: var(--accent);
   font-weight: 600;
 }
+.changed-dot {
+  display: inline-block;
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--accent);
+  margin-left: 6px;
+  vertical-align: middle;
+}

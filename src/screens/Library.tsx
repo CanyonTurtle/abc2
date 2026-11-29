@@ -16,6 +16,7 @@ import {
   isComplete,
   matchesFilter,
   sameFilter,
+  filterChanges,
   sortEntities,
   SORTS,
   type FilterCtx,
@@ -128,7 +129,9 @@ export function Library() {
       ? ['linked to ' + draft.linkedTo.map((id) => entities.find((e) => e.id === id)?.title ?? '?').join(' or ')]
       : []),
   ]
-  const activeConds = draft.conditions.filter(isComplete).length + (draft.linkedTo.length ? 1 : 0)
+  // the badge counts changes from where you started (a saved view, or everything); an untouched view shows none
+  const changes = filterChanges(draft, base)
+  const activeConds = changes.count
 
   const newDefaultType = draft.types.length === 1 ? draft.types[0] : 'person'
 
@@ -190,7 +193,12 @@ export function Library() {
                   {sections.map((sec) => (
                     <li key={sec.key}>
                       <button className="menu-item" onClick={() => setSection(sec.key)}>
-                        <span>{sec.label}</span>
+                        <span>
+                          {sec.label}
+                          {changes.changed[sec.key] && (
+                            <span className="changed-dot" title={activeView ? `Changed from “${activeView.name}”` : 'Filtered'} aria-label="changed" />
+                          )}
+                        </span>
                         <span className="muted small menu-value">{sec.value}</span>
                         <span aria-hidden className="muted">›</span>
                       </button>
@@ -203,8 +211,13 @@ export function Library() {
                       Reset
                     </button>
                     <span className="spacer" />
+                    {activeView && (
+                      <button className="btn small" onClick={() => (upsertView({ ...activeView, filter: draft }), update({ f: null }), setMenu(null))}>
+                        Update view
+                      </button>
+                    )}
                     <button className="btn small primary" onClick={() => (setMenu(null), setViewEditor(newView(draft)))}>
-                      Save as view
+                      Save as new
                     </button>
                   </div>
                 )}
