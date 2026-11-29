@@ -796,14 +796,10 @@ label.check {
 .wk-day.today .wk-num {
   color: var(--accent);
 }
+/* the day you're looking at: outlined in the accent, not filled, so it doesn't shout */
 .wk-day.sel {
-  background: var(--accent);
   border-color: var(--accent);
-  color: var(--on-accent);
-}
-.wk-day.sel .wk-num,
-.wk-day.sel .wk-dow {
-  color: var(--on-accent);
+  box-shadow: inset 0 0 0 1px var(--accent);
 }
 .wk-dow {
   font-size: 0.62rem;
@@ -3759,11 +3755,6 @@ html.ios-standalone .screen.planner {
   height: 2px;
   opacity: 0.55;
 }
-.wk-day.sel .day-mini i,
-.mo-day.sel .day-mini i {
-  background: color-mix(in srgb, var(--c) 40%, #fff);
-  opacity: 0.4;
-}
 .strip-toggle {
   flex-shrink: 0;
   width: 40px;
@@ -3817,11 +3808,8 @@ html.ios-standalone .screen.planner {
   color: var(--accent);
 }
 .mo-day.sel {
-  background: var(--accent);
   border-color: var(--accent);
-}
-.mo-day.sel .mo-num {
-  color: var(--on-accent);
+  box-shadow: inset 0 0 0 1px var(--accent);
 }
 .mo-day.other {
   opacity: 0.45;
