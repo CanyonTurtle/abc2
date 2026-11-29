@@ -96,6 +96,11 @@ bezels and densities in `src/lib/theme.ts` are just values for them, applied on 
 
 ## Spaces: sync across devices and share with family
 
+**Shared / Just me.** With one shared Google account and one of your own (the usual household setup), every record
+is simply *👥 Shared* or *🔒 Just me*: a toggle on every record, new records go wherever your last one went, and
+lists only mark private records (🔒). *This device only* isn't offered once an account exists; records still
+stuck there get a one-time offer to move them. Other setups keep the full space picker.
+
 Every record (person, event, task, note, link, check-in) lives in a **space**:
 
 - **📱 This device**: stays on this device only.

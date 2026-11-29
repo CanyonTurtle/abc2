@@ -1,3 +1,4 @@
+import { DeviceOnlyPrompt, pairOf } from '../components/Spaces'
 import { AppearanceSettings } from '../components/AppearanceSettings'
 import { BEZELS, DEFAULT_APPEARANCE, DENSITIES, themeOf } from '../lib/theme'
 import { DEBUG_KEY } from '../lib/viewport'
@@ -162,10 +163,24 @@ function SpacesCard() {
     }
   }
 
+  const pair = pairOf(spaces)
   return (
     <>
+    <DeviceOnlyPrompt />
+    {pair && (
+      <Group title="Shared and private" hint="New records go where your last one went; switch with the 👥 / 🔒 toggle on any record.">
+        <ul className="plain-list space-roles">
+          <li>
+            👥 <b>Shared</b> <span className="muted small">· {pair.shared.name}{pair.shared.email ? ` (${pair.shared.email})` : ''}: both of you see these</span>
+          </li>
+          <li>
+            🔒 <b>Just me</b> <span className="muted small">· {pair.mine.name}{pair.mine.email ? ` (${pair.mine.email})` : ''}: only you; marked 🔒 in lists</span>
+          </li>
+        </ul>
+      </Group>
+    )}
     <Group
-      title="Your spaces"
+      title={pair ? 'Accounts' : 'Your spaces'}
       hint={
         <>
           Each Google account you add is a <strong>space</strong>: its records sync through that account’s Drive, and its events

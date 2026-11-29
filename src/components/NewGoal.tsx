@@ -130,7 +130,7 @@ export function NewGoalModal({ onClose }: { onClose: () => void }) {
         }}
       >
         <div className="row">
-          <SpacePicker value={space} onChange={setSpace} compact />
+          <SpacePicker value={space} onChange={setSpace} compact remember />
           <input className="title-input" autoFocus placeholder="Name the goal" value={title} onChange={(e) => setTitle(e.target.value)} aria-label="Goal name" />
         </div>
 

@@ -290,7 +290,7 @@ function LinkedTasks({ entity }: { entity: Entity }) {
         }}
       >
         <input placeholder="Add a linked task…" value={title} onChange={(e) => setTitle(e.target.value)} />
-        <SpacePicker value={taskSpace} onChange={setTaskSpace} label="Save task in" compact />
+        <SpacePicker value={taskSpace} onChange={setTaskSpace} label="Save task in" compact remember />
         <DateButton value={due} onChange={setDue} placeholder="Due" label="Due date" clearable />
       </form>
       {tasks.length ? tasks.map((t) => <TaskRow key={t.id} task={t} hideLinked={entity.id} />) : <Empty>No tasks.</Empty>}

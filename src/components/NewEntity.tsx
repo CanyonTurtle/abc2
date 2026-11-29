@@ -86,7 +86,7 @@ export function NewEntityModal({
             ))}
           </div>
         )}
-        <SpacePicker value={space} onChange={setSpace} label="Save in" />
+        <SpacePicker value={space} onChange={setSpace} label="Save in" remember />
         <input
           className="title-input"
           autoFocus

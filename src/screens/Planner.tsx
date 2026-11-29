@@ -34,7 +34,7 @@ import {
 } from '../components/EventEditor'
 import { useGoalStats } from '../components/GoalWidget'
 import { TaskRow } from '../components/TaskRow'
-import { SpaceBadge } from '../components/Spaces'
+import { SpaceBadge, DeviceOnlyPrompt } from '../components/Spaces'
 import { Empty } from '../components/ui'
 import { DEFAULT_PLANNER_HOURS, linkedIds, lookOf, typeOf, useOccurrences, useStore } from '../store'
 import { eventStatus, kindOf, OUTCOME_LABEL, OUTCOME_MARK } from '../lib/outcomes'
@@ -514,6 +514,7 @@ export function Planner() {
       </div>
 
       {entities.length === 0 && events.length === 0 && <Welcome />}
+      <DeviceOnlyPrompt />
       <RoutinesDue />
 
       {strip === 'month' ? <MonthGrid day={day} onPick={setDay} /> : <WeekStrip day={day} onPick={setDay} />}

@@ -352,7 +352,7 @@ function ItemEditor({ target, onClose, onSwitch }: { target: EditTarget; onClose
           </div>
         )}
         <div className="row">
-          <SpacePicker value={space} onChange={setSpace} compact />
+          <SpacePicker value={space} onChange={setSpace} compact remember={isNew} />
           {kind === 'task' && existingTask && (
             <input type="checkbox" className="task-check big" checked={done} onChange={(e) => setDone(e.target.checked)} aria-label="Done" />
           )}

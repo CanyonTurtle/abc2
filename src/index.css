@@ -4309,3 +4309,32 @@ body:has(.bulk-bar) .sync-fab {
 .action-sheet .menu-item:disabled {
   opacity: 0.5;
 }
+
+/* ---------- spaces: shared / just me ---------- */
+.space-toggle {
+  display: inline-flex;
+  flex: none;
+  margin: 0;
+}
+.space-toggle button {
+  white-space: nowrap;
+}
+.space-toggle.compact button {
+  padding-left: calc(8px * var(--d));
+  padding-right: calc(8px * var(--d));
+}
+.space-badge.private {
+  font-size: 0.8em;
+  opacity: 0.75;
+}
+.device-only {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 12px;
+  margin-bottom: 12px;
+  border-color: color-mix(in srgb, var(--warn) 45%, var(--border));
+}
+.space-roles li {
+  padding: 4px 0;
+}
