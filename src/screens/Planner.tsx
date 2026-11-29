@@ -191,6 +191,19 @@ export function Planner() {
   const dragRef = useRef<Drag | null>(null)
   const [preview, setPreview] = useState<{ key: string; start: number; end: number; mode: Drag['mode'] } | null>(null)
   const suppressClickUntil = useRef(0)
+  // Touch: the resize handle appears only on the event you've long-pressed ("armed"), so it can't
+  // swallow taps on short events or turn a scroll into a resize. A mouse gets it on hover.
+  const [armed, setArmed] = useState<string | null>(null)
+  const finePointer = useMemo(() => matchMedia('(hover: hover) and (pointer: fine)').matches, [])
+  useEffect(() => {
+    if (!armed) return
+    // a touch anywhere but the armed event puts its handle away
+    const away = (e: PointerEvent) => {
+      if (!(e.target as HTMLElement).closest?.(`[data-key="${CSS.escape(armed)}"]`)) setArmed(null)
+    }
+    document.addEventListener('pointerdown', away, true)
+    return () => document.removeEventListener('pointerdown', away, true)
+  }, [armed])
   // Window listeners need stable identities; they delegate to the latest handlers.
   const handlers = useRef({ move: (_e: PointerEvent) => {}, up: () => {}, cancel: () => {} })
   const listeners = useRef({
@@ -252,6 +265,8 @@ export function Planner() {
     dragRef.current = null
     if (d.active) {
       suppressClickUntil.current = Date.now() + 400
+      // after a long-press (moved or not), leave the handle out so it can be resized next
+      if (d.pointerType !== 'mouse') setArmed(d.item.key)
       if (commit && (d.start !== d.item.start || d.end !== d.item.end)) {
         if (d.item.event) {
           upsertEvent({ ...d.item.event, start: new Date(d.start).toISOString(), end: new Date(d.end).toISOString() })
@@ -322,7 +337,9 @@ export function Planner() {
     if (mode === 'resize') {
       e.stopPropagation()
       e.preventDefault()
-      activate(d)
+      // a mouse starts resizing once it moves (a plain click opens the event); a finger on a
+      // visible handle has already been through a long-press, so it starts right away
+      if (e.pointerType !== 'mouse') activate(d)
     } else if (e.pointerType !== 'mouse') {
       d.timer = window.setTimeout(() => dragRef.current === d && activate(d), LONG_PRESS_MS)
     }
@@ -509,6 +526,7 @@ export function Planner() {
                   return (
                     <div
                       key={item.key}
+                      data-key={item.key}
                       role="button"
                       tabIndex={0}
                       aria-label={`${isTask ? 'Task' : 'Event'}: ${item.title}, ${format(item.start, 'h:mm a')}`}
@@ -518,7 +536,8 @@ export function Planner() {
                         (done ? ' done' : '') +
                         (height < 40 ? ' short' : '') +
                         (status ? ' st-' + status : '') +
-                        (dragging ? ' dragging ' + preview!.mode : '')
+                        (dragging ? ' dragging ' + preview!.mode : '') +
+                        (armed === item.key ? ' armed' : '')
                       }
                       style={{
                         top,
@@ -570,12 +589,9 @@ export function Planner() {
                           </span>
                         )}
                       </span>
-                      <span
-                        className="ev-resize"
-                        aria-hidden
-                        onPointerDown={(e) => beginPointer(e, item, 'resize')}
-                        onClick={(e) => e.stopPropagation()}
-                      />
+                      {(finePointer || armed === item.key) && (
+                        <span className="ev-resize" aria-hidden onPointerDown={(e) => beginPointer(e, item, 'resize')} />
+                      )}
                     </div>
                   )
                 })}

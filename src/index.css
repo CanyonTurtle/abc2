@@ -3966,3 +3966,33 @@ body:has(.bulk-bar) .sync-fab {
   white-space: pre-wrap;
   pointer-events: none;
 }
+
+/* touch: a long-pressed event shows a grab handle below its bottom edge (easy to hit even on a
+   15-minute event); tap anywhere else to put it away */
+.event.armed {
+  z-index: 9;
+  overflow: visible;
+  outline: 2px solid color-mix(in srgb, var(--c) 70%, transparent);
+  outline-offset: 1px;
+}
+.event.armed .ev-body {
+  overflow: hidden;
+  max-height: 100%;
+}
+.event.armed .ev-resize {
+  left: 50%;
+  right: auto;
+  width: 64px;
+  margin-left: -32px;
+  bottom: -18px;
+  height: 28px;
+}
+.event.armed .ev-resize::after {
+  bottom: 9px;
+  width: 36px;
+  height: 8px;
+  margin-left: -18px;
+  border-radius: 4px;
+  opacity: 1;
+  box-shadow: 0 0 0 2px var(--surface);
+}
