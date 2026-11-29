@@ -29,6 +29,7 @@ export default function App({ openedFromLink = null }: { openedFromLink?: DeepLi
             <Route path="/routines" element={<Routines />} />
             <Route path="/routines/:id" element={<Session />} />
             <Route path="/settings" element={<Settings />} />
+            <Route path="/settings/:section" element={<Settings />} />
             <Route path="*" element={<Navigate to="/" replace />} />
           </Routes>
         </main>

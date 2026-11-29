@@ -1,5 +1,7 @@
 import { formatDistanceToNow } from 'date-fns'
-import { useEffect, useRef, useState, type CSSProperties } from 'react'
+import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react'
+import { Link, useParams } from 'react-router-dom'
+import { reminderLabel } from '../lib/calendarSync'
 import { LookFields } from '../components/Appearance'
 import { ReminderPicker } from '../components/Reminders'
 import { Modal } from '../components/ui'
@@ -12,21 +14,118 @@ import type { Space } from '../types'
 
 const SETUP_GUIDE = 'https://github.com/CanyonTurtle/abc2#google-calendar-sync-setup'
 
+type SectionKey = 'spaces' | 'calendar' | 'types' | 'data' | 'google' | 'about'
+
+function useWide() {
+  const q = '(min-width: 900px)'
+  const [wide, setWide] = useState(() => matchMedia(q).matches)
+  useEffect(() => {
+    const m = matchMedia(q)
+    const on = () => setWide(m.matches)
+    m.addEventListener('change', on)
+    return () => m.removeEventListener('change', on)
+  }, [])
+  return wide
+}
+
+/** Settings: a menu of sections (a page each on phones; a sidebar on wide screens). */
 export function Settings() {
+  const { section } = useParams()
+  const wide = useWide()
+  const spaces = useStore((s) => s.spaces)
+  const notify = useStore((s) => s.notify)
+  const calExport = useStore((s) => s.calExport)
+  const imports = useStore((s) => s.imports)
+  const kinds = useStore((s) => s.eventKinds)
+  const types = useStore((s) => s.types)
+  const clientId = useStore((s) => clientIdOf(s))
+  const status = useSyncStatus((s) => s.spaces)
+  const google = spaces.filter((x) => x.kind === 'google')
+  const needsAttention = google.some((x) => status[x.id]?.state === 'error' || status[x.id]?.state === 'needs-auth')
+
+  const sections: { key: SectionKey; icon: string; title: string; sub: string; alert?: boolean }[] = [
+    {
+      key: 'spaces',
+      icon: '🗂️',
+      title: 'Spaces & sync',
+      sub: google.length ? `${google.length} Google account${google.length === 1 ? '' : 's'}${needsAttention ? ' · needs attention' : ''}` : 'This device only',
+      alert: needsAttention,
+    },
+    {
+      key: 'calendar',
+      icon: '🔔',
+      title: 'Calendar & reminders',
+      sub: `${notify.defaultEvent.length ? reminderLabel(notify.defaultEvent[0]) : 'No reminder'} · next ${calExport.daysAhead} days`,
+    },
+    { key: 'types', icon: '🧩', title: 'Types & event kinds', sub: `${types.length} types · ${kinds.length} event kinds` },
+    { key: 'data', icon: '💾', title: 'Import & backup', sub: imports.length ? `${imports.length} import${imports.length === 1 ? '' : 's'} · backup · demo` : 'Contacts, backup, demo data' },
+    { key: 'google', icon: '🔑', title: 'Google setup', sub: clientId ? 'Client ID set' : 'Needed to sync', alert: !clientId },
+    { key: 'about', icon: 'ℹ️', title: 'About', sub: `Version ${buildInfo().id.split('-')[0]}` },
+  ]
+  const active = (section as SectionKey | undefined) ?? (wide ? 'spaces' : undefined)
+  const cur = sections.find((x) => x.key === active)
+
   return (
-    <div className="screen settings">
-      <header className="screen-head">
-        <div>
-          <h1>Settings</h1>
-          <div className="muted">Spaces &amp; sync, reminders and your data</div>
-        </div>
-      </header>
-      <div className="settings-grid">
-        <SpacesCard />
-        <RemindersCard />
-        <DataCard />
+    <div className={'screen settings' + (active ? ' has-section' : '')}>
+      {!wide && cur ? (
+        <>
+          <div className="crumbs">
+            <Link to="/settings">← Settings</Link>
+          </div>
+          <h1 className="settings-title">
+            {cur.icon} {cur.title}
+          </h1>
+        </>
+      ) : (
+        <h1 className="settings-title">Settings</h1>
+      )}
+      <div className="settings-layout">
+        {(wide || !cur) && (
+          <nav className="settings-menu card" aria-label="Settings sections">
+            {sections.map((x) => (
+              <Link key={x.key} to={`/settings/${x.key}`} className={'settings-link' + (x.key === active ? ' sel' : '')}>
+                <span className="settings-link-icon" aria-hidden>
+                  {x.icon}
+                </span>
+                <span className="grow">
+                  <span className="settings-link-title">{x.title}</span>
+                  <span className={'muted small settings-link-sub' + (x.alert ? ' alert' : '')}>{x.sub}</span>
+                </span>
+                <span className="muted" aria-hidden>
+                  ›
+                </span>
+              </Link>
+            ))}
+          </nav>
+        )}
+        {cur && (
+          <div className="settings-pane">
+            {wide && (
+              <h2 className="settings-pane-title">
+                {cur.icon} {cur.title}
+              </h2>
+            )}
+            {active === 'spaces' && <SpacesCard />}
+            {active === 'calendar' && <CalendarCard />}
+            {active === 'types' && <TypesCard />}
+            {active === 'data' && <DataCard />}
+            {active === 'google' && <GoogleCard />}
+            {active === 'about' && <AboutCard />}
+          </div>
+        )}
       </div>
     </div>
+  )
+}
+
+/** A titled block within a section; every section is a stack of these. */
+function Group({ title, hint, children, danger }: { title: string; hint?: ReactNode; children: ReactNode; danger?: boolean }) {
+  return (
+    <section className={'card settings-group' + (danger ? ' danger-zone' : '')}>
+      <h3>{title}</h3>
+      {hint && <p className="muted small">{hint}</p>}
+      {children}
+    </section>
   )
 }
 
@@ -34,16 +133,10 @@ function SpacesCard() {
   const spaces = useStore((s) => s.spaces)
   const defaultSpace = useStore((s) => s.defaultSpace)
   const setDefaultSpace = useStore((s) => s.setDefaultSpace)
-  const calExport = useStore((s) => s.calExport)
-  const setCalExport = useStore((s) => s.setCalExport)
-  const gcal = useStore((s) => s.gcal)
-  const setGcal = useStore((s) => s.setGcal)
   const clientId = useStore((s) => clientIdOf(s))
   const [busy, setBusy] = useState(false)
   const [err, setErr] = useState('')
   const [setup, setSetup] = useState<AddedSpace | null>(null)
-  const [showAdvanced, setShowAdvanced] = useState(!clientId)
-  const [draftId, setDraftId] = useState(gcal.clientId)
 
   useEffect(() => {
     if (clientId) preloadGoogle() // so a tap can open Google's sign-in straight away
@@ -63,17 +156,17 @@ function SpacesCard() {
   }
 
   return (
-    <section className="card gcal-card">
-      <h3>
-        <span>
-          <span aria-hidden>🗂️</span> Spaces &amp; sync
-        </span>
-      </h3>
-      <p className="muted small">
-        Each Google account you add is a <strong>space</strong>: its records sync through that account's Google Drive (a hidden
-        app folder) and its events and tasks go to a <strong>Casebook</strong> calendar there, with reminders. Sign in to an
-        account you share with someone to share a space; keep private things in your own. Every record shows which space it's in.
-      </p>
+    <>
+    <Group
+      title="Your spaces"
+      hint={
+        <>
+          Each Google account you add is a <strong>space</strong>: its records sync through that account’s Drive, and its events
+          and tasks go to a <strong>Casebook</strong> calendar there. Add an account you share with someone to share a space; keep
+          private things in your own.
+        </>
+      }
+    >
 
       <ul className="space-list">
         {spaces.map((sp) => (
@@ -92,58 +185,14 @@ function SpacesCard() {
         )}
       </div>
       {err && <div className="form-error small">{err}</div>}
-
-      {spaces.some((x) => x.calendar) && (
-        <div className="row wrap gcal-options">
-          <label>
-            Calendars show the next
-            <select value={calExport.daysAhead} onChange={(e) => setCalExport({ daysAhead: Number(e.target.value) })}>
-              {[14, 30, 60, 90, 180, 365].map((d) => (
-                <option key={d} value={d}>
-                  {d} days
-                </option>
-              ))}
-            </select>
-          </label>
-          <label className="check">
-            <input type="checkbox" checked={calExport.includeTasks} onChange={(e) => setCalExport({ includeTasks: e.target.checked })} />
-            Include tasks
-          </label>
-        </div>
+      {!clientId && (
+        <p className="small">
+          To add an account, first set up <Link to="/settings/google">Google setup</Link>.
+        </p>
       )}
-
-      <details className="goal-config" open={showAdvanced} onToggle={(e) => setShowAdvanced((e.target as HTMLDetailsElement).open)}>
-        <summary>Google OAuth client ID {clientId ? '✓' : '(required)'}</summary>
-        <p className="muted small">
-          Sync needs a free OAuth client ID from your own Google Cloud project, with the Google Calendar API and Google Drive API
-          enabled. <a href={SETUP_GUIDE} target="_blank" rel="noreferrer">Setup guide</a>.
-        </p>
-        <form
-          className="row"
-          onSubmit={(e) => {
-            e.preventDefault()
-            setGcal({ clientId: draftId.trim() })
-          }}
-        >
-          <input
-            placeholder={import.meta.env.VITE_GOOGLE_CLIENT_ID ? 'Using the built-in client ID' : '1234…-abc.apps.googleusercontent.com'}
-            value={draftId}
-            onChange={(e) => setDraftId(e.target.value)}
-            spellCheck={false}
-            autoCapitalize="off"
-          />
-          <button className="btn" disabled={draftId.trim() === gcal.clientId}>
-            Save
-          </button>
-        </form>
-        <p className="muted small">
-          Authorized JavaScript origin and redirect URI to register: <code>{location.origin}</code> and{' '}
-          <code>{`${location.origin}${import.meta.env.BASE_URL}`}</code>
-        </p>
-      </details>
-
       {setup && <SpaceSetup added={setup} onClose={() => setSetup(null)} />}
-    </section>
+    </Group>
+    </>
   )
 }
 
@@ -360,43 +409,129 @@ function countIn(s: Data, spaceId: string) {
   )
 }
 
-function RemindersCard() {
+function CalendarCard() {
   const notify = useStore((s) => s.notify)
   const setNotify = useStore((s) => s.setNotify)
   const calExport = useStore((s) => s.calExport)
   const setCalExport = useStore((s) => s.setCalExport)
   return (
-    <section className="card">
-      <h3>
-        <span>
-          <span aria-hidden>🔔</span> Default reminders
-        </span>
-      </h3>
-      <p className="muted small">Used by events and tasks that don't set their own. Change any item's reminders in its editor.</p>
-      <ReminderPicker title="Events" value={notify.defaultEvent} onChange={(v) => setNotify({ defaultEvent: v ?? [] })} allDayTime={notify.allDayTime} />
-      <ReminderPicker title="Tasks" value={notify.defaultTask} onChange={(v) => setNotify({ defaultTask: v ?? [] })} allDayTime={notify.allDayTime} />
-      <div className="row wrap" style={{ marginTop: 12 }}>
+    <>
+      <Group title="Default reminders" hint="Used by events and tasks that don’t set their own; change any item’s reminders in its editor.">
+        <ReminderPicker title="Events" value={notify.defaultEvent} onChange={(v) => setNotify({ defaultEvent: v ?? [] })} allDayTime={notify.allDayTime} />
+        <ReminderPicker title="Tasks" value={notify.defaultTask} onChange={(v) => setNotify({ defaultTask: v ?? [] })} allDayTime={notify.allDayTime} />
         <label className="stack-label">
           Time for all-day events &amp; “any time” tasks
           <input type="time" value={notify.allDayTime} onChange={(e) => e.target.value && setNotify({ allDayTime: e.target.value })} />
         </label>
+        <p className="muted small">Any-time tasks remind at this time on their day; all-day events remind at this time the day before.</p>
+      </Group>
+      <Group title="What goes on the calendar" hint="For each space with its calendar turned on (Spaces & sync).">
+        <label className="stack-label">
+          Show the next
+          <select value={calExport.daysAhead} onChange={(e) => setCalExport({ daysAhead: Number(e.target.value) })}>
+            {[14, 30, 60, 90, 180, 365].map((d) => (
+              <option key={d} value={d}>
+                {d} days
+              </option>
+            ))}
+          </select>
+        </label>
+        <label className="check">
+          <input type="checkbox" checked={calExport.includeTasks} onChange={(e) => setCalExport({ includeTasks: e.target.checked })} />
+          Tasks with a day or time
+        </label>
+        <label className="check">
+          <input type="checkbox" checked={calExport.occasions !== false} onChange={(e) => setCalExport({ occasions: e.target.checked })} />
+          Birthdays &amp; important dates (reminder the day before)
+        </label>
+        <label className="check">
+          <input type="checkbox" checked={notify.showDetails} onChange={(e) => setNotify({ showDetails: e.target.checked })} />
+          Pinned notes &amp; upcoming birthdays in event details
+        </label>
+      </Group>
+    </>
+  )
+}
+
+function TypesCard() {
+  const types = useStore((s) => s.types)
+  const kinds = useStore((s) => s.eventKinds)
+  return (
+    <Group title="Types & event kinds" hint="Record types (people, projects…) with their fields, and event kinds (workouts, time together…) with theirs.">
+      <div className="chips">
+        {types.map((t) => (
+          <span key={t.id} className="chip">
+            <span>
+              {t.icon} {t.plural}
+            </span>
+          </span>
+        ))}
       </div>
-      <p className="muted small">
-        Any-time tasks remind at this time on their day; all-day events remind at this time the day before.
-      </p>
-      <label className="check">
-        <input type="checkbox" checked={notify.showDetails} onChange={(e) => setNotify({ showDetails: e.target.checked })} />
-        Put pinned notes &amp; birthdays in calendar event details
-      </label>
-      <label className="check">
+      <div className="chips">
+        {kinds.map((k) => (
+          <span key={k.id} className="chip">
+            <span>
+              {k.icon} {k.name}
+            </span>
+          </span>
+        ))}
+      </div>
+      <Link className="btn" to="/types">
+        Edit types &amp; kinds
+      </Link>
+    </Group>
+  )
+}
+
+function GoogleCard() {
+  const gcal = useStore((s) => s.gcal)
+  const setGcal = useStore((s) => s.setGcal)
+  const clientId = useStore((s) => clientIdOf(s))
+  const [draftId, setDraftId] = useState(gcal.clientId)
+  return (
+    <Group
+      title={`OAuth client ID ${clientId ? '✓' : '(required)'}`}
+      hint={
+        <>
+          Sync needs a free OAuth client ID from your own Google Cloud project, with the Google Calendar API and Google Drive API
+          enabled. <a href={SETUP_GUIDE} target="_blank" rel="noreferrer">Setup guide</a>.
+        </>
+      }
+    >
+      <form
+        className="row"
+        onSubmit={(e) => {
+          e.preventDefault()
+          setGcal({ clientId: draftId.trim() })
+        }}
+      >
         <input
-          type="checkbox"
-          checked={calExport.occasions !== false}
-          onChange={(e) => setCalExport({ occasions: e.target.checked })}
+          placeholder={import.meta.env.VITE_GOOGLE_CLIENT_ID ? 'Using the built-in client ID' : '1234…-abc.apps.googleusercontent.com'}
+          value={draftId}
+          onChange={(e) => setDraftId(e.target.value)}
+          spellCheck={false}
+          autoCapitalize="off"
         />
-        Put birthdays &amp; important dates on the calendar (reminder the day before)
-      </label>
-    </section>
+        <button className="btn" disabled={draftId.trim() === gcal.clientId}>
+          Save
+        </button>
+      </form>
+      <p className="muted small">
+        Authorized JavaScript origin and redirect URI to register: <code>{location.origin}</code> and{' '}
+        <code>{`${location.origin}${import.meta.env.BASE_URL}`}</code>
+      </p>
+    </Group>
+  )
+}
+
+function AboutCard() {
+  return (
+    <Group title="Casebook" hint="A day planner, goal tracker and personal CRM. Works offline; syncs through your own Google accounts.">
+      <AppVersion />
+      <a className="link-btn small" href="https://github.com/CanyonTurtle/abc2#readme" target="_blank" rel="noreferrer">
+        How Casebook works (README)
+      </a>
+    </Group>
   )
 }
 
@@ -421,63 +556,12 @@ function DataCard() {
   }
 
   return (
-    <section className="card">
-      <h3>
-        <span>
-          <span aria-hidden>💾</span> Your data
-        </span>
-      </h3>
-      <p className="muted small">
-        Every device keeps a full copy. Records in a Google space are also saved in that account's Drive;
-        records in “This device” are only here, so export a backup now and then.
-      </p>
-      <div className="stack">
-        <button className="btn" onClick={download}>
-          ⬇ Export backup (JSON)
-        </button>
-        <button className="btn" onClick={() => fileRef.current?.click()}>
-          ⬆ Import backup…
-        </button>
-        <input
-          ref={fileRef}
-          type="file"
-          accept="application/json"
-          hidden
-          onChange={async (e) => {
-            const f = e.target.files?.[0]
-            if (!f) return
-            try {
-              const d = JSON.parse(await f.text()) as Data
-              if (!Array.isArray(d.entities) || !Array.isArray(d.types)) throw new Error('bad file')
-              if (confirm('Replace all current data with this backup?')) {
-                importData(d)
-                setMsg('Imported ✓')
-              }
-            } catch {
-              setMsg('That file is not a Casebook backup.')
-            }
-            e.target.value = ''
-          }}
-        />
+    <>
+      <Group title="Import contacts" hint="Bring people in from a .vcf file (iPhone, iCloud, Google). Each import can be undone.">
         <button className="btn" onClick={() => setImporting(true)}>
           👥 Import contacts (.vcf)…
         </button>
-        <label className="check">
-          <input
-            type="checkbox"
-            checked={demo}
-            onChange={(e) => (e.target.checked || confirm('Remove all the demo records?')) && setDemo(e.target.checked)}
-          />
-          Demo data (example people, events, tasks and goals, kept on this device only)
-        </label>
-        <button className="btn danger ghost" onClick={() => confirm('Erase ALL data? This cannot be undone.') && clearAll()}>
-          Start fresh (erase everything)
-        </button>
-        {msg && <div className="small">{msg}</div>}
-      </div>
-      {imports.length > 0 && (
-        <>
-          <div className="label">Imports on this device</div>
+        {imports.length > 0 && (
           <ul className="imports-list">
             {imports.map((b) => (
               <li key={b.id}>
@@ -500,11 +584,60 @@ function DataCard() {
               </li>
             ))}
           </ul>
-        </>
-      )}
+        )}
+      </Group>
+      <Group
+        title="Backup"
+        hint="Every device keeps a full copy, and records in a Google space are also in that account’s Drive. Records in “This device” are only here, so export a backup now and then."
+      >
+        <div className="row wrap">
+          <button className="btn" onClick={download}>
+            ⬇ Export backup
+          </button>
+          <button className="btn" onClick={() => fileRef.current?.click()}>
+            ⬆ Restore from backup…
+          </button>
+        </div>
+        <input
+          ref={fileRef}
+          type="file"
+          accept="application/json"
+          hidden
+          onChange={async (e) => {
+            const f = e.target.files?.[0]
+            if (!f) return
+            try {
+              const d = JSON.parse(await f.text()) as Data
+              if (!Array.isArray(d.entities) || !Array.isArray(d.types)) throw new Error('bad file')
+              if (confirm('Replace all current data with this backup?')) {
+                importData(d)
+                setMsg('Restored ✓')
+              }
+            } catch {
+              setMsg('That file is not a Casebook backup.')
+            }
+            e.target.value = ''
+          }}
+        />
+        {msg && <div className="small">{msg}</div>}
+      </Group>
+      <Group title="Demo data" hint="Example people, events, tasks and goals, kept on this device only.">
+        <label className="check">
+          <input
+            type="checkbox"
+            checked={demo}
+            onChange={(e) => (e.target.checked || confirm('Remove all the demo records?')) && setDemo(e.target.checked)}
+          />
+          Show demo data
+        </label>
+      </Group>
+      <Group title="Start fresh" hint="Erases every record on this device, and in your Google spaces once it syncs." danger>
+        <button className="btn danger ghost" onClick={() => confirm('Erase ALL data? This cannot be undone.') && clearAll()}>
+          Erase everything
+        </button>
+      </Group>
       {importing && <ImportContacts onClose={() => setImporting(false)} />}
-      <AppVersion />
-    </section>
+    </>
   )
 }
 

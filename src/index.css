@@ -3252,3 +3252,109 @@ textarea.reflect {
   margin-left: 6px;
   vertical-align: middle;
 }
+
+/* ---------- Settings: menu + sections ---------- */
+.settings-title {
+  margin: 4px 0 14px;
+}
+.settings-layout {
+  display: block;
+}
+.settings-menu {
+  padding: 6px;
+}
+.settings-link {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 12px 10px;
+  border-radius: 10px;
+  color: var(--text);
+  text-decoration: none;
+}
+.settings-link + .settings-link {
+  border-top: 1px solid var(--border);
+}
+.settings-link:hover {
+  background: color-mix(in srgb, var(--text) 5%, transparent);
+}
+.settings-link.sel {
+  background: var(--accent-soft);
+}
+.settings-link-icon {
+  width: 34px;
+  height: 34px;
+  display: grid;
+  place-items: center;
+  border-radius: 9px;
+  background: var(--surface-2);
+  font-size: 1.1rem;
+  flex-shrink: 0;
+}
+.settings-link .grow {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+.settings-link-title {
+  font-weight: 600;
+}
+.settings-link-sub {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.settings-link-sub.alert {
+  color: var(--warn);
+  font-weight: 600;
+}
+.settings-pane {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  min-width: 0;
+}
+.settings-pane-title {
+  margin: 0 0 2px;
+}
+.settings-group {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  margin: 0;
+}
+.settings-group h3 {
+  margin: 0;
+}
+.settings-group > p {
+  margin: 0;
+}
+.settings-group .stack-label {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  max-width: 320px;
+}
+.settings-group.danger-zone {
+  border-color: color-mix(in srgb, var(--danger) 35%, var(--border));
+}
+.settings-group.danger-zone h3 {
+  color: var(--danger);
+}
+@media (min-width: 900px) {
+  .settings-layout {
+    display: grid;
+    grid-template-columns: 280px minmax(0, 1fr);
+    gap: 20px;
+    align-items: start;
+  }
+  .settings-menu {
+    position: sticky;
+    top: 16px;
+  }
+}
+.settings-link,
+.settings-link:hover,
+.settings-link:focus-visible {
+  text-decoration: none;
+}
