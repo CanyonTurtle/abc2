@@ -4,7 +4,9 @@ import { Link, useNavigate, useParams } from 'react-router-dom'
 import { PlanItemEditor, draftTarget, eventTarget, taskTarget, taskTimes, type EditTarget } from '../components/EventEditor'
 import { AppearancePicker } from '../components/Appearance'
 import { GoalSettings } from '../components/GoalSettings'
-import { SpaceBadge, SpacePicker } from '../components/Spaces'
+import { SpacePicker } from '../components/Spaces'
+import { NoteComposer, NoteList, NoteModal } from '../components/Notes'
+import { isNote, noteAt, noteLine, notesOf } from '../lib/notes'
 import { GoalWidget } from '../components/GoalWidget'
 import { TaskRow } from '../components/TaskRow'
 import { DateButton, Empty, EntityChip, EntityPicker, FieldDisplay, FieldInput, TypeBadge } from '../components/ui'
@@ -70,17 +72,27 @@ function Detail({ entity }: { entity: Entity }) {
             ✎
           </span>
         </button>
-        <input
-          className="detail-title"
-          value={entity.title}
-          onChange={(e) => updateEntity(entity.id, { title: e.target.value })}
-        />
+        {isNote(entity) ? (
+          <textarea
+            className="detail-title note-title"
+            rows={Math.min(12, Math.max(2, entity.title.split('\n').length))}
+            value={entity.title}
+            aria-label="Note"
+            onChange={(e) => updateEntity(entity.id, { title: e.target.value })}
+          />
+        ) : (
+          <input
+            className="detail-title"
+            value={entity.title}
+            onChange={(e) => updateEntity(entity.id, { title: e.target.value })}
+          />
+        )}
         <TypeBadge typeId={entity.typeId} />
         <SpacePicker value={spaceOf(entity)} onChange={(space) => updateEntity(entity.id, { space })} label="Move to space" />
         <button
           className="btn danger ghost small"
           onClick={() => {
-            if (confirm(`Delete “${entity.title}”? Its notes and links will be removed too.`)) {
+            if (confirm(isNote(entity) ? 'Delete this note?' : `Delete “${entity.title}”? Its notes and links will be removed too.`)) {
               deleteEntity(entity.id)
               nav('/library')
             }
@@ -92,6 +104,7 @@ function Detail({ entity }: { entity: Entity }) {
 
       <ReachButtons fields={entity.fields} defs={fields} />
       {entity.typeId === 'task' && <TaskSchedule task={entity} />}
+      {isNote(entity) && <NoteHead note={entity} />}
       {styling && <AppearancePicker entity={entity} onClose={() => setStyling(false)} />}
 
       <div className="detail-cols">
@@ -138,13 +151,13 @@ function Detail({ entity }: { entity: Entity }) {
             </section>
           )}
 
-          <Notes entity={entity} />
+          {!isNote(entity) && <Notes entity={entity} />}
         </div>
 
         <div className="detail-side">
           <Linked entity={entity} />
-          {entity.typeId !== 'task' && <LinkedTasks entity={entity} />}
-          <Timeline entity={entity} />
+          {entity.typeId !== 'task' && !isNote(entity) && <LinkedTasks entity={entity} />}
+          {!isNote(entity) && <Timeline entity={entity} />}
         </div>
       </div>
     </div>
@@ -152,73 +165,44 @@ function Detail({ entity }: { entity: Entity }) {
 }
 
 function Notes({ entity }: { entity: Entity }) {
-  const allNotes = useStore((s) => s.notes)
-  const addNote = useStore((s) => s.addNote)
-  const updateNote = useStore((s) => s.updateNote)
-  const deleteNote = useStore((s) => s.deleteNote)
-  const [text, setText] = useState('')
-  const [noteSpace, setNoteSpace] = useState(spaceOf(entity))
-  const notes = allNotes
-    .filter((n) => n.entityId === entity.id)
-    .sort((a, b) => Number(!!b.pinned) - Number(!!a.pinned) || b.createdAt.localeCompare(a.createdAt))
-
+  const entities = useStore((s) => s.entities)
+  const links = useStore((s) => s.links)
+  const notes = notesOf(entities, links, entity.id)
   return (
     <section className="card">
       <h3>Notes</h3>
-      <form
-        className="note-form"
-        onSubmit={(e) => {
-          e.preventDefault()
-          if (!text.trim()) return
-          addNote(entity.id, text.trim(), noteSpace)
-          setText('')
-        }}
-      >
-        <textarea
-          rows={2}
-          placeholder={
-            entity.typeId === 'person'
-              ? 'Gift ideas, kids’ names, what you talked about…'
-              : 'Add a note…'
-          }
-          value={text}
-          onChange={(e) => setText(e.target.value)}
-          onKeyDown={(e) => {
-            if (e.key === 'Enter' && (e.metaKey || e.ctrlKey)) e.currentTarget.form?.requestSubmit()
-          }}
-        />
-        <div className="row note-form-actions">
-          <SpacePicker value={noteSpace} onChange={setNoteSpace} label="Save note in" />
-          <button className="btn primary small" disabled={!text.trim()}>
-            Add note
-          </button>
-        </div>
-      </form>
-      {notes.length === 0 ? (
-        <Empty>No notes yet.</Empty>
-      ) : (
-        <ul className="notes">
-          {notes.map((n) => (
-            <li key={n.id} className={n.pinned ? 'pinned' : ''}>
-              <div className="pre">{n.text}</div>
-              <div className="note-meta">
-                <SpaceBadge record={n} />
-                <span className="muted small">{formatDistanceToNow(new Date(n.createdAt), { addSuffix: true })}</span>
-                <button className="link-btn small" onClick={() => updateNote(n.id, { pinned: !n.pinned })}>
-                  {n.pinned ? '📌 Unpin' : 'Pin'}
-                </button>
-                <button
-                  className="link-btn small danger"
-                  onClick={() => confirm('Delete this note?') && deleteNote(n.id)}
-                >
-                  Delete
-                </button>
-              </div>
-            </li>
-          ))}
-        </ul>
-      )}
+      <NoteComposer
+        key={entity.id}
+        links={[entity.id]}
+        space={spaceOf(entity)}
+        placeholder={entity.typeId === 'person' ? 'Gift ideas, kids’ names, what you talked about…' : 'Add a note…'}
+      />
+      <NoteList notes={notes} context={entity.id} />
     </section>
+  )
+}
+
+/** A note's own page: when it's about and whether it's pinned. */
+function NoteHead({ note }: { note: Entity }) {
+  const setField = useStore((s) => s.setField)
+  const at = noteAt(note)
+  return (
+    <div className="task-schedule">
+      <label className="note-when">
+        When
+        <input
+          type="datetime-local"
+          value={format(at, "yyyy-MM-dd'T'HH:mm")}
+          onChange={(e) => e.target.value && setField(note.id, 'at', new Date(e.target.value).toISOString())}
+        />
+      </label>
+      <Link className="small" to={`/?d=${format(at, 'yyyy-MM-dd')}`}>
+        View day →
+      </Link>
+      <button className="btn small" onClick={() => setField(note.id, 'pinned', !note.fields.pinned)}>
+        {note.fields.pinned ? '📌 Unpin' : 'Pin'}
+      </button>
+    </div>
   )
 }
 
@@ -231,7 +215,7 @@ function Linked({ entity }: { entity: Entity }) {
   const ids = linkedIds(links, entity.id)
   const linked = ids
     .map((id) => entities.find((e) => e.id === id))
-    .filter((e): e is Entity => !!e && (entity.typeId === 'task' || e.typeId !== 'task'))
+    .filter((e): e is Entity => !!e && (entity.typeId === 'task' || isNote(entity) || e.typeId !== 'task') && (isNote(entity) || !isNote(e)))
 
   const groups = useMemo(() => {
     const m = new Map<string, Entity[]>()
@@ -303,12 +287,35 @@ function Timeline({ entity }: { entity: Entity }) {
   const kinds = useStore((s) => s.eventKinds)
   const tags = useStore((s) => s.tags)
   const [editing, setEditing] = useState<EditTarget | null>(null)
+  const [openNote, setOpenNote] = useState<string | null>(null)
+  const entities = useStore((s) => s.entities)
+  const links = useStore((s) => s.links)
+  const notes = notesOf(entities, links, entity.id)
   const mine = events
     .filter((e) => e.entityIds.includes(entity.id))
     .sort((a, b) => b.start.localeCompare(a.start))
   // a repeating event would fill the list: the next few are enough
   const upcoming = mine.filter((e) => isFuture(new Date(e.end))).reverse().slice(0, 8)
   const past = mine.filter((e) => !isFuture(new Date(e.end)))
+  // notes go in among the past events, by when they're about
+  const pastItems = [
+    ...past.map((ev) => ({ t: new Date(ev.start).getTime(), ev })),
+    ...notes.filter((n) => !isFuture(noteAt(n))).map((n) => ({ t: noteAt(n).getTime(), note: n })),
+  ].sort((a, b) => b.t - a.t)
+  const noteItem = (n: Entity) => (
+    <li key={n.id} className="tl-note">
+      <button className="tl-item" onClick={() => setOpenNote(n.id)}>
+        <span className="tl-date">
+          <strong>{format(noteAt(n), 'd')}</strong>
+          {format(noteAt(n), 'MMM')}
+        </span>
+        <span className="tl-body">
+          <span className="tl-title">📝 {noteLine(n)}</span>
+          <span className="muted small">Note · {format(noteAt(n), 'EEE h:mm a')}</span>
+        </span>
+      </button>
+    </li>
+  )
   const summary = outcomeSummary(past, kinds)
   const lastHappened = past.find((e) => eventStatus(e, kinds) === 'happened')
 
@@ -358,24 +365,25 @@ function Timeline({ entity }: { entity: Entity }) {
           ＋ Schedule
         </button>
       </h3>
-      {mine.length === 0 && <Empty>No events yet. Schedule time to build a history.</Empty>}
+      {mine.length === 0 && pastItems.length === 0 && <Empty>No events yet. Schedule time to build a history.</Empty>}
       {upcoming.length > 0 && (
         <>
           <div className="label">Upcoming</div>
           <ul className="timeline-list">{upcoming.map(item)}</ul>
         </>
       )}
-      {past.length > 0 && (
+      {pastItems.length > 0 && (
         <>
           <div className="label">
             Past
             {lastHappened ? ` · last met ${formatDistanceToNow(new Date(lastHappened.start), { addSuffix: true })}` : ''}
             {summary ? ` · ${summary}` : ''}
           </div>
-          <ul className="timeline-list">{past.map(item)}</ul>
+          <ul className="timeline-list">{pastItems.map((x) => ('note' in x ? noteItem(x.note!) : item(x.ev!)))}</ul>
         </>
       )}
       {editing && <PlanItemEditor target={editing} onClose={() => setEditing(null)} />}
+      {openNote && <NoteModal id={openNote} onClose={() => setOpenNote(null)} />}
     </section>
   )
 }

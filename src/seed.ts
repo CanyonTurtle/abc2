@@ -1,6 +1,7 @@
 import { addDays, format, setHours, setMinutes, startOfDay, subDays } from 'date-fns'
 import type { Data } from './store'
 import { migrateChoicesToTags } from './lib/fields'
+import { migrateNotes } from './lib/notes'
 import type { CalEvent, Entity, EntityType, EventKind, GoalLog, Link, Note, SavedView, Tag } from './types'
 
 const PHONE_LABELS = ['mobile', 'home', 'work', 'other']
@@ -81,6 +82,20 @@ export const BUILTIN_TYPES: EntityType[] = [
       { key: 'completedAt', label: 'Completed at', type: 'text', system: true },
       { key: 'start', label: 'Scheduled start', type: 'text', system: true },
       { key: 'duration', label: 'Duration (min)', type: 'number', system: true },
+    ],
+  },
+  {
+    // the text is the record's title; see src/lib/notes.ts
+    id: 'note',
+    name: 'Note',
+    plural: 'Notes',
+    icon: '📝',
+    color: '#b08a2e',
+    builtin: true,
+    fields: [
+      { key: 'at', label: 'When', type: 'text', system: true },
+      { key: 'pinned', label: 'Pinned', type: 'checkbox', system: true },
+      { key: 'tags', label: 'Tags', type: 'tags', core: true, hint: 'Ideas, Plan, Gift ideas… labels to filter and build views' },
     ],
   },
 ]
@@ -327,16 +342,26 @@ export function demoData(): DemoData {
   const views = DEMO_VIEWS.map((v) => ({ ...v, batch: DEMO }))
   const migrated = migrateChoicesToTags({ entities, tags: [close, church, side], views })
   const demoTags = (migrated.tags ?? [close, church, side]).map((t) => ({ ...t, batch: DEMO }))
+  // the demo's notes are written the old way too: the migration turns them into Note records
+  const asNotes = migrateNotes(
+    {
+      entities: tag(migrated.entities ?? entities),
+      links: tag(links),
+      notes: tag(notes),
+      dayNotes: { [d(0)]: { text: 'Focus: finish homepage sketch, be present with Sam.', batch: DEMO, space: 'local' } },
+      tags: demoTags,
+      deleted: {},
+    },
+    { tombstones: false, planTag: false },
+  )
   return {
     types: [{ ...CUSTOM_EXAMPLE, batch: DEMO }],
-    entities: tag(migrated.entities ?? entities),
-    notes: tag(notes),
+    entities: asNotes.entities!,
+    notes: [],
     events: tag(events),
-    links: tag(links),
+    links: asNotes.links!,
     goalLogs: tag(goalLogs),
-    dayNotes: {
-      [d(0)]: { text: 'Focus: finish homepage sketch, be present with Sam.', batch: DEMO, space: 'local' },
-    },
+    dayNotes: {},
     dashboardOrder: [goalWorkout.id, goalFriends.id, goalRun.id, goalWater.id, goalSite.id],
     views: migrated.views ?? views,
     tags: demoTags,

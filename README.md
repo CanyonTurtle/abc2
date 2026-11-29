@@ -7,13 +7,14 @@ a specialised day planner that keeps a running case file on the people (and proj
 
 | Screen | What it does |
 | --- | --- |
-| **Planner** (`/`) | Day timeline of events **and time-blocked tasks** (tap an empty slot to add either). Drag to move (long-press on touch, click-drag with a mouse), drag the bottom edge to resize; snaps to 15 min. Week strip, "plan for the day" note, tasks due today + overdue (🕒 puts one on the timeline), upcoming birthdays/deadlines, goal progress. |
+| **Planner** (`/`) | Day timeline of events **and time-blocked tasks** (tap an empty slot to add either). Drag to move (long-press on touch, click-drag with a mouse), drag the bottom edge to resize; snaps to 15 min. Week strip, the day's notes (also marked 📝 on the timeline at their time), tasks due today + overdue (🕒 puts one on the timeline), upcoming birthdays/deadlines, goal progress. |
 | **Goals** (`/goals`) | Dashboard of goal widgets (progress ring, streak, or bar chart). Drag to reorder. Log check-ins inline. |
 | **Library** (`/library`) | Everything you track, organized by **views**: built-in *People* and *Projects* plus your saved views, shown as small chips under the search (toggle each chip's visibility, reorder in the filter menu). Built-in views can be hidden but not deleted. Search names, fields and notes; the funnel opens the filter (and, below a divider, the list of views); it builds a filter (types, field conditions, *last event together*, linked to…, sort) that you can save as a view with its own emoji and color. Views also appear as chips when adding people to an event or task, so you can add e.g. everyone in "Friends & family" in a few taps. **Select** (or long-press / right-click a row) to multi-select: All / None, then *Bulk actions* opens a menu: *Add tags…* / *Remove tags…* (each record uses its type's Tags field; types without one can get one on the way), *Edit a field…* sets one field on every selected record that has it (tags can be added, removed or replaced), or *Delete…*. A confirmation says how many records change, how many lose a value they had, and how many are skipped because their type lacks the field. |
 | **Routines** (`/routines`) | Planning on a rhythm (weekly planning, monthly review, gift planning, or your own). A routine repeats like an event (same options: every week on Sunday, every 2 weeks, the 1st of the month…; it shows on the planner at its time) and has ordered steps with guidance text, like a planning handbook. Running it opens a resumable, step-by-step session: *Last time* (how the previous plan went), *Reflect*, *Checklist*, *Review* (live lists: did these happen?, open tasks to carry forward, upcoming birthdays, people you haven't seen, the week ahead, deadlines, any saved view, each with quick ＋ Task / ＋ Event / reschedule actions) and *Goals* (progress, what's scheduled, your plan; schedule it). The planner shows routines that are due; each occurrence can go on your Google Calendar with a link to start. |
 
-Each record has a **case file** page: editable fields, notes (pin the important ones — gift ideas, allergies…),
-linked records, linked tasks, and a timeline of every past/upcoming calendar event it's linked to.
+Each record has a **case file** page: editable fields, notes (pin the important ones — gift ideas, allergies…;
+edit any of them in place), linked records, linked tasks, and a timeline of every past/upcoming calendar event
+and note it's linked to.
 
 ## Data model
 
@@ -47,7 +48,15 @@ linked records, linked tasks, and a timeline of every past/upcoming calendar eve
   "last contact" and event-based goals only count what happened. In Google Calendar, ✅ / ✕ before the title
   show the outcome, and adding or removing them there records it in Casebook.
 - **Saved views** — a named filter (types + conditions matched all/any + linked-to + sort) with an emoji and color. The chip bar order and hidden chips are saved too.
-- **Notes** — timestamped, pinnable notes on any entity. Each day can also have a "plan for the day" note.
+- **Notes** — records of the built-in 📝 Note type, the light sibling of a task: just text (the record's title,
+  over as many lines as you like), a *when* (`fields.at`, defaults to when it's written) and a pin, plus tags and
+  links like any record. No duration, repeat or outcome. One note can be about several people or projects; it
+  shows on each one's case file (and timeline), on the planner on its day, and in the Library (*Notes* chip).
+  Edit one in place (text, when, tags, what it's about, space), or open its own page. Deleting a record deletes
+  the notes that are only about it. Pinned notes go into calendar reminders. An event's own *Notes* box stays
+  its description (it syncs with Google Calendar). Before, a note belonged to one record and each day had a
+  "plan for the day" text: both are migrated (on load, on sync and on restore, see `src/lib/notes.ts`) into Note
+  records, day notes tagged 🗓️ Plan at 8:00 that day, with tombstones so older devices drop the old copies.
 - **Repeating events** — an event with a `repeat` rule (every N days/weeks/months/years; weekdays; ends never, on a
   date or after N times) is a *series*: one record whose start/end are the first occurrence. Occurrences are
   generated, never stored, with the id `seriesId~yyyy-MM-dd` (the original date), about a year either side of today.
@@ -66,7 +75,7 @@ linked records, linked tasks, and a timeline of every past/upcoming calendar eve
   - *calendar events* linked to the goal **or to anything linked to the goal** (link "Connect with friends" to your friends and every hangout counts),
   - *completed tasks* linked to the goal.
 
-- **Spaces** — every record (entity, event, note, link, check-in, day note) belongs to one space: *This device*
+- **Spaces** — every record (entity, note, event, link, check-in) belongs to one space: *This device*
   or a Google account (see below). A link between records in different spaces is stored in the more private one.
   Types, event kinds, tags and saved views aren't tied to a space; they go to every space so all devices share them.
 - **Imports** — *Library → Import* reads a contacts file (.vcf from iCloud, Google, Outlook or Android). Each

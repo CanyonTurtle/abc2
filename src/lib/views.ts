@@ -3,6 +3,7 @@ import { asTagIds, fieldText, isBlankValue, normPhone } from './fields'
 import { eventStatus } from './outcomes'
 import { addYears, differenceInCalendarDays, parseISO, setYear, startOfDay } from 'date-fns'
 import { linkedIds } from '../store'
+import { isNote } from './notes'
 import type {
   CalEvent,
   Condition,
@@ -11,7 +12,6 @@ import type {
   EntityType,
   FieldType,
   Link,
-  Note,
   SortKey,
   ViewFilter,
   EventKind,
@@ -38,10 +38,16 @@ export interface FilterCtx {
   now: number
 }
 
-export function buildCtx(s: { types: EntityType[]; links: Link[]; notes: Note[]; events: CalEvent[]; eventKinds?: EventKind[] }): FilterCtx {
+export function buildCtx(s: { types: EntityType[]; links: Link[]; entities: Entity[]; events: CalEvent[]; eventKinds?: EventKind[] }): FilterCtx {
   const now = Date.now()
   const notesBy = new Map<string, string[]>()
-  for (const n of s.notes) notesBy.set(n.entityId, [...(notesBy.get(n.entityId) ?? []), n.text])
+  // each record's notes: the text of the notes linked to it
+  const noteText = new Map(s.entities.filter(isNote).map((n) => [n.id, n.title]))
+  for (const l of s.links)
+    for (const [n, e] of [[l.a, l.b], [l.b, l.a]]) {
+      const t = noteText.get(n)
+      if (t !== undefined && !noteText.has(e)) notesBy.set(e, [...(notesBy.get(e) ?? []), t])
+    }
   const lastContact = new Map<string, number>()
   const nextEvent = new Map<string, number>()
   for (const ev of allOccurrences(s.events)) {

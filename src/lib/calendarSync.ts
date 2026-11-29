@@ -5,6 +5,7 @@ import type { CalEvent, Entity, EventKind, Tag } from '../types'
 import { deepLink } from './deeplink'
 import { fieldText } from './fields'
 import { kindOf } from './outcomes'
+import { isNote, notesOf } from './notes'
 import { occurrences } from './routines'
 import { upcomingOccasions, yearsLabel } from './occasions'
 import { buildCalendar, hash, veventLines, type IcsAlarm, type IcsEvent } from './ics'
@@ -62,9 +63,10 @@ export function exportItems(s: Data, now = new Date(), space?: string): ExportIt
   const shared = !!space && !!s.spaces.find((x) => x.id === space)?.shared
   const visible = (r: { space?: string }) => !shared || spaceOf(r) === space
   const links = shared ? s.links.filter(visible) : s.links
-  const notes = shared ? s.notes.filter(visible) : s.notes
+  // a record's pinned notes (in a shared calendar, only shared notes linked in the open)
+  const pinnedOf = (id: string) => notesOf(s.entities, links, id).filter((n) => n.fields.pinned && visible(n))
 
-  const people = (ids: string[]) => ids.map((id) => byId.get(id)).filter((e): e is Entity => !!e && e.typeId !== 'task' && visible(e))
+  const people = (ids: string[]) => ids.map((id) => byId.get(id)).filter((e): e is Entity => !!e && e.typeId !== 'task' && !isNote(e) && visible(e))
 
   /** "With …", pinned notes, birthday nudges — the CRM context that makes a reminder useful. */
   const context = (linked: Entity[], at: Date): string[] => {
@@ -72,8 +74,7 @@ export function exportItems(s: Data, now = new Date(), space?: string): ExportIt
     if (linked.length) lines.push('With ' + linked.map((e) => `${lookOf(s.types, e).icon} ${e.title}`).join(', '))
     if (!s.notify.showDetails) return lines
     for (const e of linked.slice(0, 3)) {
-      const pinned = notes.filter((n) => n.entityId === e.id && n.pinned)
-      for (const n of pinned.slice(0, 2)) lines.push(`📌 ${e.title}: ${n.text}`)
+      for (const n of pinnedOf(e.id).slice(0, 2)) lines.push(`📌 ${e.title}: ${n.title}`)
       for (const o of upcomingOccasions([e], s.types, at, 14)) {
         const what = o.birthday ? `${e.title}'s birthday` : `${o.text} (${e.title})`
         lines.push(`${o.icon} ${what} ${o.days === 0 ? 'is today' : `in ${o.days} day${o.days === 1 ? '' : 's'}`}`)
@@ -202,7 +203,7 @@ export function exportItems(s: Data, now = new Date(), space?: string): ExportIt
       const y = yearsLabel(o)
       const title = o.birthday ? `🎂 ${e.title}'s birthday${y ? ` (${y})` : ''}` : `${o.icon} ${o.text} · ${e.title}${y ? ` (${y})` : ''}`
       const link = deepLink(`/entities/${encodeURIComponent(e.id)}`, title)
-      const pinned = s.notify.showDetails ? notes.filter((n) => n.entityId === e.id && n.pinned).slice(0, 3).map((n) => `📌 ${n.text}`) : []
+      const pinned = s.notify.showDetails ? pinnedOf(e.id).slice(0, 3).map((n) => `📌 ${n.title}`) : []
       push(
         'event',
         {

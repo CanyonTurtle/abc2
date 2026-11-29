@@ -7,6 +7,7 @@ import {
   format,
   isToday,
   parseISO,
+  setHours,
   startOfDay,
 } from 'date-fns'
 import {
@@ -36,6 +37,8 @@ import { useGoalStats } from '../components/GoalWidget'
 import { TaskRow } from '../components/TaskRow'
 import { SpaceBadge, DeviceOnlyPrompt } from '../components/Spaces'
 import { Empty } from '../components/ui'
+import { NoteComposer, NoteList, NoteModal } from '../components/Notes'
+import { isNote, noteAt, noteLine } from '../lib/notes'
 import { DEFAULT_PLANNER_HOURS, linkedIds, lookOf, typeOf, useOccurrences, useStore } from '../store'
 import { eventStatus, kindOf, OUTCOME_LABEL, OUTCOME_MARK } from '../lib/outcomes'
 import { occurrences, routineState } from '../lib/routines'
@@ -136,12 +139,11 @@ export function Planner() {
   const entities = useStore((s) => s.entities)
   const types = useStore((s) => s.types)
   const links = useStore((s) => s.links)
-  const dayNotes = useStore((s) => s.dayNotes)
-  const setDayNote = useStore((s) => s.setDayNote)
   const upsertEvent = useStore((s) => s.upsertEvent)
   const updateEntity = useStore((s) => s.updateEntity)
   const toggleTask = useStore((s) => s.toggleTask)
   const [editing, setEditing] = useState<EditTarget | null>(null)
+  const [openNote, setOpenNote] = useState<string | null>(null)
 
   // deep link: /?d=…&event=<id> opens that event
   const linkedEvent = params.get('event')
@@ -157,6 +159,7 @@ export function Planner() {
 
   const midnight = startOfDay(day).getTime()
   const dayEndFull = endOfDay(day).getTime()
+  const dayNoteList = notesOnDay(entities, day)
 
   const items = useMemo(() => {
     const out: Item[] = []
@@ -553,12 +556,31 @@ export function Planner() {
                 {isToday(day) && now.getTime() >= dayStart && now.getTime() <= dayEnd && (
                   <div className="now-line" style={{ top: ((now.getTime() - dayStart) / 3600000) * HOUR_PX }} />
                 )}
+                {dayNoteList.map((n) => {
+                  const t = noteAt(n).getTime()
+                  if (t < dayStart || t > dayEnd) return null
+                  return (
+                    <button
+                      key={n.id}
+                      className="note-mark"
+                      style={{ top: ((t - dayStart) / 3600000) * HOUR_PX }}
+                      title={`${format(t, 'h:mm a')} · ${noteLine(n)}`}
+                      aria-label={`Note at ${format(t, 'h:mm a')}: ${noteLine(n)}`}
+                      onClick={(e) => {
+                        e.stopPropagation()
+                        setOpenNote(n.id)
+                      }}
+                    >
+                      📝<span className="note-mark-text">{noteLine(n)}</span>
+                    </button>
+                  )
+                })}
                 {timed.map(({ item, top, height, col, cols }) => {
                   const isTask = item.kind === 'task'
                   const linkIds = item.event ? item.event.entityIds : linkedIds(links, item.id)
                   const linked = linkIds
                     .map(entityById)
-                    .filter((x): x is Entity => !!x && x.typeId !== 'task')
+                    .filter((x): x is Entity => !!x && x.typeId !== 'task' && !isNote(x))
                   // An item takes the look of what it's about: a task's own icon/color if set,
                   // otherwise the first linked person/project/goal, otherwise the default.
                   const lead = linked[0] ? lookOf(types, linked[0]) : null
@@ -656,16 +678,7 @@ export function Planner() {
         </section>
 
         <aside className="planner-side">
-          <section className="card">
-            <h3>Plan for the day</h3>
-            <textarea
-              className="day-note"
-              rows={3}
-              placeholder="Priorities, intentions, who to reach out to…"
-              value={dayNotes[dayKey]?.text ?? ''}
-              onChange={(e) => setDayNote(dayKey, e.target.value)}
-            />
-          </section>
+          <DayNotes day={day} />
           <DidItHappen now={now} onOpen={(ev) => setEditing(eventTarget(ev))} />
           <DayTasks day={day} onSchedule={scheduleTask} onOpen={(t) => setEditing(taskTarget(t, day))} />
           <ComingUp day={day} />
@@ -674,6 +687,7 @@ export function Planner() {
       </div>
 
       {editing && <PlanItemEditor target={editing} onClose={() => setEditing(null)} />}
+      {openNote && <NoteModal id={openNote} onClose={() => setOpenNote(null)} />}
       {scopeAsk && (
         <ScopeChoice
           title={scopeAsk.item.task ? 'Move repeating task' : 'Move repeating event'}
@@ -996,6 +1010,34 @@ function Welcome() {
         )}
       </div>
       <p className="muted small">Demo records stay on this device; turn them off any time in Settings → Your data.</p>
+    </section>
+  )
+}
+
+/** Notes about a day, earliest first. */
+function notesOnDay(entities: Entity[], day: Date): Entity[] {
+  const from = startOfDay(day).getTime()
+  const to = endOfDay(day).getTime()
+  return entities
+    .filter((e) => {
+      if (!isNote(e)) return false
+      const t = noteAt(e).getTime()
+      return t >= from && t <= to
+    })
+    .sort((a, b) => noteAt(a).getTime() - noteAt(b).getTime())
+}
+
+/** The day's notes (a plan, a thought, what happened), and a box to add one. */
+function DayNotes({ day }: { day: Date }) {
+  const entities = useStore((s) => s.entities)
+  const notes = notesOnDay(entities, day)
+  // today: now; another day: that morning, where a plan goes
+  const at = () => (isToday(day) ? new Date() : setHours(startOfDay(day), 8)).toISOString()
+  return (
+    <section className="card day-notes">
+      <h3>Notes</h3>
+      <NoteComposer key={day.getTime()} at={at} placeholder="Plan for the day, a thought, who to reach out to…" />
+      {notes.length > 0 && <NoteList notes={notes} />}
     </section>
   )
 }

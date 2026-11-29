@@ -7,6 +7,7 @@ import { LookFields } from '../components/Appearance'
 import { FilterEditor, type FilterSection } from '../components/FilterEditor'
 import { NewEntityModal } from '../components/NewEntity'
 import { ImportContacts } from '../components/ImportContacts'
+import { isNote, noteAt } from '../lib/notes'
 import { SpaceBadge } from '../components/Spaces'
 import { Empty, Modal, chipFilter } from '../components/ui'
 import { COLORS } from '../lib/palette'
@@ -39,7 +40,6 @@ export function Library() {
 
   const entities = useStore((s) => s.entities)
   const types = useStore((s) => s.types)
-  const notes = useStore((s) => s.notes)
   const events = useStore((s) => s.events)
   const links = useStore((s) => s.links)
   const views = useStore((s) => s.views)
@@ -101,7 +101,7 @@ export function Library() {
   const setDraft = (f: ViewFilter) => update({ f: sameFilter(f, base) && f.conditions.length === base.conditions.length ? null : JSON.stringify(f) })
 
   const eventKinds = useStore((st) => st.eventKinds)
-  const ctx = useMemo(() => buildCtx({ types, links, notes, events, eventKinds }), [types, links, notes, events, eventKinds])
+  const ctx = useMemo(() => buildCtx({ types, links, entities, events, eventKinds }), [types, links, entities, events, eventKinds])
   const results = useMemo(() => search(entities, draft, q, ctx, tags), [entities, draft, q, ctx, tags])
   // only what's on screen counts as selected (a search can hide selected records)
   const selected = useMemo(() => (sel ? results.map((r) => r.e).filter((e) => sel.has(e.id)) : []), [sel, results])
@@ -540,6 +540,7 @@ function ResultRow({
 
   const subtitle = () => {
     const parts: string[] = []
+    if (isNote(e)) parts.push((e.fields.pinned ? '📌 ' : '') + format(noteAt(e), 'MMM d, yyyy · h:mm a'))
     for (const f of t.fields) {
       if (f.system || f.type === 'longtext' || f.type === 'tags') continue
       const v = e.fields[f.key]

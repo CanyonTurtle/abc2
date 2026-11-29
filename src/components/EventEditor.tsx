@@ -80,7 +80,7 @@ function ItemEditor({ target, onClose, onSwitch }: { target: EditTarget; onClose
   const initialLinks = existingEvent
     ? existingEvent.entityIds
     : existingTask
-      ? linkedIds(store.links, existingTask.id).filter((id) => store.entities.find((e) => e.id === id)?.typeId !== 'task')
+      ? linkedIds(store.links, existingTask.id).filter((id) => store.entities.find((e) => e.id === id)?.typeId !== 'task' && store.entities.find((e) => e.id === id)?.typeId !== 'note')
       : (target.entityIds ?? [])
 
   const [kind, setKind] = useState<ItemKind>(target.kind)

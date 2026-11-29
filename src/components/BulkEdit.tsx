@@ -1,7 +1,8 @@
 import { format } from 'date-fns'
 import { useMemo, useState } from 'react'
 import { asTagIds, fieldText, isBlankValue, tagsOf, tagLabel } from '../lib/fields'
-import { spaceOf, typeOf, useStore } from '../store'
+import { linkedIds, spaceOf, typeOf, useStore } from '../store'
+import { isNote } from '../lib/notes'
 import type { Entity, EntityType, FieldDef, FieldValue } from '../types'
 import { SpacePicker } from './Spaces'
 import { TagInput } from './Tags'
@@ -278,10 +279,15 @@ export function BulkEdit({ selected, onClose, onDone }: { selected: Entity[]; on
 /** Delete many records after saying exactly what goes. */
 export function BulkDelete({ selected, onClose, onDone }: { selected: Entity[]; onClose: () => void; onDone: (msg: string) => void }) {
   const types = useStore((s) => s.types)
-  const notes = useStore((s) => s.notes)
+  const entities = useStore((s) => s.entities)
+  const links = useStore((s) => s.links)
   const deleteEntities = useStore((s) => s.deleteEntities)
   const ids = new Set(selected.map((e) => e.id))
-  const nNotes = notes.filter((n) => ids.has(n.entityId)).length
+  // notes go with the records they're on (unless they're also on something that stays)
+  const nNotes = entities.filter((n) => isNote(n) && !ids.has(n.id) && (() => {
+    const on = linkedIds(links, n.id)
+    return on.length > 0 && on.every((o) => ids.has(o))
+  })()).length
   const byType = new Map<string, number>()
   for (const e of selected) byType.set(e.typeId, (byType.get(e.typeId) ?? 0) + 1)
   const parts = [...byType].map(([id, n]) => {

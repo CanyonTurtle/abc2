@@ -5,6 +5,7 @@ import { isBlankValue, isListType, NO_YEAR } from '../lib/fields'
 import { ListDisplay, ListInput } from './ListField'
 import { TagInput, TagList } from './Tags'
 import { chipList, lookOf, typeOf, useStore } from '../store'
+import { isNote, noteLine } from '../lib/notes'
 import type { Entity, FieldDef, FieldValue, SavedView, ViewFilter } from '../types'
 
 export function Modal({
@@ -92,7 +93,7 @@ export function EntityChip({
     <>
       {look.icon && <span className="chip-icon">{look.icon}</span>}
       <span className={'chip-label' + (entity.typeId === 'task' && entity.fields.done ? ' done' : '')}>
-        {entity.title}
+        {isNote(entity) ? noteLine(entity) : entity.title}
       </span>
     </>
   )
@@ -134,7 +135,6 @@ export function EntityPicker({
   const chipOrder = useStore((s) => s.chipOrder)
   const hiddenChips = useStore((s) => s.hiddenChips)
   const links = useStore((s) => s.links)
-  const notes = useStore((s) => s.notes)
   const events = useStore((s) => s.events)
   const createEntity = useStore((s) => s.createEntity)
   const [q, setQ] = useState('')
@@ -152,17 +152,18 @@ export function EntityPicker({
   }, [open])
 
   const chips = useMemo(
-    () => (typeFilter ? [] : chipList({ types, views, chipOrder, hiddenChips }).filter((c) => c.kind !== 'all' && !c.hidden && c.id !== 'type:task')),
+    () => (typeFilter ? [] : chipList({ types, views, chipOrder, hiddenChips }).filter((c) => c.kind !== 'all' && !c.hidden && c.id !== 'type:task' && c.id !== 'type:note')),
     [types, views, chipOrder, hiddenChips, typeFilter],
   )
   const eventKinds = useStore((st) => st.eventKinds)
-  const ctx = useMemo(() => buildCtx({ types, links, notes, events, eventKinds }), [types, links, notes, events, eventKinds])
+  const ctx = useMemo(() => buildCtx({ types, links, entities, events, eventKinds }), [types, links, entities, events, eventKinds])
 
   const results = useMemo(() => {
     const ql = q.trim().toLowerCase()
     const ex = new Set(exclude)
     const filter = chip ? chipFilter(chip, views) : null
-    let list = entities.filter((e) => !ex.has(e.id) && !e.archived && (!typeFilter || e.typeId === typeFilter))
+    // notes are written where they belong, not picked as something to link
+    let list = entities.filter((e) => !ex.has(e.id) && !e.archived && (typeFilter ? e.typeId === typeFilter : !isNote(e)))
     if (filter) list = sortEntities(list.filter((e) => matchesFilter(e, filter, ctx)), filter.sort, ctx)
     list = list.filter((e) => !ql || e.title.toLowerCase().includes(ql))
     if (!filter)

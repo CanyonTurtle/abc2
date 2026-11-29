@@ -48,7 +48,7 @@ function useMinis(days: Date[]): Map<string, DayMini> {
     }
     const byId = new Map(entities.map((e) => [e.id, e]))
     const leadColor = (ids: string[]) => {
-      const first = ids.map((id) => byId.get(id)).find((e) => e && e.typeId !== 'task')
+      const first = ids.map((id) => byId.get(id)).find((e) => e && e.typeId !== 'task' && e.typeId !== 'note')
       return first ? lookOf(types, first).color : undefined
     }
     for (const ev of events) {

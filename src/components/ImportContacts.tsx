@@ -50,8 +50,8 @@ export function ImportContacts({ onClose }: { onClose: () => void }) {
 
   const run = () => {
     const s = useStore.getState()
-    const { batch, add, update, notes } = buildImport(rows!, s, space, file)
-    applyImport(batch, add, update, notes)
+    const { batch, add, update, notes, links } = buildImport(rows!, s, space, file)
+    applyImport(batch, add, update, notes, links)
     setDone({ added: add.length, updated: update.length })
   }
 

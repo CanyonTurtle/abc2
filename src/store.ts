@@ -28,6 +28,7 @@ import type {
 } from './types'
 import { BUILTIN_TYPES, DEMO, STARTER_KINDS, demoData } from './seed'
 import { migrateChoicesToTags, normalizeEntity, normalizeType, normalizeTypes } from './lib/fields'
+import { NOTE, isNote, migrateNotes } from './lib/notes'
 
 export const DEFAULT_PLANNER_HOURS = { start: 6, end: 22 }
 
@@ -134,10 +135,9 @@ interface Actions {
   /** delete a tag; records that carry it simply stop showing it */
   deleteTag: (id: string) => void
   toggleTask: (id: string) => void
-  // notes
-  addNote: (entityId: string, text: string, space?: string) => void
-  updateNote: (id: string, patch: Partial<Note>) => void
-  deleteNote: (id: string) => void
+  // notes (records of the Note type; edit and delete them like any record)
+  /** a new note at `at` (default now), linked to `links` */
+  addNote: (text: string, opts?: { at?: string; links?: string[]; space?: string; pinned?: boolean; tags?: string[] }) => Entity
   // links
   link: (a: string, b: string, space?: string) => void
   unlink: (a: string, b: string) => void
@@ -162,8 +162,6 @@ interface Actions {
   setNotify: (patch: Partial<NotifySettings>) => void
   setCalExport: (patch: Partial<CalExportState>) => void
   setGcal: (patch: Partial<GcalState> | ((g: GcalState) => Partial<GcalState>)) => void
-  // planner
-  setDayNote: (date: string, text: string) => void
   // spaces
   upsertSpace: (sp: Space) => void
   patchSpace: (id: string, patch: Partial<Space> | ((sp: Space) => Partial<Space>)) => void
@@ -191,7 +189,7 @@ interface Actions {
   /** remove every record an import (or the demo data) added */
   removeBatch: (id: string) => void
   /** add/update records from an import as one batch */
-  applyImport: (batch: ImportBatch, add: Entity[], update: Entity[], notes: Note[]) => void
+  applyImport: (batch: ImportBatch, add: Entity[], update: Entity[], notes: Entity[], links: Link[]) => void
   clearAll: () => void
 }
 
@@ -329,13 +327,24 @@ export const useStore = create<Store>()(
         }))
       },
 
-      addNote: (entityId, text, space) =>
+      addNote: (text, opts = {}) => {
+        const ts = now()
+        const e: Entity = {
+          id: uid(),
+          typeId: NOTE,
+          title: text,
+          fields: { at: opts.at ?? ts, pinned: !!opts.pinned, ...(opts.tags?.length ? { tags: opts.tags } : {}) },
+          tags: [],
+          createdAt: ts,
+          updatedAt: ts,
+          ...(opts.space ? { space: opts.space } : {}),
+        }
         set((s) => ({
-          notes: [...s.notes, { id: uid(), entityId, text, createdAt: now(), ...(space ? { space } : {}) }],
-        })),
-      updateNote: (id, patch) =>
-        set((s) => ({ notes: s.notes.map((n) => (n.id === id ? { ...n, ...patch } : n)) })),
-      deleteNote: (id) => set((s) => ({ notes: s.notes.filter((n) => n.id !== id) })),
+          entities: [...s.entities, e],
+          links: [...s.links, ...(opts.links ?? []).filter((b) => b !== e.id).map((b) => ({ id: uid(), a: e.id, b }))],
+        }))
+        return e
+      },
 
       link: (a, b, space) =>
         set((s) => {
@@ -390,18 +399,6 @@ export const useStore = create<Store>()(
       setNotify: (patch) => set((s) => ({ notify: { ...s.notify, ...patch } })),
       setCalExport: (patch) => set((s) => ({ calExport: { ...s.calExport, ...patch } })),
       setGcal: (patch) => set((s) => ({ gcal: { ...s.gcal, ...(typeof patch === 'function' ? patch(s.gcal) : patch) } })),
-
-      setDayNote: (date, text) =>
-        set((s) => {
-          const cur = s.dayNotes[date]
-          const space = cur?.space ?? s.defaultSpace
-          const deleted = { ...s.deleted }
-          if (!text && cur) deleted['dayNotes:' + date] = { at: stampTime(), space }
-          return {
-            dayNotes: { ...s.dayNotes, [date]: { text, updatedAt: stampTime(), space } },
-            deleted,
-          }
-        }),
 
       upsertSpace: (sp) =>
         rawSet((s) => ({ spaces: s.spaces.some((x) => x.id === sp.id) ? s.spaces.map((x) => (x.id === sp.id ? sp : x)) : [...s.spaces, sp] })),
@@ -475,12 +472,16 @@ export const useStore = create<Store>()(
         } finally {
           applyingRemote = false
         }
+        // notes from a device that hasn't updated yet: turned into Note records here, which is a
+        // change of our own (outside the remote block) so it's pushed back
+        const migrated = migrateNotes(get())
+        if (Object.keys(migrated).length) rawSet(migrated)
       },
 
       // Replacing data keeps this device's accounts and spaces. Because these go through the stamping
       // setter, removals become tombstones and propagate to synced spaces like any other edit.
       importData: (d) =>
-        set((s) => ({
+        set((s) => withNotes({
           ...emptyData(),
           ...d,
           types: normalizeTypes(d.types ?? []),
@@ -498,35 +499,31 @@ export const useStore = create<Store>()(
           spaces: s.spaces,
           defaultSpace: s.defaultSpace,
           deleted: s.deleted,
-        })),
+        }, false)),
       setDemo: (on) =>
         set((s) => {
           if (on) {
             if (hasDemo(s)) return s
             const d = demoData()
-            const dayNotes = { ...s.dayNotes }
-            for (const [k, n] of Object.entries(d.dayNotes)) dayNotes[k] ??= n
             return {
               types: [...s.types, ...d.types.filter((t) => !s.types.some((x) => x.id === t.id))],
               views: [...s.views, ...d.views.filter((v) => !s.views.some((x) => x.id === v.id))],
               tags: [...s.tags, ...d.tags.filter((t) => !s.tags.some((x) => x.id === t.id))],
               entities: [...s.entities, ...d.entities],
-              notes: [...s.notes, ...d.notes],
               events: [...s.events, ...d.events],
               links: [...s.links, ...d.links],
               goalLogs: [...s.goalLogs, ...d.goalLogs],
-              dayNotes,
               dashboardOrder: [...s.dashboardOrder, ...d.dashboardOrder],
             }
           }
           return withoutBatch(s, DEMO)
         }),
-      applyImport: (batch, add, update, notes) =>
+      applyImport: (batch, add, update, notes, links) =>
         set((s) => {
           const upd = new Map(update.map((e) => [e.id, e]))
           return {
-            entities: [...s.entities.map((e) => upd.get(e.id) ?? e), ...add],
-            notes: [...s.notes, ...notes],
+            entities: [...s.entities.map((e) => upd.get(e.id) ?? e), ...add, ...notes],
+            links: [...s.links, ...links],
             imports: [batch, ...s.imports],
           }
         }),
@@ -587,7 +584,9 @@ export const useStore = create<Store>()(
         }
         const tagged = migrateChoicesToTags(merged)
         if (Object.keys(tagged).length) migratedOnLoad = true
-        return migrateSingleAccount({ ...merged, ...tagged })
+        const notes = migrateNotes({ ...merged, ...tagged })
+        if (Object.keys(notes).length) migratedOnLoad = true
+        return migrateSingleAccount({ ...merged, ...tagged, ...notes })
       },
       // a migration only lives in memory until the next save: save right away so it happens once
       onRehydrateStorage: () => (_state, error) => {
@@ -704,11 +703,17 @@ function nextRepeatTask(t: Entity): Entity | null {
   }
 }
 
-function purgeEntities(s: Data, doomed: Set<string>, extra: Partial<Data> = {}): Partial<Data> {
+function purgeEntities(s: Data, doomed0: Set<string>, extra: Partial<Data> = {}): Partial<Data> {
+  // a record's own notes go with it: notes linked to nothing else that stays
+  const doomed = new Set(doomed0)
+  const notesOn = new Map<string, string[]>()
+  const noteIds = new Set(s.entities.filter(isNote).map((e) => e.id))
+  for (const l of s.links)
+    for (const [n, o] of [[l.a, l.b], [l.b, l.a]]) if (noteIds.has(n) && !doomed.has(n)) notesOn.set(n, [...(notesOn.get(n) ?? []), o])
+  for (const [n, others] of notesOn) if (others.every((o) => doomed.has(o))) doomed.add(n)
   return {
     ...extra,
     entities: s.entities.filter((e) => !doomed.has(e.id)),
-    notes: s.notes.filter((n) => !doomed.has(n.entityId)),
     links: s.links.filter((l) => !doomed.has(l.a) && !doomed.has(l.b)),
     goalLogs: s.goalLogs.filter((g) => !doomed.has(g.goalId)),
     events: s.events.map((e) =>
@@ -830,6 +835,11 @@ function stampChanges(prev: Data, next: Data): Partial<Data> | null {
   return patch
 }
 
+/** Data (a restored backup) with its old-style notes turned into Note records. */
+function withNotes<T extends Partial<Data> & Pick<Data, 'entities' | 'links' | 'notes' | 'dayNotes' | 'tags' | 'deleted'>>(d: T, tombstones: boolean): T {
+  return { ...d, ...migrateNotes(d, { tombstones }) }
+}
+
 function normalizeDayNotes(d: unknown): Record<string, DayNote> {
   const out: Record<string, DayNote> = {}
   for (const [k, v] of Object.entries((d ?? {}) as Record<string, unknown>)) out[k] = typeof v === 'string' ? { text: v } : (v as DayNote)
@@ -864,7 +874,7 @@ function withoutBatch(s: Data, id: string): Partial<Data> {
   const used = new Set(base.entities!.map((e) => e.typeId))
   return {
     ...base,
-    notes: keep(base.notes!),
+    notes: keep(s.notes),
     links: keep(base.links!),
     goalLogs: keep(base.goalLogs!),
     events: keep(base.events!),
@@ -959,7 +969,7 @@ export interface Chip {
 }
 
 /** Built-in views, one per type: everyone and every project. */
-export const SYSTEM_VIEW_TYPES = ['person', 'project']
+export const SYSTEM_VIEW_TYPES = ['person', 'project', 'note']
 
 /** The chip bar in display order: saved order first, then anything new, flagged if hidden. */
 export function chipList(s: Pick<Data, 'types' | 'views' | 'chipOrder' | 'hiddenChips'>): Chip[] {

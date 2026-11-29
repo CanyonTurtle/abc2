@@ -1,5 +1,6 @@
 import { uid, type Data } from '../store'
-import type { Entity, EntitySource, FieldValue, ImportBatch, ListEntry, Note } from '../types'
+import type { Entity, EntitySource, FieldValue, ImportBatch, Link, ListEntry } from '../types'
+import { NOTE, notesOf } from './notes'
 import { asList, normEmail, normPhone } from './fields'
 import type { Contact } from './vcard'
 
@@ -85,12 +86,19 @@ function unionList(cur: ListEntry[], next: ListEntry[], key: 'phones' | 'emails'
  * - Updating a person matched by phone/email/name: only fills what's missing and adds new numbers
  *   and emails; nothing you wrote is overwritten.
  */
-export function buildImport(rows: ImportRow[], s: Pick<Data, 'entities' | 'notes'>, spaceId: string, name: string) {
+export function buildImport(rows: ImportRow[], s: Pick<Data, 'entities' | 'links'>, spaceId: string, name: string) {
   const now = new Date().toISOString()
   const batch: ImportBatch = { id: 'import-' + uid(), name, at: now, added: 0, updated: 0 }
   const add: Entity[] = []
   const update: Entity[] = []
-  const notes: Note[] = []
+  // a contact's note becomes a Note record linked to the person
+  const notes: Entity[] = []
+  const links: Link[] = []
+  const addNote = (personId: string, text: string, space: string | undefined) => {
+    const id = uid()
+    notes.push({ id, typeId: NOTE, title: text, fields: { at: now, pinned: false }, tags: [], createdAt: now, updatedAt: now, ...(space ? { space } : {}), batch: batch.id })
+    links.push({ id: uid(), a: id, b: personId, ...(space ? { space } : {}), batch: batch.id })
+  }
   const updated = new Map<string, Entity>()
 
   for (const r of rows) {
@@ -102,7 +110,7 @@ export function buildImport(rows: ImportRow[], s: Pick<Data, 'entities' | 'notes
       const fields: Entity['fields'] = {}
       for (const k of OWNED) if (!blank(vals[k])) fields[k] = vals[k]
       add.push({ id, typeId: 'person', title: r.contact.name, fields, tags: [], createdAt: now, updatedAt: now, space: spaceId, batch: batch.id, sources: [source] })
-      if (r.contact.note) notes.push({ id: uid(), entityId: id, text: r.contact.note, createdAt: now, space: spaceId, batch: batch.id })
+      if (r.contact.note) addNote(id, r.contact.note, spaceId)
       continue
     }
     const base = updated.get(r.match.entity.id) ?? s.entities.find((e) => e.id === r.match!.entity.id) ?? r.match.entity
@@ -123,11 +131,11 @@ export function buildImport(rows: ImportRow[], s: Pick<Data, 'entities' | 'notes
     const sources = [...(base.sources ?? []).filter((x) => x.id !== r.sourceId), source]
     const e: Entity = { ...base, title, fields, sources }
     updated.set(e.id, e)
-    if (r.contact.note && !s.notes.some((n) => n.entityId === e.id && n.text.trim() === r.contact.note!.trim()))
-      notes.push({ id: uid(), entityId: e.id, text: r.contact.note, createdAt: now, space: e.space, batch: batch.id })
+    if (r.contact.note && !notesOf(s.entities, s.links, e.id).some((n) => n.title.trim() === r.contact.note!.trim()))
+      addNote(e.id, r.contact.note, e.space)
   }
   update.push(...updated.values())
   batch.added = add.length
   batch.updated = update.length
-  return { batch, add, update, notes }
+  return { batch, add, update, notes, links }
 }

@@ -38,7 +38,7 @@ export function TaskRow({
   const linked = linkedIds(links, task.id)
     .filter((id) => id !== hideLinked)
     .map((id) => entities.find((e) => e.id === id))
-    .filter((e): e is Entity => !!e && e.typeId !== 'task')
+    .filter((e): e is Entity => !!e && e.typeId !== 'task' && e.typeId !== 'note')
 
   return (
     <div className={'task-row' + (done ? ' done' : '')}>

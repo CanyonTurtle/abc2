@@ -1538,6 +1538,78 @@ label.check {
   margin-top: 6px;
   align-items: center;
 }
+/* the meta row wraps on phones (time, pin, edit, delete) */
+.note-meta {
+  flex-wrap: wrap;
+  row-gap: 4px;
+}
+.note-about {
+  margin-top: 6px;
+}
+.notes li.editing {
+  background: var(--surface);
+  border: var(--bw) solid var(--border);
+}
+.note-edit {
+  display: flex;
+  flex-direction: column;
+  gap: calc(8px * var(--d));
+}
+.note-edit textarea {
+  width: 100%;
+}
+.note-edit .label {
+  margin: 0;
+}
+.note-edit .note-form-actions {
+  align-items: center;
+}
+.note-when {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 0.85rem;
+  color: var(--muted);
+}
+.note-when input {
+  width: auto;
+}
+/* a note's own page: the text is the title, over several lines */
+.detail-title.note-title {
+  resize: vertical;
+  font-size: 1.1rem !important;
+  font-weight: 600;
+  line-height: 1.4;
+  white-space: pre-wrap;
+}
+/* a note on the planner's timeline: a marker at its time, at the right edge */
+.note-mark {
+  position: absolute;
+  right: 2px;
+  z-index: 4;
+  transform: translateY(-50%);
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  max-width: 45%;
+  padding: 1px 6px;
+  border-radius: 999px;
+  border: var(--bw) solid color-mix(in srgb, #b08a2e 45%, transparent);
+  background: color-mix(in srgb, #b08a2e 16%, var(--surface));
+  color: var(--text);
+  font-size: 0.72rem;
+  line-height: 1.4;
+  cursor: pointer;
+  box-shadow: 0 1px 2px rgb(0 0 0 / 0.12);
+}
+.note-mark-text {
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.tl-note .tl-title {
+  font-weight: 500;
+}
 .link-group .label {
   margin-top: 0;
 }

@@ -128,7 +128,7 @@ export function DeviceOnlyPrompt() {
   })
   const google = s.spaces.filter((x) => x.kind === 'google')
   const local = (r: { space?: string; batch?: string }) => spaceOf(r) === 'local' && r.batch !== 'demo'
-  const n = s.entities.filter(local).length + s.events.filter(local).length + s.notes.filter(local).length
+  const n = s.entities.filter(local).length + s.events.filter(local).length
   if (dismissed || !google.length || !n) return null
   const pair = pairOf(s.spaces)
   const targets = pair ? [[pair.shared, '👥 Shared'], [pair.mine, '🔒 Just me']] as const : google.map((g) => [g, `${g.icon} ${g.name}`] as const)

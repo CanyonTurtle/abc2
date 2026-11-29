@@ -171,12 +171,21 @@ async function main() {
       check('bulk tag: every selected record tagged (types without a Tags field get one)', tagged === total, `${tagged} of ${total}`)
 
       await p.click('.select-head >> text=None')
+      const doomed = (await p.locator('.result .result-title').first().textContent()).trim()
+      // its own notes (linked to nothing else) go with it
+      const ownNotes = await p.evaluate((title) => {
+        const s = JSON.parse(localStorage.getItem('casebook-v1')).state
+        const id = s.entities.find((e) => e.title === title)?.id
+        const on = (n) => s.links.filter((l) => l.a === n || l.b === n).map((l) => (l.a === n ? l.b : l.a))
+        return s.entities.filter((e) => e.typeId === 'note' && on(e.id).length && on(e.id).every((x) => x === id)).length
+      }, doomed)
       await p.locator('.result').first().click()
       await p.click('.bulk-bar >> text=Bulk actions')
       await p.click('.action-sheet >> text=Delete')
       await p.locator('.modal button.btn.danger').click()
       await p.waitForTimeout(200)
-      check('bulk delete removes the selected record', (await p.locator('.result').count()) === total - 1)
+      const left = await p.locator('.result').count()
+      check('bulk delete removes the selected record (and its own notes)', left === total - 1 - ownNotes, `${doomed}: ${total} → ${left}, ${ownNotes} notes`)
       check('Library: no page errors', !p.errors.length, p.errors.join('; '))
       await p.context().close()
     }
@@ -259,6 +268,71 @@ async function main() {
       check('appearance: the chosen theme is applied', accent === '#5b9cf0', accent)
       check('appearance: no page errors', !p.errors.length, p.errors.join('; '))
       await p.context().close()
+    }
+
+    // 7. notes: old-style notes and day notes become Note records; add, edit, see them on the planner
+    {
+      const ctx = await browser.newContext({ ...iPhone })
+      const today = new Date().toLocaleDateString('sv') // yyyy-MM-dd
+      const at = new Date(Date.now() - 3 * 86400000).toISOString()
+      await ctx.addInitScript(
+        ([today, at]) => {
+          if (localStorage.getItem('casebook-v1')) return
+          const person = { id: 'p1', typeId: 'person', title: 'Ada', fields: {}, tags: [], createdAt: at, updatedAt: at }
+          const state = {
+            entities: [person],
+            links: [],
+            notes: [{ id: 'n1', entityId: 'p1', text: 'Likes tea', createdAt: at, updatedAt: at, pinned: true }],
+            dayNotes: { [today]: { text: 'Call Ada', updatedAt: at } },
+          }
+          localStorage.setItem('casebook-v1', JSON.stringify({ state, version: 1 }))
+        },
+        [today, at],
+      )
+      const p = await ctx.newPage()
+      p.errors = []
+      p.on('pageerror', (e) => p.errors.push(e.message))
+      await p.goto(U)
+      await p.waitForTimeout(400)
+      const state = () => p.evaluate(() => JSON.parse(localStorage.getItem('casebook-v1')).state)
+      let st = await state()
+      const n1 = st.entities.find((e) => e.id === 'n1')
+      const plan = st.entities.find((e) => e.id === 'daynote-' + today)
+      check('notes: an old note becomes a pinned Note record linked to its person', n1?.typeId === 'note' && n1.title === 'Likes tea' && n1.fields.pinned === true && st.links.some((l) => l.a === 'n1' && l.b === 'p1'))
+      check('notes: an old day note becomes a Note on that day, tagged Plan', plan?.title === 'Call Ada' && plan.fields.tags?.includes('tag-plan') && st.tags.some((t) => t.id === 'tag-plan'))
+      check('notes: the old records are gone, with tombstones for other devices', !st.notes.length && !Object.keys(st.dayNotes).length && !!st.deleted['notes:n1'] && !!st.deleted['dayNotes:' + today])
+
+      await p.goto(U + '#/entities/p1')
+      await p.waitForTimeout(300)
+      check('notes: shown on the case file', (await p.locator('.notes li').first().textContent()).includes('Likes tea'))
+      await p.locator('.notes li').first().locator('text=Edit').click()
+      await p.fill('.note-edit textarea', 'Likes green tea')
+      await p.click('.note-edit >> text=Save')
+      await p.waitForTimeout(200)
+      st = await state()
+      check('notes: edited in place', st.entities.find((e) => e.id === 'n1')?.title === 'Likes green tea')
+      await p.fill('.note-form textarea', 'Ask about the trip')
+      await p.click('.note-form >> text=Add note')
+      await p.waitForTimeout(200)
+      st = await state()
+      const added = st.entities.find((e) => e.title === 'Ask about the trip')
+      check('notes: a new note is linked to the record', added?.typeId === 'note' && st.links.some((l) => (l.a === added.id && l.b === 'p1') || (l.b === added.id && l.a === 'p1')))
+      check('notes: the timeline shows them', (await p.locator('.tl-note').count()) >= 2)
+
+      await p.goto(U + '#/')
+      await p.waitForTimeout(300)
+      const marks = await p.locator('.note-mark').allTextContents()
+      check('notes: today\'s notes are on the planner timeline', marks.some((m) => m.includes('Call Ada')) && marks.some((m) => m.includes('Ask about the trip')), marks.join(' | '))
+      check('notes: and in the day\'s notes', (await p.locator('.day-notes .notes li').count()) === 2)
+      await p.locator('.note-mark', { hasText: 'Call Ada' }).click()
+      await p.locator('.modal >> text=Edit').click()
+      await p.fill('.modal .note-edit textarea', 'Call Ada tonight')
+      await p.click('.modal .note-edit >> text=Save')
+      await p.waitForTimeout(200)
+      st = await state()
+      check('notes: edited from the timeline', st.entities.find((e) => e.id === 'daynote-' + today)?.title === 'Call Ada tonight')
+      check('notes: no page errors', !p.errors.length, p.errors.join('; '))
+      await ctx.close()
     }
 
     await browser.close()
