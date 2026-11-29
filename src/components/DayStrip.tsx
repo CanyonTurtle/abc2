@@ -101,18 +101,28 @@ const busyLabel = (m?: DayMini) => {
   return n ? `, ${n} item${n === 1 ? '' : 's'}` : ''
 }
 
-export function WeekStrip({ day, onPick }: { day: Date; onPick: (d: Date) => void }) {
+/**
+ * While an event or task is being dragged, every day is a drop target (`data-day`) and the one under
+ * the pointer (`dropDay`) is highlighted: dropping there reschedules it (see the Planner).
+ */
+interface DropProps {
+  dragging?: boolean
+  dropDay?: string | null
+}
+
+export function WeekStrip({ day, onPick, dragging, dropDay }: { day: Date; onPick: (d: Date) => void } & DropProps) {
   const start = startOfWeek(day, WEEK_OPTS)
   const days = useMemo(() => Array.from({ length: 7 }, (_, i) => addDays(start, i)), [start.getTime()]) // eslint-disable-line react-hooks/exhaustive-deps
   const minis = useMinis(days)
   return (
-    <div className="week-strip">
+    <div className={'week-strip' + (dragging ? ' dragging' : '')}>
       {days.map((d) => {
         const m = minis.get(key(d))
         return (
           <button
             key={key(d)}
-            className={'wk-day' + (isSameDay(d, day) ? ' sel' : '') + (isToday(d) ? ' today' : '')}
+            className={'wk-day' + (isSameDay(d, day) ? ' sel' : '') + (isToday(d) ? ' today' : '') + (dropDay === key(d) ? ' drop' : '')}
+            data-day={key(d)}
             onClick={() => onPick(d)}
             aria-label={format(d, 'EEEE MMMM d') + busyLabel(m)}
           >
@@ -127,7 +137,7 @@ export function WeekStrip({ day, onPick }: { day: Date; onPick: (d: Date) => voi
 }
 
 /** The whole month (Monday-first weeks); swipe sideways to change month. */
-export function MonthGrid({ day, onPick }: { day: Date; onPick: (d: Date) => void }) {
+export function MonthGrid({ day, onPick, dragging, dropDay }: { day: Date; onPick: (d: Date) => void } & DropProps) {
   const first = startOfWeek(startOfMonth(day), WEEK_OPTS)
   const last = endOfMonth(day)
   const weeks = Math.ceil((last.getTime() - first.getTime() + 864e5) / (7 * 864e5))
@@ -144,7 +154,7 @@ export function MonthGrid({ day, onPick }: { day: Date; onPick: (d: Date) => voi
   }
   return (
     <div
-      className={'month-grid ' + anim}
+      className={'month-grid ' + anim + (dragging ? ' dragging' : '')}
       onAnimationEnd={() => setAnim('')}
       onTouchStart={(e: TouchEvent) => (touch.current = { x: e.touches[0].clientX, y: e.touches[0].clientY })}
       onTouchEnd={(e: TouchEvent) => {
@@ -166,7 +176,8 @@ export function MonthGrid({ day, onPick }: { day: Date; onPick: (d: Date) => voi
         return (
           <button
             key={key(d)}
-            className={'mo-day' + (isSameDay(d, day) ? ' sel' : '') + (isToday(d) ? ' today' : '') + (isSameMonth(d, day) ? '' : ' other')}
+            className={'mo-day' + (isSameDay(d, day) ? ' sel' : '') + (isToday(d) ? ' today' : '') + (isSameMonth(d, day) ? '' : ' other') + (dropDay === key(d) ? ' drop' : '')}
+            data-day={key(d)}
             onClick={() => onPick(d)}
             aria-label={format(d, 'EEEE MMMM d') + busyLabel(m)}
           >

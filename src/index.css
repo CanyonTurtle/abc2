@@ -4657,3 +4657,46 @@ body:has(.bulk-bar) .sync-fab {
   white-space: nowrap;
   flex: none;
 }
+/* drag an event or task onto a day in the week strip or month grid to move it there */
+.week-strip.dragging .wk-day,
+.month-grid.dragging .mo-day {
+  border-style: dashed;
+  border-color: color-mix(in srgb, var(--accent) 45%, var(--border));
+}
+.wk-day.drop,
+.mo-day.drop {
+  border-style: solid;
+  border-color: var(--accent);
+  background: var(--accent-soft);
+  box-shadow: inset 0 0 0 1px var(--accent);
+  transform: scale(1.06);
+  transition: transform 90ms ease;
+}
+.drop-hint {
+  position: fixed;
+  z-index: 200;
+  pointer-events: none;
+  transform: translate(-50%, calc(-100% - 22px));
+  padding: 4px 10px;
+  border-radius: var(--r-pill);
+  background: var(--text);
+  color: var(--bg);
+  font-size: 0.78rem;
+  font-weight: 600;
+  white-space: nowrap;
+  box-shadow: 0 4px 12px rgb(0 0 0 / 0.18);
+}
+/* chips in the all-day row can be long-pressed and dragged */
+.all-day-task,
+.all-day-ev {
+  -webkit-touch-callout: none;
+  -webkit-user-select: none;
+  user-select: none;
+  touch-action: manipulation;
+}
+@media (prefers-reduced-motion: reduce) {
+  .wk-day.drop,
+  .mo-day.drop {
+    transform: none;
+  }
+}

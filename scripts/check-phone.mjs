@@ -452,6 +452,76 @@ async function main() {
       await ctx.close()
     }
 
+    // 13. drag an event or task onto a day in the week strip to move it there
+    {
+      const p = await page(browser, {})
+      await p.evaluate(() => {
+        const x = JSON.parse(localStorage.getItem('casebook-v1'))
+        const at = (h) => { const d = new Date(); d.setHours(h, 0, 0, 0); return d.toISOString() }
+        const today = new Date().toLocaleDateString('sv')
+        x.state.events.push({ id: 'drag-ev', title: 'Drag me', start: at(9), end: at(10), entityIds: [], space: 'local' }, { id: 'drag-ev2', title: 'Touch me', start: at(11), end: at(12), entityIds: [], space: 'local' })
+        x.state.entities.push({ id: 'drag-task', typeId: 'task', title: 'Kick me', fields: { done: false, due: today }, tags: [], createdAt: at(8), updatedAt: at(8), space: 'local' })
+        localStorage.setItem('casebook-v1', JSON.stringify(x))
+      })
+      await p.goto(U + '#/planner')
+      await p.reload()
+      await p.waitForTimeout(500)
+      // another day in this week's strip
+      const today = await p.evaluate(() => new Date().toLocaleDateString('sv'))
+      const days = await p.locator('.week-strip [data-day]').evaluateAll((els) => els.map((e) => e.dataset.day))
+      const [target, target2] = days.filter((d) => d !== today)
+      const centre = async (loc) => {
+        const b = await loc.boundingBox()
+        return { x: b.x + b.width / 2, y: b.y + b.height / 2 }
+      }
+      const st = () => p.evaluate(() => JSON.parse(localStorage.getItem('casebook-v1')).state)
+      // mouse: press, move onto the day, let go
+      const ev = p.locator('.event', { hasText: 'Drag me' })
+      await ev.scrollIntoViewIfNeeded()
+      let from = await centre(ev)
+      let to = await centre(p.locator(`.week-strip [data-day="${target}"]`))
+      await p.mouse.move(from.x, from.y)
+      await p.mouse.down()
+      await p.mouse.move(from.x, from.y - 20, { steps: 3 })
+      await p.mouse.move(to.x, to.y, { steps: 8 })
+      const hint = await p.locator('.drop-hint').textContent().catch(() => '')
+      const lit = await p.locator(`.week-strip [data-day="${target}"].drop`).count()
+      await p.mouse.up()
+      await p.waitForTimeout(200)
+      let moved = (await st()).events.find((e) => e.id === 'drag-ev')
+      check('drag to a day: the day lights up with a hint', lit === 1 && /^Move to /.test(hint), hint)
+      check('drag to a day: an event moves there at the same time', new Date(moved.start).toLocaleDateString('sv') === target && new Date(moved.start).getHours() === 9 && new Date(moved.end).getHours() === 10)
+      // a task chip in the all-day row
+      const chip = p.locator('.all-day-task', { hasText: 'Kick me' }).locator('button')
+      from = await centre(chip)
+      await p.mouse.move(from.x, from.y)
+      await p.mouse.down()
+      await p.mouse.move(from.x + 10, from.y, { steps: 3 })
+      await p.mouse.move(to.x, to.y, { steps: 8 })
+      await p.mouse.up()
+      await p.waitForTimeout(200)
+      check('drag to a day: a task chip takes that due date', (await st()).entities.find((e) => e.id === 'drag-task')?.fields.due === target)
+      // touch: long-press, then drag
+      const ev2 = p.locator('.event', { hasText: 'Touch me' })
+      await ev2.scrollIntoViewIfNeeded()
+      from = await centre(ev2)
+      to = await centre(p.locator(`.week-strip [data-day="${target2}"]`))
+      const fire = (type, x, y, target) =>
+        p.evaluate(([type, x, y, target]) => {
+          const ev = new PointerEvent(type, { pointerId: 7, pointerType: 'touch', clientX: x, clientY: y, bubbles: true, button: 0, isPrimary: true })
+          ;(target ? document.elementFromPoint(x, y) : window).dispatchEvent(ev)
+        }, [type, x, y, target])
+      await fire('pointerdown', from.x, from.y, true)
+      await p.waitForTimeout(450)
+      for (let i = 1; i <= 6; i++) await fire('pointermove', from.x + ((to.x - from.x) * i) / 6, from.y + ((to.y - from.y) * i) / 6)
+      await fire('pointerup', to.x, to.y)
+      await p.waitForTimeout(200)
+      moved = (await st()).events.find((e) => e.id === 'drag-ev2')
+      check('drag to a day: long-press and drag works on touch', new Date(moved.start).toLocaleDateString('sv') === target2 && new Date(moved.start).getHours() === 11)
+      check('drag to a day: no page errors', !p.errors.length, p.errors.join('; '))
+      await p.context().close()
+    }
+
     // 8. notes: old-style notes and day notes become Note records; add, edit, see them on the planner
     {
       const ctx = await browser.newContext({ ...iPhone })

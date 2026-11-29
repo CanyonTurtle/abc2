@@ -2,6 +2,7 @@ import { allOccurrences, taskPreviews } from '../lib/repeat'
 import { ScopeChoice, type Scope } from '../components/Repeat'
 import {
   addDays,
+  differenceInCalendarDays,
   endOfDay,
   format,
   isToday,
@@ -113,7 +114,10 @@ function layout(items: Item[], dayStart: number, dayEnd: number): Placed[] {
 
 interface Drag {
   item: Item
-  mode: 'move' | 'resize'
+  /** move/resize on the timeline; 'day': a chip from the all-day row, which only drops onto a day */
+  mode: 'move' | 'resize' | 'day'
+  /** the day (yyyy-MM-dd) under the pointer in the week strip or month grid: dropping reschedules there */
+  dropDay?: string | null
   pointerId: number
   pointerType: string
   x0: number
@@ -209,8 +213,14 @@ export function Planner() {
       firstH = Math.min(firstH, Math.floor((s - midnight) / 3600000))
       lastH = Math.max(lastH, Math.ceil((e - midnight) / 3600000))
     }
+    // notes too, so a note written late (or early) still has its marker
+    for (const n of dayNoteList) {
+      const h = (noteAt(n).getTime() - midnight) / 3600000
+      firstH = Math.min(firstH, Math.floor(h))
+      lastH = Math.max(lastH, Math.floor(h) + 1)
+    }
     return { firstH: Math.max(0, firstH), lastH: Math.min(24, Math.max(lastH, firstH + 1)) }
-  }, [items, hoursPref, midnight, dayEndFull])
+  }, [items, hoursPref, midnight, dayEndFull, dayNoteList.map((n) => n.fields.at).join()]) // eslint-disable-line react-hooks/exhaustive-deps
   const dayStart = midnight + firstH * 3600000
   const dayEnd = midnight + lastH * 3600000 - 1
 
@@ -218,6 +228,10 @@ export function Planner() {
   const dragRef = useRef<Drag | null>(null)
   const [preview, setPreview] = useState<{ key: string; start: number; end: number; mode: Drag['mode'] } | null>(null)
   const suppressClickUntil = useRef(0)
+  // a drag is under way (for the strip's drop targets), and the day it would land on
+  const [dragActive, setDragActive] = useState(false)
+  const [dropHint, setDropHint] = useState<{ day: string; x: number; y: number } | null>(null)
+  const bodyRef = useRef<HTMLDivElement>(null)
   // Touch: the resize handle appears only on the event you've long-pressed ("armed"), so it can't
   // swallow taps on short events or turn a scroll into a resize. A mouse gets it on hover.
   const [armed, setArmed] = useState<string | null>(null)
@@ -278,7 +292,8 @@ export function Planner() {
 
   const activate = (d: Drag) => {
     d.active = true
-    setPreview({ key: d.item.key, start: d.item.start, end: d.item.end, mode: d.mode })
+    setDragActive(true)
+    if (d.mode !== 'day') setPreview({ key: d.item.key, start: d.item.start, end: d.item.end, mode: d.mode })
     if (d.pointerType !== 'mouse') navigator.vibrate?.(12)
   }
 
@@ -290,11 +305,19 @@ export function Planner() {
     window.removeEventListener('pointerup', listeners.up)
     window.removeEventListener('pointercancel', listeners.cancel)
     dragRef.current = null
+    setDragActive(false)
+    setDropHint(null)
     if (d.active) {
       suppressClickUntil.current = Date.now() + 400
+      // dropped on a day in the strip: reschedule to that day
+      if (commit && d.dropDay) {
+        setPreview(null)
+        rescheduleTo(d, d.dropDay)
+        return
+      }
       // after a long-press (moved or not), leave the handle out so it can be resized next
-      if (d.pointerType !== 'mouse') setArmed(d.item.key)
-      if (commit && (d.start !== d.item.start || d.end !== d.item.end)) {
+      if (d.pointerType !== 'mouse' && d.mode !== 'day') setArmed(d.item.key)
+      if (commit && d.mode !== 'day' && (d.start !== d.item.start || d.end !== d.item.end)) {
         // a repeating event or task: ask before saving (the item stays where it was dropped meanwhile)
         if (d.item.event?.seriesId || d.item.task?.repeat) {
           setScopeAsk({ ...d })
@@ -329,6 +352,18 @@ export function Planner() {
         if (dist > 8) endDrag(false)
         return
       }
+    }
+    // over a day in the week strip or month grid: that's where it would go (the timeline stays put)
+    const over = d.mode === 'resize' ? null : (document.elementFromPoint(e.clientX, e.clientY) as HTMLElement | null)?.closest<HTMLElement>('[data-day]')
+    d.dropDay = over?.dataset.day ?? null
+    setDropHint(d.dropDay ? { day: d.dropDay, x: e.clientX, y: e.clientY } : null)
+    if (d.dropDay || d.mode === 'day') {
+      if (d.mode === 'move' && (d.start !== d.item.start || d.end !== d.item.end)) {
+        d.start = d.item.start
+        d.end = d.item.end
+        setPreview({ key: d.item.key, start: d.start, end: d.end, mode: d.mode })
+      }
+      return
     }
     // auto-scroll near the edges of the timeline
     const sc = scrollRef.current
@@ -367,9 +402,40 @@ export function Planner() {
     setPreview(null)
   }
 
+  /**
+   * Dropped on another day: same time of day there. An event moves whole (a repeating one asks
+   * "this or following"); a task takes the new due date (and its time slot, if it has one). A
+   * repeating task moves just this one: the next is made when it's ticked off.
+   */
+  const rescheduleTo = (d: Drag, target: string) => {
+    const ev = d.item.event
+    const t = d.item.task
+    if (ev) {
+      const s0 = new Date(ev.start)
+      const delta = differenceInCalendarDays(parseISO(target), s0)
+      if (!delta) return
+      const start = addDays(s0, delta)
+      const end = addDays(new Date(ev.end), delta)
+      if (ev.seriesId) {
+        setScopeAsk({ ...d, start: start.getTime(), end: end.getTime() })
+        return
+      }
+      upsertEvent({ ...ev, start: start.toISOString(), end: end.toISOString() })
+    } else if (t) {
+      const fields: Entity['fields'] = { ...t.fields, due: target }
+      if (t.fields.start) {
+        const st = new Date(String(t.fields.start))
+        const nd = parseISO(target)
+        nd.setHours(st.getHours(), st.getMinutes(), 0, 0)
+        fields.start = nd.toISOString()
+      } else if (String(t.fields.due) === target) return
+      updateEntity(t.id, { fields })
+    }
+  }
+
   const beginPointer = (e: ReactPointerEvent, item: Item, mode: Drag['mode']) => {
     if (e.button !== 0 || dragRef.current || item.preview || item.routine) return
-    if ((e.target as HTMLElement).closest('.ev-check')) return
+    if ((e.target as HTMLElement).closest('.ev-check, input')) return
     const d: Drag = {
       item,
       mode,
@@ -399,7 +465,7 @@ export function Planner() {
 
   // While dragging on touch, stop the browser from scrolling the page/timeline.
   useEffect(() => {
-    const el = scrollRef.current
+    const el = bodyRef.current
     if (!el) return
     const block = (e: globalThis.TouchEvent) => {
       if (dragRef.current?.active) e.preventDefault()
@@ -496,9 +562,18 @@ export function Planner() {
         <StripToggle mode={strip} onChange={setStrip} />
       </div>
 
-      {strip === 'month' ? <MonthGrid day={day} onPick={setDay} /> : <WeekStrip day={day} onPick={setDay} />}
+      {strip === 'month' ? (
+        <MonthGrid day={day} onPick={setDay} dragging={dragActive} dropDay={dropHint?.day} />
+      ) : (
+        <WeekStrip day={day} onPick={setDay} dragging={dragActive} dropDay={dropHint?.day} />
+      )}
+      {dropHint && (
+        <div className="drop-hint" style={{ left: dropHint.x, top: dropHint.y }} aria-hidden>
+          Move to {format(parseISO(dropHint.day), 'EEE, MMM d')}
+        </div>
+      )}
 
-      <div className="planner-body" onTouchStart={onTouchStart} onTouchEnd={onTouchEnd}>
+      <div className="planner-body" ref={bodyRef} onTouchStart={onTouchStart} onTouchEnd={onTouchEnd}>
         <section className="timeline-card card">
           <div className="all-day">
             {birthdays.map((o) => (
@@ -508,7 +583,13 @@ export function Planner() {
               </Link>
             ))}
             {allDay.map((it) => (
-              <button key={it.key} className="all-day-ev" onClick={() => openItem(it)}>
+              <button
+                key={it.key}
+                className="all-day-ev"
+                onClick={() => openItem(it)}
+                onPointerDown={(e) => beginPointer(e, it, 'day')}
+                onContextMenu={(e) => e.preventDefault()}
+              >
                 {it.title}
                 {allDayPeople(it).length >= 2 && <PeopleStack people={allDayPeople(it)} />}
               </button>
@@ -520,6 +601,8 @@ export function Planner() {
                   key={t.id}
                   className={'all-day-task' + (t.fields.done ? ' done' : '') + (overdue ? ' overdue' : '')}
                   style={{ '--c': taskColor(t) } as CSSProperties}
+                  onPointerDown={(e) => beginPointer(e, { key: 'u:' + t.id, kind: 'task', id: t.id, title: t.title, start: midnight, end: midnight, task: t }, 'day')}
+                  onContextMenu={(e) => e.preventDefault()}
                 >
                   <input
                     type="checkbox"
@@ -528,7 +611,7 @@ export function Planner() {
                     onChange={() => toggleTask(t.id)}
                     aria-label={`Mark ${t.title} ${t.fields.done ? 'not done' : 'done'}`}
                   />
-                  <button onClick={() => setEditing(taskTarget(t, day))}>
+                  <button onClick={() => Date.now() >= suppressClickUntil.current && setEditing(taskTarget(t, day))}>
                     {t.icon && <span aria-hidden>{t.icon} </span>}
                     {t.title}
                     {overdue && <span className="all-day-due"> · {format(parseISO(String(t.fields.due)), 'MMM d')}</span>}
