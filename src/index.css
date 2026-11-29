@@ -3465,3 +3465,46 @@ textarea.reflect {
     right: 24px;
   }
 }
+
+/* ---------- phones/tablets: the planner fills exactly the screen above the tab bar ---------- */
+@media (max-width: 999px) {
+  .screen.planner {
+    height: calc(100dvh - env(safe-area-inset-top));
+    display: flex;
+    flex-direction: column;
+    padding-bottom: calc(76px + env(safe-area-inset-bottom));
+    overflow: hidden;
+  }
+  .screen.planner > * {
+    flex-shrink: 0;
+  }
+  .screen.planner > .planner-body {
+    flex: 1 1 auto;
+    min-height: 0;
+    display: flex;
+    flex-direction: column;
+    align-items: stretch;
+  }
+  .planner-body > .timeline-card {
+    flex: 1 1 auto;
+    min-height: 0;
+    display: flex;
+    flex-direction: column;
+  }
+  .planner-body > .timeline-card .timeline-scroll {
+    flex: 1 1 auto;
+    height: auto;
+    min-height: 0;
+  }
+  .planner-body > .planner-side {
+    flex: 1 1 auto;
+    min-height: 0;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    padding-bottom: 8px;
+  }
+  .planner-body[data-tab='schedule'] .planner-side,
+  .planner-body[data-tab='day'] .timeline-card {
+    display: none;
+  }
+}
