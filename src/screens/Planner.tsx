@@ -2,6 +2,8 @@ import { allOccurrences, taskPreviews } from '../lib/repeat'
 import { ScopeChoice, type Scope } from '../components/Repeat'
 import {
   addDays,
+  addMonths,
+  addWeeks,
   differenceInCalendarDays,
   endOfDay,
   format,
@@ -232,6 +234,26 @@ export function Planner() {
   const [dragActive, setDragActive] = useState(false)
   const [dropHint, setDropHint] = useState<{ day: string; x: number; y: number } | null>(null)
   const bodyRef = useRef<HTMLDivElement>(null)
+  // during a drag, the week or month the strip shows; holding the item over its ‹ › edges turns it
+  const [stripAnchor, setStripAnchor] = useState<Date | null>(null)
+  const flipRef = useRef<{ dir: number; timer: number } | null>(null)
+  const stopFlip = () => {
+    if (flipRef.current) clearTimeout(flipRef.current.timer)
+    flipRef.current = null
+  }
+  const startFlip = (dir: number) => {
+    if (flipRef.current?.dir === dir) return
+    stopFlip()
+    const turn = (delay: number) => {
+      const timer = window.setTimeout(() => {
+        setStripAnchor((a) => (strip === 'month' ? addMonths(a ?? day, dir) : addWeeks(a ?? day, dir)))
+        if (dragRef.current?.pointerType !== 'mouse') navigator.vibrate?.(8)
+        turn(700) // keep turning while it's held there
+      }, delay)
+      flipRef.current = { dir, timer }
+    }
+    turn(450)
+  }
   // Touch: the resize handle appears only on the event you've long-pressed ("armed"), so it can't
   // swallow taps on short events or turn a scroll into a resize. A mouse gets it on hover.
   const [armed, setArmed] = useState<string | null>(null)
@@ -307,6 +329,8 @@ export function Planner() {
     dragRef.current = null
     setDragActive(false)
     setDropHint(null)
+    stopFlip()
+    setStripAnchor(null)
     if (d.active) {
       suppressClickUntil.current = Date.now() + 400
       // dropped on a day in the strip: reschedule to that day
@@ -354,10 +378,14 @@ export function Planner() {
       }
     }
     // over a day in the week strip or month grid: that's where it would go (the timeline stays put)
-    const over = d.mode === 'resize' ? null : (document.elementFromPoint(e.clientX, e.clientY) as HTMLElement | null)?.closest<HTMLElement>('[data-day]')
+    const under = d.mode === 'resize' ? null : (document.elementFromPoint(e.clientX, e.clientY) as HTMLElement | null)
+    const flip = under?.closest<HTMLElement>('[data-flip]')
+    if (flip) startFlip(Number(flip.dataset.flip))
+    else stopFlip()
+    const over = under?.closest<HTMLElement>('[data-day]')
     d.dropDay = over?.dataset.day ?? null
     setDropHint(d.dropDay ? { day: d.dropDay, x: e.clientX, y: e.clientY } : null)
-    if (d.dropDay || d.mode === 'day') {
+    if (d.dropDay || flip || d.mode === 'day') {
       if (d.mode === 'move' && (d.start !== d.item.start || d.end !== d.item.end)) {
         d.start = d.item.start
         d.end = d.item.end
@@ -563,9 +591,9 @@ export function Planner() {
       </div>
 
       {strip === 'month' ? (
-        <MonthGrid day={day} onPick={setDay} dragging={dragActive} dropDay={dropHint?.day} />
+        <MonthGrid day={day} onPick={setDay} dragging={dragActive} dropDay={dropHint?.day} anchor={stripAnchor} />
       ) : (
-        <WeekStrip day={day} onPick={setDay} dragging={dragActive} dropDay={dropHint?.day} />
+        <WeekStrip day={day} onPick={setDay} dragging={dragActive} dropDay={dropHint?.day} anchor={stripAnchor} />
       )}
       {dropHint && (
         <div className="drop-hint" style={{ left: dropHint.x, top: dropHint.y }} aria-hidden>
@@ -910,7 +938,8 @@ function tasksForDay(entities: Entity[], day: Date): Entity[] {
       const due = String(t.fields.due ?? '')
       if (due === key) return true
       if (viewingToday && !t.fields.done && due && due < key) return true
-      if (viewingToday && t.fields.done && t.fields.completedAt && isToday(new Date(String(t.fields.completedAt)))) return true
+      // ticked off today: shown today too, unless it's due on a later day (moved on after)
+      if (viewingToday && t.fields.done && t.fields.completedAt && isToday(new Date(String(t.fields.completedAt))) && due <= key) return true
       return false
     })
     .sort((a, b) => Number(!!a.fields.done) - Number(!!b.fields.done) || String(a.fields.due).localeCompare(String(b.fields.due)))

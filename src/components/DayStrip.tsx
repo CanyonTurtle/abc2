@@ -108,14 +108,32 @@ const busyLabel = (m?: DayMini) => {
 interface DropProps {
   dragging?: boolean
   dropDay?: string | null
+  /** during a drag, the week or month shown (turned by holding the item over the ‹ › edges) */
+  anchor?: Date | null
 }
 
-export function WeekStrip({ day, onPick, dragging, dropDay }: { day: Date; onPick: (d: Date) => void } & DropProps) {
-  const start = startOfWeek(day, WEEK_OPTS)
+/** While dragging: hold the item over an edge to turn to the previous or next week (or month). */
+function FlipEdges({ show }: { show?: boolean }) {
+  if (!show) return null
+  return (
+    <>
+      <span className="strip-flip prev" data-flip="-1" aria-hidden>
+        ‹
+      </span>
+      <span className="strip-flip next" data-flip="1" aria-hidden>
+        ›
+      </span>
+    </>
+  )
+}
+
+export function WeekStrip({ day, onPick, dragging, dropDay, anchor }: { day: Date; onPick: (d: Date) => void } & DropProps) {
+  const start = startOfWeek(anchor ?? day, WEEK_OPTS)
   const days = useMemo(() => Array.from({ length: 7 }, (_, i) => addDays(start, i)), [start.getTime()]) // eslint-disable-line react-hooks/exhaustive-deps
   const minis = useMinis(days)
   return (
     <div className={'week-strip' + (dragging ? ' dragging' : '')}>
+      <FlipEdges show={dragging} />
       {days.map((d) => {
         const m = minis.get(key(d))
         return (
@@ -137,7 +155,9 @@ export function WeekStrip({ day, onPick, dragging, dropDay }: { day: Date; onPic
 }
 
 /** The whole month (Monday-first weeks); swipe sideways to change month. */
-export function MonthGrid({ day, onPick, dragging, dropDay }: { day: Date; onPick: (d: Date) => void } & DropProps) {
+export function MonthGrid({ day: selected, onPick, dragging, dropDay, anchor }: { day: Date; onPick: (d: Date) => void } & DropProps) {
+  // the month shown: the selected day's, or the one turned to during a drag
+  const day = anchor ?? selected
   const first = startOfWeek(startOfMonth(day), WEEK_OPTS)
   const last = endOfMonth(day)
   const weeks = Math.ceil((last.getTime() - first.getTime() + 864e5) / (7 * 864e5))
@@ -165,6 +185,7 @@ export function MonthGrid({ day, onPick, dragging, dropDay }: { day: Date; onPic
         if (Math.abs(dx) > 50 && Math.abs(dx) > Math.abs(dy) * 1.5) shift(dx < 0 ? 1 : -1)
       }}
     >
+      <FlipEdges show={dragging} />
       <div className="month-title">{format(day, 'MMMM yyyy')}</div>
       {['M', 'T', 'W', 'T', 'F', 'S', 'S'].map((d, i) => (
         <span key={i} className="month-dow">
@@ -176,7 +197,7 @@ export function MonthGrid({ day, onPick, dragging, dropDay }: { day: Date; onPic
         return (
           <button
             key={key(d)}
-            className={'mo-day' + (isSameDay(d, day) ? ' sel' : '') + (isToday(d) ? ' today' : '') + (isSameMonth(d, day) ? '' : ' other') + (dropDay === key(d) ? ' drop' : '')}
+            className={'mo-day' + (isSameDay(d, selected) ? ' sel' : '') + (isToday(d) ? ' today' : '') + (isSameMonth(d, day) ? '' : ' other') + (dropDay === key(d) ? ' drop' : '')}
             data-day={key(d)}
             onClick={() => onPick(d)}
             aria-label={format(d, 'EEEE MMMM d') + busyLabel(m)}

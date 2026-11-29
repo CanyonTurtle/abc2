@@ -123,7 +123,8 @@ function ToDo({ onOpen }: { onOpen: (t: Entity) => void }) {
       if (t.typeId !== 'task') return false
       const due = String(t.fields.due ?? '')
       if (!t.fields.done) return !!due && due <= key
-      return !!t.fields.completedAt && isToday(new Date(String(t.fields.completedAt)))
+      // ticked off today, unless it's since been moved to a later day
+      return !!t.fields.completedAt && isToday(new Date(String(t.fields.completedAt))) && due <= key
     })
     .sort(
       (a, b) =>

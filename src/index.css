@@ -4700,3 +4700,29 @@ body:has(.bulk-bar) .sync-fab {
     transform: none;
   }
 }
+/* while dragging: hold the item over an edge to turn to the previous or next week (or month) */
+.week-strip,
+.month-grid {
+  position: relative;
+}
+.strip-flip {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  z-index: 3;
+  width: 24px;
+  display: grid;
+  place-items: center;
+  border-radius: var(--r-sm);
+  background: color-mix(in srgb, var(--accent) 88%, transparent);
+  color: var(--on-accent);
+  font-size: 1.2rem;
+  font-weight: 700;
+  box-shadow: 0 2px 8px rgb(0 0 0 / 0.18);
+}
+.strip-flip.prev {
+  left: -14px;
+}
+.strip-flip.next {
+  right: -14px;
+}
