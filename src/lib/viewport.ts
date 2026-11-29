@@ -73,8 +73,10 @@ export function initViewport() {
       // On iPhone, while typing, assume a typical keyboard rather than hide half the sheet behind it.
       if (!kbOpen && iosStandalone && iPhone && typing()) {
         const landscape = window.innerWidth > window.innerHeight
-        kb = Math.round(appH * (landscape ? 0.58 : 0.4))
-        visible = appH - kb - vvTop
+        // (keyboard plus the ˄ ˅ ✓ bar iOS puts above it; iOS slides the page up by vv.offsetTop
+        // to reveal the field, which --vv-top follows, so the visible height is just screen − keyboard)
+        kb = Math.round(appH * (landscape ? 0.6 : 0.44))
+        visible = appH - kb
         kbOpen = true
         how = 'assumed'
       }
