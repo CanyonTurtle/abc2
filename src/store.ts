@@ -15,6 +15,7 @@ import type {
   DayNote,
   ImportBatch,
   EventKind,
+  Tag,
   PlanSession,
   Routine,
   Space,
@@ -78,6 +79,8 @@ export interface Data {
   types: EntityType[]
   /** kinds of event (Workout, Time together…), shared by every space */
   eventKinds: EventKind[]
+  /** tags for Tags fields, shared by every space */
+  tags: Tag[]
   /** planning routines and their sessions */
   routines: Routine[]
   sessions: PlanSession[]
@@ -117,6 +120,12 @@ interface Actions {
   updateEntity: (id: string, patch: Partial<Omit<Entity, 'id'>>) => void
   setField: (id: string, key: string, value: FieldValue) => void
   deleteEntity: (id: string) => void
+  /** apply many record edits at once (bulk actions) */
+  updateEntities: (patches: Record<string, Partial<Omit<Entity, 'id'>>>) => void
+  deleteEntities: (ids: string[]) => void
+  upsertTag: (t: Tag) => void
+  /** delete a tag; records that carry it simply stop showing it */
+  deleteTag: (id: string) => void
   toggleTask: (id: string) => void
   // notes
   addNote: (entityId: string, text: string, space?: string) => void
@@ -177,6 +186,7 @@ export type Store = Data & Actions
 const emptyData = (): Data => ({
   types: BUILTIN_TYPES,
   eventKinds: STARTER_KINDS,
+  tags: [],
   routines: [],
   sessions: [],
   entities: [],
@@ -275,6 +285,13 @@ export const useStore = create<Store>()(
           ),
         })),
       deleteEntity: (id) => set((s) => purgeEntities(s, new Set([id]))),
+      updateEntities: (patches) =>
+        set((s) => ({
+          entities: s.entities.map((e) => (patches[e.id] ? { ...e, ...patches[e.id], updatedAt: now() } : e)),
+        })),
+      deleteEntities: (ids) => set((s) => purgeEntities(s, new Set(ids))),
+      upsertTag: (t) => set((s) => ({ tags: s.tags.some((x) => x.id === t.id) ? s.tags.map((x) => (x.id === t.id ? t : x)) : [...s.tags, t] })),
+      deleteTag: (id) => set((s) => ({ tags: s.tags.filter((x) => x.id !== id) })),
       toggleTask: (id) => {
         const e = get().entities.find((x) => x.id === id)
         if (!e) return
@@ -417,6 +434,7 @@ export const useStore = create<Store>()(
           ...d,
           types: normalizeTypes(d.types ?? []),
           eventKinds: d.eventKinds ?? s.eventKinds,
+          tags: d.tags ?? [],
           routines: d.routines ?? s.routines,
           sessions: d.sessions ?? s.sessions,
           entities: (d.entities ?? []).map(normalizeEntity),
@@ -439,6 +457,7 @@ export const useStore = create<Store>()(
             return {
               types: [...s.types, ...d.types.filter((t) => !s.types.some((x) => x.id === t.id))],
               views: [...s.views, ...d.views.filter((v) => !s.views.some((x) => x.id === v.id))],
+              tags: [...s.tags, ...d.tags.filter((t) => !s.tags.some((x) => x.id === t.id))],
               entities: [...s.entities, ...d.entities],
               notes: [...s.notes, ...d.notes],
               events: [...s.events, ...d.events],
@@ -470,6 +489,7 @@ export const useStore = create<Store>()(
       partialize: (s) => ({
         types: s.types,
         eventKinds: s.eventKinds,
+        tags: s.tags,
         routines: s.routines,
         sessions: s.sessions,
         entities: s.entities,
@@ -499,6 +519,7 @@ export const useStore = create<Store>()(
           ...p,
           types: normalizeTypes(p.types ?? current.types),
           eventKinds: p.eventKinds ?? STARTER_KINDS,
+          tags: p.tags ?? [],
           routines: p.routines ?? [],
           sessions: p.sessions ?? [],
           entities: (p.entities ?? current.entities).map(normalizeEntity),
@@ -547,6 +568,7 @@ export function exportData(): Data {
   return {
     types: s.types,
     eventKinds: s.eventKinds,
+    tags: s.tags,
     routines: s.routines,
     sessions: s.sessions,
     entities: s.entities,
@@ -572,9 +594,9 @@ export function exportData(): Data {
 /* ---------- change stamping (local edits → sync metadata) ---------- */
 
 /** Collections that sync. Types and views are shared by every space ("*"). */
-export const SYNCED = ['entities', 'events', 'notes', 'links', 'goalLogs', 'types', 'views', 'eventKinds', 'routines', 'sessions'] as const
+export const SYNCED = ['entities', 'events', 'notes', 'links', 'goalLogs', 'types', 'views', 'eventKinds', 'tags', 'routines', 'sessions'] as const
 export type SyncedCollection = (typeof SYNCED)[number]
-export const SPACELESS: ReadonlySet<SyncedCollection> = new Set(['types', 'views', 'eventKinds'])
+export const SPACELESS: ReadonlySet<SyncedCollection> = new Set(['types', 'views', 'eventKinds', 'tags'])
 
 let lastStamp = 0
 /** Strictly increasing ISO timestamps, so two edits in the same millisecond still order. */
@@ -690,6 +712,7 @@ function withoutBatch(s: Data, id: string): Partial<Data> {
     goalLogs: keep(base.goalLogs!),
     events: keep(base.events!),
     views: keep(s.views),
+    tags: keep(s.tags),
     types: s.types.filter((t) => t.batch !== id || used.has(t.id)),
     dayNotes: Object.fromEntries(Object.entries(s.dayNotes).filter(([, n]) => n.batch !== id)),
   }

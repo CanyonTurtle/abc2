@@ -1,4 +1,4 @@
-import { fieldText, normPhone } from './fields'
+import { asTagIds, fieldText, isBlankValue, normPhone } from './fields'
 import { eventStatus } from './outcomes'
 import { addYears, differenceInCalendarDays, parseISO, setYear, startOfDay } from 'date-fns'
 import { linkedIds } from '../store'
@@ -14,6 +14,7 @@ import type {
   SortKey,
   ViewFilter,
   EventKind,
+  Tag,
 } from '../types'
 
 export const emptyFilter = (types: string[] = []): ViewFilter => ({
@@ -92,7 +93,7 @@ export function filterFields(types: EntityType[], typeIds: string[]): FilterFiel
   return [...PSEUDO, ...fields]
 }
 
-export const OPS: Record<FilterField['type'], { op: CondOp; label: string; needs?: 'text' | 'number' | 'days' | 'option' | 'date' }[]> = (() => {
+export const OPS: Record<FilterField['type'], { op: CondOp; label: string; needs?: 'text' | 'number' | 'days' | 'option' | 'date' | 'tag' }[]> = (() => {
   const text = [
     { op: 'contains' as const, label: 'contains', needs: 'text' as const },
     { op: 'is' as const, label: 'is exactly', needs: 'text' as const },
@@ -108,6 +109,12 @@ export const OPS: Record<FilterField['type'], { op: CondOp; label: string; needs
     phones: text,
     emails: text,
     list: text,
+    tags: [
+      { op: 'has', label: 'includes', needs: 'tag' },
+      { op: 'lacks', label: 'doesn’t include', needs: 'tag' },
+      { op: 'notEmpty', label: 'has any tag' },
+      { op: 'empty', label: 'has no tags' },
+    ],
     select: [
       { op: 'is', label: 'is', needs: 'option' },
       { op: 'isNot', label: 'is not', needs: 'option' },
@@ -158,8 +165,7 @@ function fieldValue(e: Entity, field: string, ctx: FilterCtx): unknown {
   return e.fields[field]
 }
 
-const blank = (v: unknown) =>
-  v === null || v === undefined || v === '' || v === false || (Array.isArray(v) && !v.some((x) => x?.value?.trim()))
+const blank = isBlankValue
 
 export function testCondition(e: Entity, c: Condition, ctx: FilterCtx): boolean {
   if (c.field === '_lastContact') {
@@ -171,6 +177,8 @@ export function testCondition(e: Entity, c: Condition, ctx: FilterCtx): boolean 
     return true
   }
   const v = fieldValue(e, c.field, ctx)
+  if (c.op === 'has') return asTagIds(v).includes(c.value ?? '')
+  if (c.op === 'lacks') return !asTagIds(v).includes(c.value ?? '')
   // date conditions on a list of dates: true if any entry matches
   if (Array.isArray(v) && !['empty', 'notEmpty', 'contains', 'is', 'isNot'].includes(c.op))
     return v.some((x) => testValue(x?.value, c, ctx))
@@ -283,12 +291,13 @@ export function sortEntities(list: Entity[], sort: SortKey | undefined, ctx: Fil
 
 /* ---------- describing a filter in words ---------- */
 
-export function describeCondition(c: Condition, fields: FilterField[]): string {
+export function describeCondition(c: Condition, fields: FilterField[], tags: Tag[] = []): string {
   const f = fields.find((x) => x.key === c.field)
   const spec = f && OPS[f.type].find((o) => o.op === c.op)
   if (!f || !spec) return ''
   const label = f.label.replace(/ \(.*\)$/, '')
   if (!spec.needs) return `${label} ${spec.label}`
+  if (spec.needs === 'tag') return `${label} ${spec.label} ${tags.find((t) => t.id === c.value)?.name ?? '?'}`
   if (spec.label.includes('…')) return `${label} ${spec.label.replace('…', c.value ?? '…')}`
   return `${label} ${spec.label} ${c.value ?? ''}`
 }

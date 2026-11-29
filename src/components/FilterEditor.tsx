@@ -12,6 +12,7 @@ export function FilterEditor({ filter, onChange, section }: { filter: ViewFilter
   const types = useStore((s) => s.types)
   const entities = useStore((s) => s.entities)
   const spaces = useStore((s) => s.spaces)
+  const tags = useStore((s) => s.tags)
   const fields = filterFields(types, filter.types)
   const set = (patch: Partial<ViewFilter>) => onChange({ ...filter, ...patch })
   const setCond = (id: string, patch: Partial<Condition>) =>
@@ -124,7 +125,16 @@ export function FilterEditor({ filter, onChange, section }: { filter: ViewFilter
                   </option>
                 ))}
               </select>
-              {spec.needs === 'option' ? (
+              {spec.needs === 'tag' ? (
+                <select aria-label="Value" value={c.value ?? ''} onChange={(e) => setCond(c.id, { value: e.target.value })}>
+                  <option value="">—</option>
+                  {tags.map((t) => (
+                    <option key={t.id} value={t.id}>
+                      {t.icon ? `${t.icon} ${t.name}` : t.name}
+                    </option>
+                  ))}
+                </select>
+              ) : spec.needs === 'option' ? (
                 <select aria-label="Value" value={c.value ?? ''} onChange={(e) => setCond(c.id, { value: e.target.value })}>
                   <option value="">—</option>
                   {(f.options ?? []).map((o) => (

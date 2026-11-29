@@ -1,19 +1,35 @@
 import { BUILTIN_TYPES } from '../seed'
-import type { Entity, EntityType, FieldDef, FieldValue, ListEntry } from '../types'
+import type { Entity, EntityType, FieldDef, FieldValue, ListEntry, Tag } from '../types'
 
 /** Field types that hold an ordered, labeled list. */
 export const LIST_TYPES = new Set(['phones', 'emails', 'list', 'dates'])
 export const isListType = (t: string) => LIST_TYPES.has(t)
 
-export const asList = (v: FieldValue): ListEntry[] => (Array.isArray(v) ? v.filter((x) => x && typeof x.value === 'string') : [])
+export const asList = (v: unknown): ListEntry[] =>
+  Array.isArray(v) ? (v as unknown[]).filter((x): x is ListEntry => !!x && typeof (x as ListEntry).value === 'string') : []
 
-/** A field value as plain text, for search, filters and one-line summaries. */
-export function fieldText(v: FieldValue): string {
+/** A Tags field's value: the ids of its tags. */
+export const asTagIds = (v: unknown): string[] => (Array.isArray(v) ? (v as unknown[]).filter((x): x is string => typeof x === 'string') : [])
+
+/** The tags a value names, in your tag order (ids of deleted tags are skipped). */
+export const tagsOf = (v: unknown, tags: Tag[]): Tag[] => {
+  const ids = new Set(asTagIds(v))
+  return tags.filter((t) => ids.has(t.id))
+}
+export const tagLabel = (t: Tag) => (t.icon ? `${t.icon} ${t.name}` : t.name)
+
+/** A field value as plain text, for search, filters and one-line summaries. Tag names need `tags`. */
+export function fieldText(v: FieldValue, tags: Tag[] = []): string {
   if (v === null || v === undefined || v === false) return ''
-  if (Array.isArray(v)) return v.map((x) => x.value).join(', ')
+  if (Array.isArray(v)) {
+    const ids = asTagIds(v)
+    if (ids.length) return tagsOf(ids, tags).map(tagLabel).join(', ')
+    return asList(v).map((x) => x.value).join(', ')
+  }
   return String(v)
 }
-export const isBlankValue = (v: FieldValue) => (Array.isArray(v) ? asList(v).every((x) => !x.value.trim()) : v === null || v === undefined || v === '' || v === false)
+export const isBlankValue = (v: unknown) =>
+  Array.isArray(v) ? !asTagIds(v).length && asList(v).every((x) => !x.value.trim()) : v === null || v === undefined || v === '' || v === false
 
 /** Ignore formatting and a leading country code 1, so "+1 (555) 014-2" matches "5550142". */
 export function normPhone(p: string): string {

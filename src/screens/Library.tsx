@@ -1,6 +1,8 @@
 import { format, formatDistanceToNowStrict } from 'date-fns'
 import { useEffect, useMemo, useRef, useState, type CSSProperties } from 'react'
-import { Link, useSearchParams } from 'react-router-dom'
+import { Link, useNavigate, useSearchParams } from 'react-router-dom'
+import { BulkDelete, BulkEdit } from '../components/BulkEdit'
+import { TagList } from '../components/Tags'
 import { LookFields } from '../components/Appearance'
 import { FilterEditor, type FilterSection } from '../components/FilterEditor'
 import { NewEntityModal } from '../components/NewEntity'
@@ -8,7 +10,7 @@ import { ImportContacts } from '../components/ImportContacts'
 import { SpaceBadge } from '../components/Spaces'
 import { Empty, Modal, chipFilter } from '../components/ui'
 import { COLORS } from '../lib/palette'
-import { isBlankValue, normPhone } from '../lib/fields'
+import { asList, asTagIds, isBlankValue, normPhone, tagsOf } from '../lib/fields'
 import {
   buildCtx,
   describeCondition,
@@ -22,7 +24,7 @@ import {
   type FilterCtx,
 } from '../lib/views'
 import { chipList, linkedIds, lookOf, typeOf, uid, useStore, type Chip } from '../store'
-import type { Entity, SavedView, ViewFilter } from '../types'
+import type { Entity, SavedView, Tag, ViewFilter } from '../types'
 
 /**
  * The Library: everything you track, organized by the chips at the top
@@ -62,6 +64,16 @@ export function Library() {
   }, [menu])
   useEffect(() => setSection(null), [menu])
   const [viewEditor, setViewEditor] = useState<SavedView | null>(null)
+  // multi-select: null when not selecting
+  const [sel, setSel] = useState<Set<string> | null>(null)
+  const [bulk, setBulk] = useState<'edit' | 'delete' | null>(null)
+  const [flash, setFlash] = useState('')
+  useEffect(() => {
+    if (!flash) return
+    const t = setTimeout(() => setFlash(''), 3500)
+    return () => clearTimeout(t)
+  }, [flash])
+  const tags = useStore((s) => s.tags)
   const [editingChips, setEditingChips] = useState(false)
 
   const chips = chipList({ types, views, chipOrder, hiddenChips })
@@ -84,11 +96,28 @@ export function Library() {
     setParams(next, { replace: true })
   }
   const selectChip = (id: string) => update({ chip: id === 'all' ? null : id, f: null })
-  const setDraft = (f: ViewFilter) => update({ f: sameFilter(f, base) ? null : JSON.stringify(f) })
+  // a condition you're still filling in isn't a change yet, but it has to stay on screen
+  const setDraft = (f: ViewFilter) => update({ f: sameFilter(f, base) && f.conditions.length === base.conditions.length ? null : JSON.stringify(f) })
 
   const eventKinds = useStore((st) => st.eventKinds)
   const ctx = useMemo(() => buildCtx({ types, links, notes, events, eventKinds }), [types, links, notes, events, eventKinds])
-  const results = useMemo(() => search(entities, draft, q, ctx), [entities, draft, q, ctx])
+  const results = useMemo(() => search(entities, draft, q, ctx, tags), [entities, draft, q, ctx, tags])
+  // only what's on screen counts as selected (a search can hide selected records)
+  const selected = useMemo(() => (sel ? results.map((r) => r.e).filter((e) => sel.has(e.id)) : []), [sel, results])
+  const toggleSel = (id: string) =>
+    setSel((cur) => {
+      const next = new Set(cur ?? [])
+      if (next.has(id)) next.delete(id)
+      else next.add(id)
+      return next
+    })
+  const startSel = (id?: string) => setSel((cur) => new Set([...(cur ?? []), ...(id ? [id] : [])]))
+  useEffect(() => {
+    if (!sel) return
+    const onKey = (e: KeyboardEvent) => e.key === 'Escape' && !bulk && setSel(null)
+    window.addEventListener('keydown', onKey)
+    return () => window.removeEventListener('keydown', onKey)
+  }, [sel, bulk])
 
   const counts = useMemo(() => {
     if (menu !== 'views') return {} as Record<string, number>
@@ -124,7 +153,7 @@ export function Library() {
   const fields = filterFields(types, draft.types)
   const summary = [
     draft.types.length ? draft.types.map((t) => typeOf(types, t).plural).join(' + ') : 'Everything',
-    ...draft.conditions.filter(isComplete).map((c) => describeCondition(c, fields)),
+    ...draft.conditions.filter(isComplete).map((c) => describeCondition(c, fields, tags)),
     ...(draft.linkedTo.length
       ? ['linked to ' + draft.linkedTo.map((id) => entities.find((e) => e.id === id)?.title ?? '?').join(' or ')]
       : []),
@@ -137,9 +166,28 @@ export function Library() {
 
   return (
     <div className="screen library">
+      {sel ? (
+        <header className="screen-head library-head select-head">
+          <button className="btn ghost small" onClick={() => setSel(null)}>
+            Cancel
+          </button>
+          <h1 aria-live="polite">{selected.length} selected</h1>
+          <div className="row">
+            <button className="btn ghost small" disabled={selected.length === results.length} onClick={() => setSel(new Set(results.map((r) => r.e.id)))}>
+              All
+            </button>
+            <button className="btn ghost small" disabled={!selected.length} onClick={() => setSel(new Set())}>
+              None
+            </button>
+          </div>
+        </header>
+      ) : (
       <header className="screen-head library-head">
         <h1>Library</h1>
         <div className="row">
+          <button className="btn ghost small" onClick={() => startSel()} disabled={!results.length}>
+            Select
+          </button>
           <button className="btn ghost small" onClick={() => setImporting(true)}>
             Import
           </button>
@@ -151,6 +199,7 @@ export function Library() {
           </button>
         </div>
       </header>
+      )}
 
       <div className="search-row" ref={menuRef}>
         <input
@@ -303,11 +352,37 @@ export function Library() {
           </button>
         </Empty>
       ) : (
-        <ul className="result-list">
+        <ul className={'result-list' + (sel ? ' selecting' : '')}>
           {results.map(({ e, hit }) => (
-            <ResultRow key={e.id} e={e} hit={hit} q={q} ctx={ctx} sort={draft.sort} />
+            <ResultRow
+              key={e.id}
+              e={e}
+              hit={hit}
+              q={q}
+              ctx={ctx}
+              sort={draft.sort}
+              selected={sel ? sel.has(e.id) : undefined}
+              onToggle={() => toggleSel(e.id)}
+              onLongPress={() => startSel(e.id)}
+            />
           ))}
         </ul>
+      )}
+
+      {sel && (
+        <div className="bulk-bar" role="toolbar" aria-label="Selected records">
+          <span className="bulk-count">{flash || `${selected.length} selected`}</span>
+          <button className="btn small" disabled={!selected.length} onClick={() => setBulk('edit')}>
+            Edit field…
+          </button>
+          <button className="btn small danger ghost" disabled={!selected.length} onClick={() => setBulk('delete')}>
+            Delete
+          </button>
+        </div>
+      )}
+      {bulk === 'edit' && <BulkEdit selected={selected} onClose={() => setBulk(null)} onDone={(m) => (setBulk(null), setFlash(m))} />}
+      {bulk === 'delete' && (
+        <BulkDelete selected={selected} onClose={() => setBulk(null)} onDone={(m) => (setBulk(null), setSel(new Set()), setFlash(m))} />
       )}
 
       {importing && <ImportContacts onClose={() => setImporting(false)} />}
@@ -351,7 +426,7 @@ const newView = (filter: ViewFilter): SavedView => ({
   filter,
 })
 
-function search(entities: Entity[], filter: ViewFilter, q: string, ctx: FilterCtx) {
+function search(entities: Entity[], filter: ViewFilter, q: string, ctx: FilterCtx, tags: Tag[]) {
   const ql = q.trim().toLowerCase()
   const matching = sortEntities(
     entities.filter((e) => matchesFilter(e, filter, ctx)),
@@ -367,7 +442,7 @@ function search(entities: Entity[], filter: ViewFilter, q: string, ctx: FilterCt
       continue
     }
     const fieldHit = Object.values(e.fields)
-      .flatMap((v) => (Array.isArray(v) ? v.map((x) => x.value) : typeof v === 'string' ? [v] : []))
+      .flatMap((v) => (Array.isArray(v) ? [...asList(v).map((x) => x.value), ...tagsOf(v, tags).map((t) => t.name)] : typeof v === 'string' ? [v] : []))
       .find((v) => v.toLowerCase().includes(ql) || (/\d{3}/.test(ql) && normPhone(v).includes(normPhone(ql))))
     if (fieldHit) {
       scored.push({ e, hit: fieldHit, score: 1 })
@@ -380,7 +455,28 @@ function search(entities: Entity[], filter: ViewFilter, q: string, ctx: FilterCt
   return scored.sort((a, b) => b.score - a.score)
 }
 
-function ResultRow({ e, hit, q, ctx, sort }: { e: Entity; hit: string; q: string; ctx: FilterCtx; sort?: string }) {
+function ResultRow({
+  e,
+  hit,
+  q,
+  ctx,
+  sort,
+  selected,
+  onToggle,
+  onLongPress,
+}: {
+  e: Entity
+  hit: string
+  q: string
+  ctx: FilterCtx
+  sort?: string
+  /** undefined when not selecting */
+  selected?: boolean
+  onToggle: () => void
+  onLongPress: () => void
+}) {
+  const navigate = useNavigate()
+  const press = useLongPress(onLongPress)
   const types = useStore((s) => s.types)
   const links = useStore((s) => s.links)
   const t = typeOf(types, e.typeId)
@@ -392,18 +488,44 @@ function ResultRow({ e, hit, q, ctx, sort }: { e: Entity; hit: string; q: string
   const subtitle = () => {
     const parts: string[] = []
     for (const f of t.fields) {
-      if (f.system || f.type === 'longtext') continue
+      if (f.system || f.type === 'longtext' || f.type === 'tags') continue
       const v = e.fields[f.key]
       if (f.hidden || isBlankValue(v)) continue
-      parts.push(f.type === 'date' ? `${f.label}: ${format(new Date(String(v) + 'T12:00:00'), 'MMM d')}` : Array.isArray(v) ? listSummary(f.type, v) : String(v))
+      parts.push(f.type === 'date' ? `${f.label}: ${format(new Date(String(v) + 'T12:00:00'), 'MMM d')}` : Array.isArray(v) ? listSummary(f.type, asList(v)) : String(v))
       if (parts.length >= 2) break
     }
     return parts.join(' · ')
   }
 
+  const selecting = selected !== undefined
+  const tagValues = t.fields.filter((f) => f.type === 'tags' && !f.hidden).flatMap((f) => asTagIds(e.fields[f.key]))
+
   return (
     <li>
-      <Link to={`/entities/${e.id}`} className="result" style={{ '--c': look.color } as CSSProperties}>
+      <Link
+        to={`/entities/${e.id}`}
+        className={'result' + (selected ? ' selected' : '')}
+        style={{ '--c': look.color } as CSSProperties}
+        role={selecting ? 'checkbox' : undefined}
+        aria-checked={selecting ? selected : undefined}
+        {...press.handlers}
+        onClick={(ev) => {
+          if (press.consume() || selecting) {
+            ev.preventDefault()
+            if (selecting && !press.justStarted()) onToggle()
+          }
+        }}
+        onKeyDown={(ev) => {
+          if (selecting && ev.key === ' ') {
+            ev.preventDefault()
+            onToggle()
+          } else if (!selecting && ev.key === 'Enter' && ev.shiftKey) {
+            ev.preventDefault()
+            onLongPress()
+          } else if (selecting && ev.key === 'Enter' && ev.metaKey) navigate(`/entities/${e.id}`)
+        }}
+      >
+        {selecting && <span className={'sel-box' + (selected ? ' on' : '')} aria-hidden>{selected ? '✓' : ''}</span>}
         {look.icon || e.typeId !== 'task' ? (
           <span className="result-icon">{look.icon}</span>
         ) : (
@@ -417,6 +539,7 @@ function ResultRow({ e, hit, q, ctx, sort }: { e: Entity; hit: string; q: string
             {e.title} <SpaceBadge record={e} />
           </span>
           <span className="muted small">{hit ? `“…${snippet(hit, q)}…”` : subtitle() || t.name}</span>
+          {tagValues.length > 0 && <TagList value={tagValues} small max={3} />}
         </span>
         <span className="result-meta muted small">
           {sort === 'nextEvent' ? (
@@ -623,4 +746,54 @@ function listSummary(type: string, v: { label: string; value: string }[]): strin
   if (type !== 'dates') return x.value
   const d = new Date(x.value.slice(0, 10) + 'T12:00:00')
   return `${x.label} ${isNaN(d.getTime()) ? x.value : format(d, 'MMM d')}`.trim()
+}
+
+/**
+ * Press and hold (touch, pen or mouse) to start selecting. A moving finger is a scroll, not a press.
+ * Right-click / the long-press context menu does the same. `consume()` tells the click that follows a
+ * long press to do nothing; `justStarted()` stops that same press from toggling the row back off.
+ */
+function useLongPress(onLongPress: () => void, ms = 450) {
+  const timer = useRef(0)
+  const start = useRef<{ x: number; y: number } | null>(null)
+  const fired = useRef(false)
+  const firedAt = useRef(0)
+  const fire = () => {
+    fired.current = true
+    firedAt.current = Date.now()
+    navigator.vibrate?.(12)
+    onLongPress()
+  }
+  const cancel = () => {
+    clearTimeout(timer.current)
+    start.current = null
+  }
+  return {
+    handlers: {
+      onPointerDown: (e: React.PointerEvent) => {
+        if (e.button !== 0) return
+        fired.current = false
+        start.current = { x: e.clientX, y: e.clientY }
+        clearTimeout(timer.current)
+        timer.current = window.setTimeout(fire, ms)
+      },
+      onPointerMove: (e: React.PointerEvent) => {
+        if (start.current && Math.hypot(e.clientX - start.current.x, e.clientY - start.current.y) > 8) cancel()
+      },
+      onPointerUp: cancel,
+      onPointerCancel: cancel,
+      onPointerLeave: cancel,
+      onContextMenu: (e: React.MouseEvent) => {
+        e.preventDefault()
+        cancel()
+        if (Date.now() - firedAt.current > 800) fire()
+      },
+    },
+    consume: () => {
+      const f = fired.current
+      fired.current = false
+      return f
+    },
+    justStarted: () => Date.now() - firedAt.current < 800,
+  }
 }

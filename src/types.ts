@@ -14,6 +14,8 @@ export type FieldType =
   | 'list'
   /** labeled dates that come round every year (anniversaries…) */
   | 'dates'
+  /** a set of tags (ids of Tag records) */
+  | 'tags'
 
 export interface FieldDef {
   key: string
@@ -72,7 +74,19 @@ export interface ImportBatch {
   updated: number
 }
 
-export type FieldValue = string | number | boolean | null | undefined | ListEntry[]
+export type FieldValue = string | number | boolean | null | undefined | ListEntry[] | string[]
+
+/** A label you can put on any record through a Tags field; shared by every space, like types. */
+export interface Tag {
+  /** added by an import (or `demo` for the demo data) */
+  batch?: string
+  id: string
+  name: string
+  /** optional emoji */
+  icon?: string
+  color: string
+  updatedAt?: string
+}
 
 export interface Entity {
   /** added by an import (or `demo` for the demo data); the whole batch can be removed at once */
@@ -214,6 +228,9 @@ export type CondOp =
   | 'unchecked'
   | 'olderThan'
   | 'within'
+  /** tags: includes / doesn't include the tag whose id is the value */
+  | 'has'
+  | 'lacks'
 
 export interface Condition {
   id: string

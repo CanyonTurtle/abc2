@@ -14,6 +14,7 @@ const FIELD_TYPES: { v: FieldType; label: string }[] = [
   { v: 'phones', label: 'Phone numbers (list)' },
   { v: 'emails', label: 'Emails (list)' },
   { v: 'dates', label: 'Dates (yearly)' },
+  { v: 'tags', label: 'Tags' },
 ]
 const typeLabel = (v: FieldType) => FIELD_TYPES.find((x) => x.v === v)?.label ?? v
 

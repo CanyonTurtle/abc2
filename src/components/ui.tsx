@@ -1,8 +1,9 @@
 import { useEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from "react"
 import { Link as RouterLink } from 'react-router-dom'
 import { buildCtx, emptyFilter, matchesFilter, sortEntities } from '../lib/views'
-import { isListType, NO_YEAR } from '../lib/fields'
+import { isBlankValue, isListType, NO_YEAR } from '../lib/fields'
 import { ListDisplay, ListInput } from './ListField'
+import { TagInput, TagList } from './Tags'
 import { chipList, lookOf, typeOf, useStore } from '../store'
 import type { Entity, FieldDef, FieldValue, SavedView, ViewFilter } from '../types'
 
@@ -307,6 +308,7 @@ export function FieldInput({
   value: FieldValue
   onChange: (v: FieldValue) => void
 }) {
+  if (def.type === 'tags') return <TagInput value={value} onChange={onChange} label={def.label} />
   if (isListType(def.type)) return <ListInput def={def} value={value} onChange={onChange} />
   const v = Array.isArray(value) ? '' : (value ?? '')
   switch (def.type) {
@@ -348,6 +350,7 @@ export function FieldInput({
 
 export function FieldDisplay({ def, value }: { def: FieldDef; value: FieldValue }) {
   if (value === null || value === undefined || value === '') return <span className="muted">—</span>
+  if (def.type === 'tags') return isBlankValue(value) ? <span className="muted">—</span> : <TagList value={value} />
   if (isListType(def.type) || Array.isArray(value)) return <ListDisplay def={def} value={value} />
   switch (def.type) {
     case 'checkbox':

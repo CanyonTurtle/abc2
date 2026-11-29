@@ -67,7 +67,7 @@ const ownedValues = (c: Contact): Record<string, FieldValue> => ({
   address: c.address ?? null,
   company: c.company ?? null,
 })
-const blank = (v: FieldValue) => (Array.isArray(v) ? !v.some((x) => x.value.trim()) : v === null || v === undefined || v === '')
+const blank = (v: FieldValue) => (Array.isArray(v) ? !asList(v).some((x) => x.value.trim()) : v === null || v === undefined || v === '')
 const same = (a: FieldValue, b: FieldValue) => (blank(a) && blank(b)) || JSON.stringify(a ?? null) === JSON.stringify(b ?? null)
 
 /** Add entries the record doesn't have yet (by normalized value), keeping its order and labels. */

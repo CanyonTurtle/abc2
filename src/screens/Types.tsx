@@ -2,6 +2,7 @@ import { useState, type CSSProperties } from 'react'
 import { Link } from 'react-router-dom'
 import { Modal } from '../components/ui'
 import { FieldsEditor, finalizeFields } from '../components/FieldsEditor'
+import { TagManager } from '../components/Tags'
 import { COLORS } from '../lib/palette'
 import { uid, useStore } from '../store'
 import type { EntityType, EventKind, OutcomeMode } from '../types'
@@ -53,6 +54,7 @@ export function Types() {
       </ul>
       {editing && <TypeEditor initial={editing} onClose={() => setEditing(null)} />}
       <EventKinds />
+      <TagManager />
     </div>
   )
 }

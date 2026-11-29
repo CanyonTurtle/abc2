@@ -9,7 +9,7 @@ a specialised day planner that keeps a running case file on the people (and proj
 | --- | --- |
 | **Planner** (`/`) | Day timeline of events **and time-blocked tasks** (tap an empty slot to add either). Drag to move (long-press on touch, click-drag with a mouse), drag the bottom edge to resize; snaps to 15 min. Week strip, "plan for the day" note, tasks due today + overdue (🕒 puts one on the timeline), upcoming birthdays/deadlines, goal progress. |
 | **Goals** (`/goals`) | Dashboard of goal widgets (progress ring, streak, or bar chart). Drag to reorder. Log check-ins inline. |
-| **Library** (`/library`) | Everything you track, organized by an editable chip bar of **saved views** and types. Search names, fields and notes; the funnel builds a filter (types, field conditions, *last event together*, linked to…, sort) that you can save as a view with its own emoji and color. Views also appear as chips in the tagging picker, so you can tag e.g. everyone in "Friends & family" in a few taps. |
+| **Library** (`/library`) | Everything you track, organized by an editable chip bar of **saved views** and types. Search names, fields and notes; the funnel builds a filter (types, field conditions, *last event together*, linked to…, sort) that you can save as a view with its own emoji and color. Views also appear as chips in the tagging picker, so you can tag e.g. everyone in "Friends & family" in a few taps. **Select** (or long-press / right-click a row) to multi-select: All / None, then *Edit field…* sets one field on every selected record that has it (tags can be added, removed or replaced), or *Delete*. A confirmation says how many records change, how many lose a value they had, and how many are skipped because their type lacks the field. |
 | **Routines** (`/routines`) | Planning on a rhythm (weekly planning, monthly review, gift planning, or your own). A routine has a cadence and ordered steps with guidance text, like a planning handbook. Running it opens a resumable, step-by-step session: *Last time* (how the previous plan went), *Reflect*, *Checklist*, *Review* (live lists: did these happen?, open tasks to carry forward, upcoming birthdays, people you haven't seen, the week ahead, deadlines, any saved view, each with quick ＋ Task / ＋ Event / reschedule actions) and *Goals* (progress, what's scheduled, your plan; schedule it). The planner shows routines that are due; each occurrence can go on your Google Calendar with a link to start. |
 
 Each record has a **case file** page: editable fields, notes (pin the important ones — gift ideas, allergies…),
@@ -18,7 +18,7 @@ linked records, linked tasks, and a timeline of every past/upcoming calendar eve
 ## Data model
 
 - **Entity types** — built-in `Person`, `Project`, `Goal`, `Task`, plus custom types with your own fields
-  (text, number, date, choice, checkbox, phone, email, link, and labeled lists). Manage them from Library → *Types*.
+  (text, number, date, choice, checkbox, phone, email, link, labeled lists and tags). Manage them from Library → *Types*.
   Built-in types have 🔒 **core fields** that the app relies on (Person: phones, emails, birthday, address, company;
   Task: due, priority; Project: status, due date). They're defined in code and can't be renamed, retyped or deleted,
   only hidden or reordered, so app updates can evolve them. You can add your own fields to any type (e.g. *Discord*
@@ -28,6 +28,10 @@ linked records, linked tasks, and a timeline of every past/upcoming calendar eve
   *Coming up*, in planning sessions ("Birthdays & special days"), in "anniversary within" filters, and as yearly
   all-day calendar entries with a reminder the day before (Settings → Default reminders to turn off). The year is
   optional; when known it counts ("11 years", "turns 36").
+- **Tags** — a *Tags* field holds a set of tag ids. Tags are shared definitions (name, optional emoji, color), managed
+  in Library → *Types* → Tags or created on the spot from any Tags field. Person, Project and Task come with a Tags
+  field; add one to any type or event kind. Filter with *Tags includes / doesn't include*. Deleting a tag just stops
+  records showing it.
 - **List fields** — ordered, labeled entries (`[{ label: 'mobile', value: '…' }]`): phones, emails, or any labeled
   list. The first entry is the preferred one; a person's page offers Call / Text / Email for it.
 - **Entities** — records of a type. Each can have its own emoji and color (tap the icon on its page); otherwise it uses its type's. That look follows it everywhere: planner events/tasks linked to it, the Library, tags/chips and goal widgets.
@@ -51,7 +55,7 @@ linked records, linked tasks, and a timeline of every past/upcoming calendar eve
 
 - **Spaces** — every record (entity, event, note, link, check-in, day note) belongs to one space: *This device*
   or a Google account (see below). A link between records in different spaces is stored in the more private one.
-  Types and saved views aren't tied to a space; they go to every space so all devices share them.
+  Types, event kinds, tags and saved views aren't tied to a space; they go to every space so all devices share them.
 - **Imports** — *Library → Import* reads a contacts file (.vcf from iCloud, Google, Outlook or Android). Each
   contact is matched to people you already have: the same contact imported before, then the same phone or email,
   then the same name (only merged if you choose). New people are tagged with the import's batch so the whole import

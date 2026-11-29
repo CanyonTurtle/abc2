@@ -1,6 +1,6 @@
 import { addDays, format, parseISO, startOfDay } from 'date-fns'
 import { linkedIds, lookOf, spaceOf, type Data } from '../store'
-import type { CalEvent, Entity, EventKind } from '../types'
+import type { CalEvent, Entity, EventKind, Tag } from '../types'
 import { deepLink } from './deeplink'
 import { fieldText } from './fields'
 import { kindOf } from './outcomes'
@@ -116,7 +116,7 @@ export function exportItems(s: Data, now = new Date(), space?: string): ExportIt
     const mark = ev.outcome === 'happened' ? '✅ ' : off ? '✕ ' : ''
     const offsets = off ? [] : (ev.reminders ?? s.notify.defaultEvent)
     const title = `${mark}${icon} ${ev.title}`
-    const kindLine = kind ? kindDetails(kind, ev) : ''
+    const kindLine = kind ? kindDetails(kind, ev, s.tags ?? []) : ''
     const outcomeLine = ev.outcome
       ? `${{ happened: 'Happened', cancelled: 'Cancelled', missed: 'Missed' }[ev.outcome]}${ev.outcomeBy ? ` by ${ev.outcomeBy}` : ''}${ev.outcomeNote ? `: ${ev.outcomeNote}` : ''}`
       : ''
@@ -328,9 +328,9 @@ export async function shareIcs(ics: string, filename: string) {
 }
 
 /** "Workout · Run · Distance (mi): 3.1" */
-function kindDetails(kind: EventKind, ev: CalEvent): string {
+function kindDetails(kind: EventKind, ev: CalEvent, tags: Tag[]): string {
   const parts = kind.fields.map((f) => {
-    const t = fieldText(ev.fields?.[f.key])
+    const t = fieldText(ev.fields?.[f.key], tags)
     return t ? (f.type === 'select' ? t : `${f.label}: ${t}`) : ''
   })
   return [`${kind.icon} ${kind.name}`, ...parts.filter(Boolean)].join(' · ')

@@ -9,7 +9,7 @@ import { GoalWidget } from '../components/GoalWidget'
 import { TaskRow } from '../components/TaskRow'
 import { DateButton, Empty, EntityChip, EntityPicker, FieldDisplay, FieldInput, TypeBadge } from '../components/ui'
 import { linkedIds, lookOf, spaceOf, typeOf, useStore } from '../store'
-import type { CalEvent, Entity, FieldDef, FieldValue } from '../types'
+import type { CalEvent, Entity, FieldDef, FieldValue, Tag } from '../types'
 import { ReachButtons } from '../components/ListField'
 import { fieldText, isBlankValue } from '../lib/fields'
 import { eventStatus, kindOf, OUTCOME_LABEL, outcomeSummary } from '../lib/outcomes'
@@ -301,6 +301,7 @@ function LinkedTasks({ entity }: { entity: Entity }) {
 function Timeline({ entity }: { entity: Entity }) {
   const events = useStore((s) => s.events)
   const kinds = useStore((s) => s.eventKinds)
+  const tags = useStore((s) => s.tags)
   const [editing, setEditing] = useState<EditTarget | null>(null)
   const mine = events
     .filter((e) => e.entityIds.includes(entity.id))
@@ -336,7 +337,7 @@ function Timeline({ entity }: { entity: Entity }) {
           <span className="muted small">
             {ev.allDay ? 'All day' : format(new Date(ev.start), 'EEE h:mm a')}
             {ev.location && ` · ${ev.location}`}
-            {k && kindSummary(k.fields, ev.fields)}
+            {k && kindSummary(k.fields, ev.fields, tags)}
           </span>
           {ev.description && <span className="small pre">{ev.description}</span>}
         </span>
@@ -454,11 +455,11 @@ function TaskSchedule({ task }: { task: Entity }) {
 }
 
 /** " · Run · 3.1 mi"-style summary of an event's kind fields. */
-function kindSummary(defs: FieldDef[], values?: Record<string, FieldValue>) {
+function kindSummary(defs: FieldDef[], values: Record<string, FieldValue> | undefined, tags: Tag[]) {
   if (!values) return ''
   const parts = defs
     .map((f) => {
-      const t = fieldText(values[f.key])
+      const t = fieldText(values[f.key], tags)
       if (!t || f.type !== 'number') return t
       // "Distance (mi)" → "3.1 mi"; "Calories" → "500 calories"
       const unit = f.label.match(/\(([^)]+)\)\s*$/)?.[1] ?? f.label.toLowerCase()

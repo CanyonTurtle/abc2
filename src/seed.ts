@@ -1,6 +1,6 @@
 import { addDays, format, setHours, setMinutes, startOfDay, subDays } from 'date-fns'
 import type { Data } from './store'
-import type { CalEvent, Entity, EntityType, EventKind, GoalLog, Link, Note, SavedView } from './types'
+import type { CalEvent, Entity, EntityType, EventKind, GoalLog, Link, Note, SavedView, Tag } from './types'
 
 const PHONE_LABELS = ['mobile', 'home', 'work', 'other']
 const EMAIL_LABELS = ['personal', 'work', 'other']
@@ -28,6 +28,7 @@ export const BUILTIN_TYPES: EntityType[] = [
       { key: 'company', label: 'Company', type: 'text', core: true, hint: 'Filled in by contact imports' },
       { key: 'relationship', label: 'Relationship', type: 'select', options: ['Friend', 'Family', 'Colleague', 'Client', 'Neighbor', 'Other'] },
       { key: 'howWeMet', label: 'How we met', type: 'longtext' },
+      { key: 'tags', label: 'Tags', type: 'tags' },
     ],
   },
   {
@@ -41,6 +42,7 @@ export const BUILTIN_TYPES: EntityType[] = [
       { key: 'status', label: 'Status', type: 'select', options: ['Planning', 'Active', 'On hold', 'Done'], core: true, hint: '“Done” projects drop off upcoming deadlines' },
       { key: 'dueDate', label: 'Due date', type: 'date', core: true, hint: 'Upcoming deadlines on the planner' },
       { key: 'summary', label: 'Summary', type: 'longtext' },
+      { key: 'tags', label: 'Tags', type: 'tags' },
     ],
   },
   {
@@ -75,6 +77,7 @@ export const BUILTIN_TYPES: EntityType[] = [
       { key: 'done', label: 'Done', type: 'checkbox', system: true },
       { key: 'due', label: 'Due', type: 'date', core: true, hint: 'Today, overdue and the calendar entry for “any time” tasks' },
       { key: 'priority', label: 'Priority', type: 'select', options: ['Low', 'Normal', 'High'], core: true, hint: 'High priority is highlighted' },
+      { key: 'tags', label: 'Tags', type: 'tags' },
       { key: 'completedAt', label: 'Completed at', type: 'text', system: true },
       { key: 'start', label: 'Scheduled start', type: 'text', system: true },
       { key: 'duration', label: 'Duration (min)', type: 'number', system: true },
@@ -129,7 +132,7 @@ const CUSTOM_EXAMPLE: EntityType = {
 export const DEMO = 'demo'
 
 /** Demo records, all in batch `demo` and kept on this device, so they never sync and can be removed in one go. */
-export type DemoData = Pick<Data, 'types' | 'entities' | 'notes' | 'events' | 'links' | 'goalLogs' | 'dayNotes' | 'dashboardOrder' | 'views'>
+export type DemoData = Pick<Data, 'types' | 'entities' | 'notes' | 'events' | 'links' | 'goalLogs' | 'dayNotes' | 'dashboardOrder' | 'views' | 'tags'>
 
 export function demoData(): DemoData {
   const today = startOfDay(new Date())
@@ -153,7 +156,12 @@ export function demoData(): DemoData {
     updatedAt: ts(created),
   })
 
+  const close: Tag = { id: 'tag-demo-close', name: 'Close friend', icon: '⭐', color: '#d18a2f', batch: DEMO }
+  const church: Tag = { id: 'tag-demo-ward', name: 'Ward', icon: '⛪', color: '#4f8a5b', batch: DEMO }
+  const side: Tag = { id: 'tag-demo-side', name: 'Side project', icon: '🛠️', color: '#7a5bd1', batch: DEMO }
+
   const sam = ent('person', 'Sam Rivera', {
+    tags: [close.id],
     relationship: 'Friend',
     phones: [{ label: 'mobile', value: '555-0142' }],
     birthday: format(addDays(today, 12), 'yyyy-MM-dd'),
@@ -165,6 +173,7 @@ export function demoData(): DemoData {
     howWeMet: 'Started on the same team in 2023.',
   })
   const grandma = ent('person', 'Grandma Ruth', {
+    tags: [close.id, church.id],
     relationship: 'Family',
     phones: [{ label: 'home', value: '555-0199' }],
     dates: [{ label: '💍 Wedding anniversary', value: `1962-${format(addDays(today, 9), 'MM-dd')}` }],
@@ -174,6 +183,7 @@ export function demoData(): DemoData {
     status: 'Active',
     dueDate: d(21),
     summary: 'Rebuild portfolio site with a blog.',
+    tags: [side.id],
   })
 
   const goalFriends = ent('goal', 'Connect with friends', {
@@ -325,6 +335,7 @@ export function demoData(): DemoData {
     },
     dashboardOrder: [goalWorkout.id, goalFriends.id, goalRun.id, goalWater.id, goalSite.id],
     views: DEMO_VIEWS.map((v) => ({ ...v, batch: DEMO })),
+    tags: [close, church, side],
   }
 }
 
