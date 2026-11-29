@@ -1,3 +1,5 @@
+import { AppearanceSettings } from '../components/AppearanceSettings'
+import { BEZELS, DEFAULT_APPEARANCE, DENSITIES, themeOf } from '../lib/theme'
 import { DEBUG_KEY } from '../lib/viewport'
 import { format, formatDistanceToNow } from 'date-fns'
 import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react'
@@ -15,7 +17,7 @@ import type { Space } from '../types'
 
 const SETUP_GUIDE = 'https://github.com/CanyonTurtle/abc2#google-calendar-sync-setup'
 
-type SectionKey = 'spaces' | 'calendar' | 'types' | 'data' | 'google' | 'about'
+type SectionKey = 'spaces' | 'calendar' | 'appearance' | 'types' | 'data' | 'google' | 'about'
 
 function useWide() {
   const q = '(min-width: 900px)'
@@ -42,6 +44,8 @@ export function Settings() {
   const clientId = useStore((s) => clientIdOf(s))
   const status = useSyncStatus((s) => s.spaces)
   const google = spaces.filter((x) => x.kind === 'google')
+  const appearance = useStore((s) => s.appearance) ?? DEFAULT_APPEARANCE
+  const appearanceSub = [themeOf(appearance.theme).name, BEZELS.find((b) => b.id === appearance.bezel)?.name, DENSITIES.find((d) => d.id === appearance.density)?.name].join(' · ')
   const needsAttention = google.some((x) => status[x.id]?.state === 'error' || status[x.id]?.state === 'needs-auth')
 
   const sections: { key: SectionKey; icon: string; title: string; sub: string; alert?: boolean }[] = [
@@ -58,6 +62,7 @@ export function Settings() {
       title: 'Calendar & reminders',
       sub: `${notify.defaultEvent.length ? reminderLabel(notify.defaultEvent[0]) : 'No reminder'} · next ${calExport.daysAhead} days`,
     },
+    { key: 'appearance', icon: '🎨', title: 'Appearance', sub: appearanceSub },
     { key: 'types', icon: '🧩', title: 'Types & event kinds', sub: `${types.length} types · ${kinds.length} event kinds` },
     { key: 'data', icon: '💾', title: 'Import & backup', sub: imports.length ? `${imports.length} import${imports.length === 1 ? '' : 's'} · backup · demo` : 'Contacts, backup, demo data' },
     { key: 'google', icon: '🔑', title: 'Google setup', sub: clientId ? 'Client ID set' : 'Needed to sync', alert: !clientId },
@@ -108,6 +113,7 @@ export function Settings() {
             )}
             {active === 'spaces' && <SpacesCard />}
             {active === 'calendar' && <CalendarCard />}
+            {active === 'appearance' && <AppearanceSettings />}
             {active === 'types' && <TypesCard />}
             {active === 'data' && <DataCard />}
             {active === 'google' && <GoogleCard />}

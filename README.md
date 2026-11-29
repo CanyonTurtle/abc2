@@ -85,6 +85,14 @@ backs up everything as a file. A new install starts empty. **Demo data** (Planne
 Settings → Your data) adds example records tagged `demo` and kept on this device only; turning it off removes
 every demo record and nothing else. **Start fresh** erases everything.
 
+## Appearance
+
+Settings → *Appearance* (kept per device): a colour theme (Casebook, Ocean, Plum, Sunset, Graphite, Meadow;
+each with light and dark palettes) and Auto / Light / Dark; a bezel style (Rounded, Soft, Sharp, Outline, Bevel)
+for the shape of buttons, cards and fields; and a density (Compact, Comfortable, Spacious). The stylesheet only
+uses tokens (colours, `--r-*` radii, `--bw` border width, `--d` density multiplier, `--fs` font size); themes,
+bezels and densities in `src/lib/theme.ts` are just values for them, applied on `<html>` before the first paint.
+
 ## Spaces: sync across devices and share with family
 
 Every record (person, event, task, note, link, check-in) lives in a **space**:

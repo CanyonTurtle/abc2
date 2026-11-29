@@ -4,6 +4,8 @@ import './index.css'
 import App from './App.tsx'
 import { initPwa } from './components/PwaStatus'
 import { initViewport } from './lib/viewport'
+import { applyAppearance, DEFAULT_APPEARANCE, watchSystemMode } from './lib/theme'
+import { useStore } from './store'
 import { applyDeepLink, listenForLaunches, parseDeepLink } from './lib/deeplink'
 import { completeRedirectSignIn } from './lib/google'
 import { finishAddingAccount, startAutoSync, syncAll } from './lib/sync'
@@ -18,6 +20,11 @@ listenForLaunches()
 
 initPwa()
 initViewport()
+// theme, bezel and density before the first paint, and whenever they change
+const appearance = () => useStore.getState().appearance ?? DEFAULT_APPEARANCE
+applyAppearance(appearance())
+useStore.subscribe((s, prev) => s.appearance !== prev.appearance && applyAppearance(appearance()))
+watchSystemMode(appearance)
 
 createRoot(document.getElementById('root')!).render(
   <StrictMode>

@@ -1,6 +1,7 @@
 import { addDays, format, parseISO, startOfDay } from 'date-fns'
 import { create } from 'zustand'
 import { useMemo } from 'react'
+import { DEFAULT_APPEARANCE, type Appearance } from './lib/theme'
 import { allOccurrences, countBefore, dateKey, nextOccurrence, occurrenceId, shiftRule, splitOccurrenceId } from './lib/repeat'
 import { persist } from 'zustand/middleware'
 import type {
@@ -113,6 +114,8 @@ export interface Data {
   imports: ImportBatch[]
   /** hours the planner timeline shows by default (it stretches to fit anything outside them) */
   plannerHours?: { start: number; end: number }
+  /** theme, light/dark, bezel style and density (this device only) */
+  appearance?: Appearance
 }
 
 interface Actions {
@@ -182,6 +185,7 @@ interface Actions {
   /** delete a kind; its events keep their details but lose the kind */
   deleteKind: (id: string) => void
   setPlannerHours: (h: { start: number; end: number }) => void
+  setAppearance: (patch: Partial<Appearance>) => void
   /** add the demo records (tagged, kept on this device) or remove every demo record */
   setDemo: (on: boolean) => void
   /** remove every record an import (or the demo data) added */
@@ -245,6 +249,7 @@ export const useStore = create<Store>()(
       upsertSession: (ps) =>
         set((s) => ({ sessions: s.sessions.some((x) => x.id === ps.id) ? s.sessions.map((x) => (x.id === ps.id ? ps : x)) : [...s.sessions, ps] })),
       setPlannerHours: (h) => rawSet({ plannerHours: h }),
+      setAppearance: (patch) => rawSet((s) => ({ appearance: { ...DEFAULT_APPEARANCE, ...s.appearance, ...patch } })),
       upsertKind: (k) =>
         set((s) => ({
           eventKinds: s.eventKinds.some((x) => x.id === k.id) ? s.eventKinds.map((x) => (x.id === k.id ? k : x)) : [...s.eventKinds, k],
@@ -551,6 +556,7 @@ export const useStore = create<Store>()(
         deleted: s.deleted,
         imports: s.imports,
         plannerHours: s.plannerHours,
+        appearance: s.appearance,
       }),
       // fill in settings added after the user's data was first saved
       merge: (persisted, current) => {

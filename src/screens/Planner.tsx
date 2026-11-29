@@ -491,11 +491,11 @@ export function Planner() {
         <StripToggle mode={strip} onChange={setStrip} />
         <div className="seg planner-seg" role="tablist">
           <button role="tab" aria-selected={tab === 'schedule'} className={tab === 'schedule' ? 'sel' : ''} onClick={() => setTab('schedule')}>
-            Schedule
+            <span className="tab-label">Schedule</span>
             {items.length > 0 && <span className="badge">{items.length}</span>}
           </button>
           <button role="tab" aria-selected={tab === 'day'} className={tab === 'day' ? 'sel' : ''} onClick={() => setTab('day')}>
-            Tasks &amp; plan
+            <span className="tab-label">Tasks &amp; plan</span>
             {openTasks > 0 && <span className="badge">{openTasks}</span>}
           </button>
         </div>

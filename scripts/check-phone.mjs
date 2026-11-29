@@ -1,6 +1,6 @@
 // Replays the phone situations that have broken the app before, in a headless browser:
 // keyboards (Safari and the iPhone Home Screen app), iOS's short viewport, the Library's
-// select → bulk edit / tag / delete flows, and repeating events and tasks. Each check prints ✓ or ✗; exits non-zero on any ✗.
+// select → bulk edit / tag / delete flows, repeating events and tasks, and appearance settings. Each check prints ✓ or ✗; exits non-zero on any ✗.
 //
 //   npm run check:phone          (builds first, then serves dist/ on a spare port)
 //
@@ -217,6 +217,42 @@ async function main() {
       const tasks = st.entities.filter((e) => e.title === 'Check task')
       check('repeats: ticking a repeating task creates the next one', tasks.length === 2 && tasks.some((t) => !t.fields.done && t.fields.due === day(1) && t.repeat))
       check('repeats: no page errors', !p.errors.length, p.errors.join('; '))
+      await p.context().close()
+    }
+
+    // 6. Appearance: every density and bezel fits the narrowest phone, and a theme applies its colours
+    {
+      const p = await page(browser, devices['iPhone SE'])
+      const wide = []
+      for (const density of ['compact', 'comfortable', 'spacious'])
+        for (const bezel of ['soft', 'bevel']) {
+          await p.evaluate(
+            ([density, bezel]) => {
+              const x = JSON.parse(localStorage.getItem('casebook-v1'))
+              x.state.appearance = { theme: 'ocean', mode: 'dark', bezel, density }
+              localStorage.setItem('casebook-v1', JSON.stringify(x))
+            },
+            [density, bezel],
+          )
+          for (const r of ['#/', '#/library', '#/goals', '#/settings/appearance']) {
+            await p.goto(U + r)
+            await p.reload()
+            await p.waitForTimeout(200)
+            const over = await p.evaluate(() =>
+              [...document.querySelectorAll('body *')]
+                .filter((el) => {
+                  const b = el.getBoundingClientRect()
+                  return b.width && b.right > innerWidth + 1 && getComputedStyle(el).position !== 'fixed' && !el.closest('.timeline-scroll,.chip-bar,.picker-chips,.month-grid')
+                })
+                .map((el) => String(el.className || el.tagName).slice(0, 24)),
+            )
+            if (over.length) wide.push(`${density}/${bezel} ${r}: ${over[0]}`)
+          }
+        }
+      check('appearance: nothing wider than an iPhone SE at any density', !wide.length, wide.slice(0, 3).join('; '))
+      const accent = await p.evaluate(() => getComputedStyle(document.documentElement).getPropertyValue('--accent').trim())
+      check('appearance: the chosen theme is applied', accent === '#5b9cf0', accent)
+      check('appearance: no page errors', !p.errors.length, p.errors.join('; '))
       await p.context().close()
     }
 
