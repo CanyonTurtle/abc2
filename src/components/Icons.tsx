@@ -84,3 +84,11 @@ export const RoutineIcon = ({ size = 18 }: P) => (
     <path d="M12 8.5V12l2.5 1.75" />
   </Svg>
 )
+
+/** The sun: what's on today. */
+export const TodayIcon = ({ size }: P) => (
+  <Svg size={size}>
+    <circle className="i-duo" cx="12" cy="12" r="4.25" />
+    <path d="M12 2.75v2M12 19.25v2M2.75 12h2M19.25 12h2M5.45 5.45l1.4 1.4M17.15 17.15l1.4 1.4M5.45 18.55l1.4-1.4M17.15 6.85l1.4-1.4" />
+  </Svg>
+)

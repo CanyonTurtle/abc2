@@ -865,15 +865,6 @@ label.check {
   gap: calc(16px * var(--d));
   align-items: start;
 }
-.planner-body[data-tab='schedule'] .planner-side,
-.planner-body[data-tab='day'] .timeline-card {
-  display: none;
-}
-.planner-side {
-  display: flex;
-  flex-direction: column;
-  gap: calc(12px * var(--d));
-}
 .timeline-card {
   padding: 0;
   overflow: hidden;
@@ -1064,22 +1055,6 @@ label.check {
   }
 }
 @media (min-width: 1000px) {
-  .planner-seg {
-    display: none;
-  }
-  .planner-body {
-    grid-template-columns: minmax(0, 1fr) 340px;
-  }
-  .planner-body[data-tab] .planner-side,
-  .planner-body[data-tab] .timeline-card {
-    display: flex;
-  }
-  .planner-body[data-tab] .timeline-card {
-    display: block;
-  }
-  .planner-side {
-    gap: calc(16px * var(--d));
-  }
   .timeline-scroll {
     height: min(calc(100dvh - 230px), 760px);
   }
@@ -3526,16 +3501,6 @@ textarea.reflect {
 .planner-bar .date-jump.is-today {
   color: var(--accent);
 }
-.planner-seg {
-  flex: 1;
-  margin: 0;
-  padding: calc(2px * var(--d));
-}
-.planner-seg button {
-  padding: calc(6px * var(--d)) calc(4px * var(--d));
-  font-size: 0.82rem;
-  white-space: nowrap;
-}
 .week-strip {
   margin-bottom: 10px;
 }
@@ -3639,17 +3604,6 @@ textarea.reflect {
     flex: 1 1 auto;
     height: auto;
     min-height: 0;
-  }
-  .planner-body > .planner-side {
-    flex: 1 1 auto;
-    min-height: 0;
-    overflow-y: auto;
-    overscroll-behavior: contain;
-    padding-bottom: calc(8px * var(--d));
-  }
-  .planner-body[data-tab='schedule'] .planner-side,
-  .planner-body[data-tab='day'] .timeline-card {
-    display: none;
   }
 }
 
@@ -4425,24 +4379,6 @@ body:has(.bulk-bar) .sync-fab {
     display: none;
   }
 }
-/* the planner's top bar must fit any density on a phone: the tabs give way first */
-.planner-seg,
-.planner-seg button {
-  min-width: 0;
-}
-.planner-seg button {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  padding-left: 0;
-  padding-right: 0;
-}
-/* the label gives way (…) before the count does */
-.planner-seg .tab-label {
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
 .goal-target {
   align-items: center;
 }
@@ -4647,7 +4583,7 @@ body:has(.bulk-bar) .sync-fab {
 .all-day-ev .people-stack {
   margin-left: 6px;
 }
-/* the Plan tab's check-ins: one row per check-in kind */
+/* Today's check-ins: one row per check-in kind */
 .checkin-row {
   display: flex;
   align-items: center;
@@ -4667,4 +4603,57 @@ body:has(.bulk-bar) .sync-fab {
 .checkin-total {
   font-weight: 600;
   font-variant-numeric: tabular-nums;
+}
+
+/* ---------- Today: the home screen ---------- */
+.today-head {
+  align-items: baseline;
+  justify-content: flex-start;
+  gap: calc(10px * var(--d));
+}
+.today-cols {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: calc(12px * var(--d));
+  align-items: start;
+}
+.today-col {
+  display: flex;
+  flex-direction: column;
+  gap: calc(12px * var(--d));
+  min-width: 0;
+}
+@media (min-width: 1000px) {
+  .today-cols {
+    grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr);
+    gap: calc(16px * var(--d));
+  }
+  .today-col {
+    gap: calc(16px * var(--d));
+  }
+}
+.capture {
+  display: flex;
+  flex-direction: column;
+  gap: calc(8px * var(--d));
+}
+.capture textarea {
+  resize: none;
+}
+.capture-actions {
+  align-items: center;
+}
+.capture-mode {
+  margin: 0;
+}
+.capture-mode button {
+  padding: calc(4px * var(--d)) calc(12px * var(--d));
+  font-size: 0.85rem;
+}
+.capture-mode button {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  white-space: nowrap;
+  flex: none;
 }

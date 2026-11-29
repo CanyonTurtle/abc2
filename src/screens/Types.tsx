@@ -176,7 +176,7 @@ function KindEditor({ initial, onClose }: { initial: EventKind; onClose: () => v
           <input type="checkbox" checked={!!k.checkin} onChange={(e) => setK({ ...k, checkin: e.target.checked, ...(e.target.checked ? { outcome: 'log' } : {}) })} />
           <span>
             Check-ins
-            <span className="muted small"> · quick logs of a habit (a glass of water, a chapter read): tallied on the Plan tab and on goals, never on the schedule or the calendar</span>
+            <span className="muted small"> · quick logs of a habit (a glass of water, a chapter read): tallied on Today and on goals, never on the schedule or the calendar</span>
           </span>
         </label>
         {!k.checkin && <div className="label">Did it happen?</div>}

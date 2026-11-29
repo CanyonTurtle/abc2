@@ -2,13 +2,14 @@ import { useState } from 'react'
 import { HashRouter, NavLink, Navigate, Route, Routes, useLocation } from 'react-router-dom'
 import { PwaStatus } from './components/PwaStatus'
 import { SyncFab } from './components/SyncFab'
-import { GoalsIcon, LibraryIcon, PlannerIcon, SettingsIcon } from './components/Icons'
+import { GoalsIcon, LibraryIcon, PlannerIcon, SettingsIcon, TodayIcon } from './components/Icons'
 import { Modal } from './components/ui'
 import { isIOS } from './lib/calendarSync'
 import { isStandalone, type DeepLink } from './lib/deeplink'
 import { EntityDetail } from './screens/EntityDetail'
 import { Goals } from './screens/Goals'
 import { Planner } from './screens/Planner'
+import { Today } from './screens/Today'
 import { Library } from './screens/Library'
 import { Settings } from './screens/Settings'
 import { Types } from './screens/Types'
@@ -22,7 +23,8 @@ export default function App({ openedFromLink = null }: { openedFromLink?: DeepLi
         <Nav />
         <main className="main">
           <Routes>
-            <Route path="/" element={<Planner />} />
+            <Route path="/" element={<Today />} />
+            <Route path="/planner" element={<Planner />} />
             <Route path="/goals" element={<Goals />} />
             <Route path="/library" element={<Library />} />
             <Route path="/entities" element={<LegacyLibrary />} />
@@ -59,6 +61,10 @@ function Nav() {
           <span className="brand-mark">◆</span> Casebook
         </div>
         <NavLink to="/" end className="nav-item">
+          <span className="nav-icon"><TodayIcon /></span>
+          <span>Today</span>
+        </NavLink>
+        <NavLink to="/planner" className="nav-item">
           <span className="nav-icon"><PlannerIcon /></span>
           <span>Planner</span>
         </NavLink>

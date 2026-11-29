@@ -2,12 +2,10 @@ import { allOccurrences, taskPreviews } from '../lib/repeat'
 import { ScopeChoice, type Scope } from '../components/Repeat'
 import {
   addDays,
-  differenceInCalendarDays,
   endOfDay,
   format,
   isToday,
   parseISO,
-  setHours,
   startOfDay,
 } from 'date-fns'
 import {
@@ -37,12 +35,12 @@ import {
   type EditTarget,
   type ItemKind,
 } from '../components/EventEditor'
-import { SpaceBadge, DeviceOnlyPrompt } from '../components/Spaces'
-import { NoteComposer, NoteList, NoteModal } from '../components/Notes'
+import { SpaceBadge } from '../components/Spaces'
+import { NewNoteModal, NoteModal } from '../components/Notes'
 import { isNote, noteAt, noteLine } from '../lib/notes'
-import { DEFAULT_PLANNER_HOURS, linkedIds, lookOf, spaceOf, typeOf, useOccurrences, useStore } from '../store'
+import { DEFAULT_PLANNER_HOURS, linkedIds, lookOf, typeOf, useOccurrences, useStore } from '../store'
 import { eventStatus, kindOf, OUTCOME_LABEL, OUTCOME_MARK } from '../lib/outcomes'
-import { occurrences, routineState } from '../lib/routines'
+import { occurrences } from '../lib/routines'
 import { upcomingOccasions, yearsLabel } from '../lib/occasions'
 import type { CalEvent, Entity, Routine } from '../types'
 
@@ -145,6 +143,7 @@ export function Planner() {
   const toggleTask = useStore((s) => s.toggleTask)
   const [editing, setEditing] = useState<EditTarget | null>(null)
   const [openNote, setOpenNote] = useState<string | null>(null)
+  const [newNoteAt, setNewNoteAt] = useState<Date | null>(null)
 
   // deep link: /?d=…&event=<id> opens that event
   const linkedEvent = params.get('event')
@@ -165,7 +164,7 @@ export function Planner() {
   const items = useMemo(() => {
     const out: Item[] = []
     for (const ev of events) {
-      // check-ins stay off the schedule (they're tallied on the Plan tab)
+      // check-ins stay off the schedule (they're tallied on Today)
       if (isCheckin(ev, eventKinds)) continue
       const s = new Date(ev.start).getTime()
       const e = new Date(ev.end).getTime()
@@ -444,7 +443,6 @@ export function Planner() {
   const entityById = (id: string) => entities.find((x) => x.id === id)
   const allDayPeople = (it: Item) => (it.event?.entityIds ?? []).map(entityById).filter((x): x is Entity => x?.typeId === 'person')
 
-  const [tab, setTab] = useState<'schedule' | 'day'>('schedule')
   // week row or month grid (remembered on this device)
   const [strip, setStripState] = useState<StripMode>(() => {
     try {
@@ -496,23 +494,11 @@ export function Planner() {
           <input type="date" aria-label="Pick a day" value={dayKey} onChange={(e) => e.target.value && setDay(parseISO(e.target.value))} />
         </label>
         <StripToggle mode={strip} onChange={setStrip} />
-        <div className="seg planner-seg" role="tablist">
-          <button role="tab" aria-selected={tab === 'schedule'} className={tab === 'schedule' ? 'sel' : ''} onClick={() => setTab('schedule')}>
-            <span className="tab-label">Schedule</span>
-          </button>
-          <button role="tab" aria-selected={tab === 'day'} className={tab === 'day' ? 'sel' : ''} onClick={() => setTab('day')}>
-            <span className="tab-label">Plan</span>
-          </button>
-        </div>
       </div>
-
-      {entities.length === 0 && events.length === 0 && <Welcome />}
-      <DeviceOnlyPrompt />
-      <RoutinesDue />
 
       {strip === 'month' ? <MonthGrid day={day} onPick={setDay} /> : <WeekStrip day={day} onPick={setDay} />}
 
-      <div className="planner-body" data-tab={tab} onTouchStart={onTouchStart} onTouchEnd={onTouchEnd}>
+      <div className="planner-body" onTouchStart={onTouchStart} onTouchEnd={onTouchEnd}>
         <section className="timeline-card card">
           <div className="all-day">
             {birthdays.map((o) => (
@@ -707,17 +693,11 @@ export function Planner() {
             </div>
           </div>
         </section>
-
-        <aside className="planner-side">
-          <DayNotes day={day} />
-          <DayCheckins day={day} />
-          <DidItHappen now={now} onOpen={(ev) => setEditing(eventTarget(ev))} />
-          <ComingUp day={day} />
-        </aside>
       </div>
 
       {editing && <PlanItemEditor target={editing} onClose={() => setEditing(null)} />}
       {openNote && <NoteModal id={openNote} onClose={() => setOpenNote(null)} />}
+      {newNoteAt && <NewNoteModal at={newNoteAt} onClose={() => setNewNoteAt(null)} />}
       {scopeAsk && (
         <ScopeChoice
           title={scopeAsk.item.task ? 'Move repeating task' : 'Move repeating event'}
@@ -735,6 +715,10 @@ export function Planner() {
             setSlotMenu(null)
             setEditing(t)
           }}
+          onNote={(at) => {
+            setSlotMenu(null)
+            setNewNoteAt(at)
+          }}
         />
       )}
     </div>
@@ -745,7 +729,17 @@ export function Planner() {
  * Tapping an empty spot on the timeline: what to put there. Timed things at the tapped time first,
  * then things for the whole day, then events of each kind (pre-filled).
  */
-function SlotMenu({ at, onClose, onPick }: { at: { start: Date; x: number; y: number }; onClose: () => void; onPick: (t: EditTarget) => void }) {
+function SlotMenu({
+  at,
+  onClose,
+  onPick,
+  onNote,
+}: {
+  at: { start: Date; x: number; y: number }
+  onClose: () => void
+  onPick: (t: EditTarget) => void
+  onNote: (at: Date) => void
+}) {
   // check-in kinds are logged, not scheduled
   const kinds = useStore((s) => s.eventKinds).filter((k) => !k.checkin)
   const ref = useRef<HTMLDivElement>(null)
@@ -794,6 +788,15 @@ function SlotMenu({ at, onClose, onPick }: { at: { start: Date; x: number; y: nu
       <div className="slot-head muted small">{format(s, 'EEE MMM d')} · {time}</div>
       {item('🗓', 'Event', draftTarget(s, 60, [], 'event'), time)}
       {item('📋', 'Task', draftTarget(s, 30, [], 'task'), time)}
+      <button className="menu-item" onClick={() => onNote(s)}>
+        <span>
+          <span aria-hidden className="slot-icon">
+            📝
+          </span>
+          Note
+        </span>
+        <span className="muted small">{time}</span>
+      </button>
       <div className="slot-sep" />
       {item('☀️', 'All-day event', { ...draftTarget(dayStart, 60 * 24, [], 'event'), allDay: true })}
       {item('📝', 'Task for the day', { ...draftTarget(dayStart, 30, [], 'task'), anyTime: true }, 'any time')}
@@ -808,48 +811,6 @@ function SlotMenu({ at, onClose, onPick }: { at: { start: Date; x: number; y: nu
       )}
     </div>,
     document.body,
-  )
-}
-
-/** Past events whose kind needs an answer: one tap each. */
-function DidItHappen({ now, onOpen }: { now: Date; onOpen: (ev: CalEvent) => void }) {
-  const events = useOccurrences()
-  const kinds = useStore((s) => s.eventKinds)
-  const upsertEvent = useStore((s) => s.upsertEvent)
-  const since = addDays(now, -14).getTime()
-  const waiting = events
-    .filter((e) => Date.parse(e.start) >= since && eventStatus(e, kinds, now.getTime()) === 'awaiting')
-    .sort((a, b) => a.start.localeCompare(b.start))
-  if (!waiting.length) return null
-  const set = (ev: CalEvent, outcome: CalEvent['outcome']) => upsertEvent({ ...ev, outcome })
-  return (
-    <section className="card did-it">
-      <h3>
-        Did these happen? <span className="muted small">{waiting.length}</span>
-      </h3>
-      <ul className="plain-list">
-        {waiting.map((ev) => {
-          const k = kindOf(kinds, ev.kind)
-          return (
-            <li key={ev.id} className="did-row">
-              <button className="link-btn did-what" onClick={() => onOpen(ev)}>
-                {k?.icon} {ev.title}
-                <span className="muted small"> · {format(new Date(ev.start), isToday(new Date(ev.start)) ? 'h:mm a' : 'EEE MMM d')}</span>
-              </button>
-              <span className="did-actions">
-                <button className="btn small" onClick={() => set(ev, 'happened')} aria-label={`${ev.title} happened`}>
-                  ✅
-                </button>
-                <button className="btn small ghost" onClick={() => set(ev, 'missed')} aria-label={`${ev.title} didn't happen`}>
-                  ✕
-                </button>
-              </span>
-            </li>
-          )
-        })}
-      </ul>
-      <p className="muted small">✕ marks it missed; open it to say it was cancelled, why, or to reschedule.</p>
-    </section>
   )
 }
 
@@ -872,90 +833,6 @@ function tasksForDay(entities: Entity[], day: Date): Entity[] {
     .sort((a, b) => Number(!!a.fields.done) - Number(!!b.fields.done) || String(a.fields.due).localeCompare(String(b.fields.due)))
 }
 
-function ComingUp({ day }: { day: Date }) {
-  const entities = useStore((s) => s.entities)
-  const types = useStore((s) => s.types)
-  const items: { e: Entity; label: string; days: number }[] = []
-  for (const o of upcomingOccasions(entities, types, day, 30))
-    items.push({ e: o.entity, label: `${o.icon} ${o.birthday ? 'Birthday' : o.text}${yearsLabel(o) ? ` (${yearsLabel(o)})` : ''}`, days: o.days })
-  for (const e of entities) {
-    if (e.typeId === 'project' && e.fields.dueDate && e.fields.status !== 'Done') {
-      const days = differenceInCalendarDays(parseISO(String(e.fields.dueDate)), day)
-      if (days >= 0 && days <= 30) items.push({ e, label: '📁 Due', days })
-    }
-  }
-  items.sort((a, b) => a.days - b.days)
-  if (!items.length) return null
-  return (
-    <section className="card">
-      <h3>Coming up</h3>
-      <ul className="plain-list">
-        {items.map(({ e, label, days }) => (
-          <li key={e.id + label}>
-            <Link to={`/entities/${e.id}`}>
-              {lookOf(types, e).icon} {e.title}
-            </Link>
-            <span className="muted small">
-              {' '}
-              {label} {days === 0 ? 'today' : `in ${days}d`}
-            </span>
-          </li>
-        ))}
-      </ul>
-    </section>
-  )
-}
-
-/** Routines whose time has come this period (and aren't finished). */
-function RoutinesDue() {
-  const routines = useStore((s) => s.routines)
-  const sessions = useStore((s) => s.sessions)
-  const due = routines
-    .map((r) => ({ r, st: routineState(r, sessions) }))
-    .filter(({ st }) => st.state === 'due' || st.state === 'inProgress')
-  if (!due.length) return null
-  return (
-    <div className="routines-due">
-      {due.map(({ r, st }) => (
-        <Link key={r.id} to={`/routines/${r.id}`} className="routine-due" style={{ '--c': r.color } as CSSProperties}>
-          <span aria-hidden>{r.icon}</span>
-          <span className="grow">
-            <b>{r.name}</b>{' '}
-            <span className="muted small">{st.state === 'inProgress' ? `· step ${(st.session?.step ?? 0) + 1} of ${r.steps.length}` : '· time to plan'}</span>
-          </span>
-          <span className="btn small primary">{st.state === 'inProgress' ? 'Resume' : 'Start'}</span>
-        </Link>
-      ))}
-    </div>
-  )
-}
-
-/** First run: nothing here yet. */
-function Welcome() {
-  const setDemo = useStore((s) => s.setDemo)
-  const google = useStore((s) => s.spaces.some((x) => x.kind === 'google'))
-  return (
-    <section className="card welcome">
-      <h3>Welcome to Casebook</h3>
-      <p className="muted small">
-        Tap the timeline to add an event or task, or add people and projects in the Library.
-        {google ? ' Records from your Google spaces appear here once they sync.' : ' Add a Google account in Settings to sync across devices and get reminders.'}
-      </p>
-      <div className="row">
-        <button className="btn" onClick={() => setDemo(true)}>
-          Try it with demo data
-        </button>
-        {!google && (
-          <Link className="btn ghost" to="/settings">
-            Settings
-          </Link>
-        )}
-      </div>
-      <p className="muted small">Demo records stay on this device; turn them off any time in Settings → Your data.</p>
-    </section>
-  )
-}
-
 /** Notes about a day, earliest first. */
 function notesOnDay(entities: Entity[], day: Date): Entity[] {
   const from = startOfDay(day).getTime()
@@ -969,64 +846,4 @@ function notesOnDay(entities: Entity[], day: Date): Entity[] {
     .sort((a, b) => noteAt(a).getTime() - noteAt(b).getTime())
 }
 
-/** The day's notes (a plan, a thought, what happened), and a box to add one. */
-function DayNotes({ day }: { day: Date }) {
-  const entities = useStore((s) => s.entities)
-  const notes = notesOnDay(entities, day)
-  // today: now; another day: that morning, where a plan goes
-  const at = () => (isToday(day) ? new Date() : setHours(startOfDay(day), 8)).toISOString()
-  return (
-    <section className="card day-notes">
-      <h3>Notes</h3>
-      <NoteComposer key={day.getTime()} at={at} placeholder="Plan for the day, a thought, who to reach out to…" />
-      {notes.length > 0 && <NoteList notes={notes} />}
-    </section>
-  )
-}
 
-/**
- * The day's check-ins, one row per check-in kind: what you've logged and a ＋1. Logging for another
- * day puts the check-in at noon that day.
- */
-function DayCheckins({ day }: { day: Date }) {
-  const kinds = useStore((s) => s.eventKinds).filter((k) => k.checkin)
-  const events = useStore((s) => s.events)
-  const entities = useStore((s) => s.entities)
-  const checkIn = useStore((s) => s.checkIn)
-  if (!kinds.length) return null
-  const from = startOfDay(day).getTime()
-  const to = endOfDay(day).getTime()
-  return (
-    <section className="card day-checkins">
-      <h3>Check-ins</h3>
-      <ul className="plain-list">
-        {kinds.map((k) => {
-          const field = k.fields.find((f) => f.type === 'number')
-          const today = events.filter((e) => e.kind === k.id && Date.parse(e.start) >= from && Date.parse(e.start) <= to)
-          const total = field ? today.reduce((n, e) => n + (Number(e.fields?.[field.key]) || 0), 0) : today.length
-          // a goal's own kind goes in that goal's space
-          const goal = entities.find((g) => g.typeId === 'goal' && g.fields.kindId === k.id)
-          return (
-            <li key={k.id} className="checkin-row" style={{ '--c': k.color } as CSSProperties}>
-              <span className="checkin-icon" aria-hidden>
-                {k.icon}
-              </span>
-              <span className="checkin-name">{k.name}</span>
-              <span className="checkin-total">
-                {total}
-                {field ? <span className="muted small"> {field.label.toLowerCase()}</span> : <span className="muted small">×</span>}
-              </span>
-              <button
-                className="btn small"
-                aria-label={`Log 1 for ${k.name}`}
-                onClick={() => checkIn(k.id, { value: 1, field: field?.key, date: format(day, 'yyyy-MM-dd'), ...(goal ? { space: spaceOf(goal) } : {}) })}
-              >
-                ＋1
-              </button>
-            </li>
-          )
-        })}
-      </ul>
-    </section>
-  )
-}

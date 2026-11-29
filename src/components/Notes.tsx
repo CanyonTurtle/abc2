@@ -24,12 +24,16 @@ export function NoteComposer({
   space: space0,
   placeholder = 'Add a note…',
   rows = 2,
+  onAdded,
+  autoFocus,
 }: {
   links?: string[]
   at?: () => string
   space?: string
   placeholder?: string
   rows?: number
+  onAdded?: () => void
+  autoFocus?: boolean
 }) {
   const addNote = useStore((s) => s.addNote)
   const defaultSpace = useStore((s) => s.defaultSpace)
@@ -43,10 +47,12 @@ export function NoteComposer({
         if (!text.trim()) return
         addNote(text.trim(), { links, at: at?.(), space })
         setText('')
+        onAdded?.()
       }}
     >
       <textarea
         rows={rows}
+        autoFocus={autoFocus}
         placeholder={placeholder}
         value={text}
         onChange={(e) => setText(e.target.value)}
@@ -207,6 +213,15 @@ export function NoteModal({ id, onClose }: { id: string; onClose: () => void }) 
           {editing ? <NoteEdit note={note} onDone={() => setEditing(false)} /> : <NoteView note={note} onEdit={() => setEditing(true)} />}
         </li>
       </ul>
+    </Modal>
+  )
+}
+
+/** A new note at a time (from the Planner's tap-a-slot menu). */
+export function NewNoteModal({ at, onClose }: { at: Date; onClose: () => void }) {
+  return (
+    <Modal title={`📝 Note · ${noteTime(at)}`} onClose={onClose}>
+      <NoteComposer at={() => at.toISOString()} rows={3} autoFocus onAdded={onClose} placeholder="What happened, a thought, a plan…" />
     </Modal>
   )
 }

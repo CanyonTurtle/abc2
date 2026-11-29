@@ -5,7 +5,7 @@ import type { CalEvent, Entity, EventKind, GoalLog, Tombstones } from '../types'
  * Check-ins: quick logs of a habit ("💧 +2 glasses"), kept as events of a check-in kind
  * (`EventKind.checkin`). They're instant (start = end), always count as happened, and stay off the
  * schedule: not on the planner's timeline or week strip, not on Google Calendar, never asked "did it
- * happen?". They show on the goal that counts them, on the Plan tab's tally, and in the kind's
+ * happen?". They show on the goal that counts them, on Today's tally, and in the kind's
  * history.
  *
  * A goal you log yourself is a goal counting a check-in kind. Before, such goals ("manual") kept

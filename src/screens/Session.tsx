@@ -577,7 +577,7 @@ function Summary({ routine, session, onBack, onFinish }: { routine: Routine; ses
         </button>
         <span className="spacer" />
         {done ? (
-          <Link className="btn primary" to="/">
+          <Link className="btn primary" to="/planner">
             To the planner
           </Link>
         ) : (

@@ -198,7 +198,7 @@ function NoteHead({ note }: { note: Entity }) {
           onChange={(e) => e.target.value && setField(note.id, 'at', new Date(e.target.value).toISOString())}
         />
       </label>
-      <Link className="small" to={`/?d=${format(at, 'yyyy-MM-dd')}`}>
+      <Link className="small" to={`/planner?d=${format(at, 'yyyy-MM-dd')}`}>
         View day →
       </Link>
       <button className="btn small" onClick={() => setField(note.id, 'pinned', !note.fields.pinned)}>
@@ -465,7 +465,7 @@ function TaskSchedule({ task }: { task: Entity }) {
         )}
       </span>
       {(times || due) && (
-        <Link className="small" to={`/?d=${times ? format(times.start, 'yyyy-MM-dd') : due}`}>
+        <Link className="small" to={`/planner?d=${times ? format(times.start, 'yyyy-MM-dd') : due}`}>
           View day →
         </Link>
       )}
