@@ -66,15 +66,8 @@ export function Library() {
   const [viewEditor, setViewEditor] = useState<SavedView | null>(null)
   // multi-select: null when not selecting
   const [sel, setSel] = useState<Set<string> | null>(null)
-  const [bulk, setBulk] = useState<'edit' | 'tag' | 'untag' | 'delete' | null>(null)
-  const [bulkMenu, setBulkMenu] = useState(false)
-  const bulkRef = useRef<HTMLDivElement>(null)
-  useEffect(() => {
-    if (!bulkMenu) return
-    const close = (e: PointerEvent) => !e.composedPath().includes(bulkRef.current!) && setBulkMenu(false)
-    document.addEventListener('pointerdown', close)
-    return () => document.removeEventListener('pointerdown', close)
-  }, [bulkMenu])
+  const [bulk, setBulk] = useState<'menu' | 'edit' | 'tag' | 'untag' | 'delete' | null>(null)
+
   const [flash, setFlash] = useState('')
   useEffect(() => {
     if (!flash) return
@@ -378,40 +371,41 @@ export function Library() {
       )}
 
       {sel && (
-        <div className="bulk-bar" role="toolbar" aria-label="Selected records" ref={bulkRef}>
+        <div className="bulk-bar" role="toolbar" aria-label="Selected records">
           <span className="bulk-count" aria-live="polite">{flash || `${selected.length} selected`}</span>
-          <button
-            className={'btn small primary' + (bulkMenu ? ' on' : '')}
-            disabled={!selected.length}
-            aria-haspopup="menu"
-            aria-expanded={bulkMenu}
-            onClick={() => setBulkMenu(!bulkMenu)}
-          >
-            Bulk actions <span aria-hidden className="caret">▴</span>
+          <button className="btn small primary" disabled={!selected.length} aria-haspopup="dialog" onClick={() => setBulk('menu')}>
+            Bulk actions
           </button>
-          {bulkMenu && (
-            <div className="dropdown bulk-menu" role="menu">
-              <ul className="menu-list">
-                {(
-                  [
-                    ['tag', '🏷️', 'Add tags…'],
-                    ['untag', '🏷️', 'Remove tags…'],
-                    ['edit', '✏️', 'Edit a field…'],
-                    ['delete', '🗑️', 'Delete…'],
-                  ] as const
-                ).map(([k, icon, label]) => (
-                  <li key={k}>
-                    <button role="menuitem" className={'menu-item' + (k === 'delete' ? ' danger' : '')} onClick={() => (setBulkMenu(false), setBulk(k))}>
-                      <span>
-                        <span aria-hidden>{icon}</span> {label}
-                      </span>
-                    </button>
-                  </li>
-                ))}
-              </ul>
-            </div>
-          )}
         </div>
+      )}
+      {bulk === 'menu' && (
+        <Modal title={`${selected.length} selected`} onClose={() => setBulk(null)}>
+          <ul className="menu-list action-sheet">
+            {(
+              [
+                ['tag', '🏷️', 'Add tags', 'Tag every selected record'],
+                ['untag', '🏷️', 'Remove tags', 'Take tags off every selected record'],
+                ['edit', '✏️', 'Edit a field', 'Set one field on every record that has it'],
+                ['delete', '🗑️', 'Delete', 'Remove the selected records'],
+              ] as const
+            ).map(([k, icon, label, hint]) => (
+              <li key={k}>
+                <button className={'menu-item' + (k === 'delete' ? ' danger' : '')} onClick={() => setBulk(k)}>
+                  <span aria-hidden className="action-icon">
+                    {icon}
+                  </span>
+                  <span className="action-text">
+                    <span>{label}</span>
+                    <span className="muted small">{hint}</span>
+                  </span>
+                  <span aria-hidden className="muted">
+                    ›
+                  </span>
+                </button>
+              </li>
+            ))}
+          </ul>
+        </Modal>
       )}
       {bulk === 'edit' && <BulkEdit selected={selected} onClose={() => setBulk(null)} onDone={(m) => (setBulk(null), setFlash(m))} />}
       {(bulk === 'tag' || bulk === 'untag') && (

@@ -3928,11 +3928,25 @@ body:has(.bulk-bar) .sync-fab {
     bottom: 84px;
   }
 }
-.bulk-menu {
-  top: auto;
-  bottom: calc(100% + 6px);
-  right: 0;
-  width: min(260px, 100%);
+.action-sheet .menu-item {
+  padding: 12px 8px;
+}
+.action-sheet .action-icon {
+  flex: none !important;
+  width: 36px;
+  height: 36px;
+  display: grid;
+  place-items: center;
+  font-size: 1.2rem;
+  border-radius: 10px;
+  background: color-mix(in srgb, var(--text) 6%, transparent);
+}
+.action-text {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
 }
 .menu-item.danger {
   color: var(--danger);
