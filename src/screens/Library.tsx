@@ -395,7 +395,7 @@ function ResultRow({ e, hit, q, ctx, sort }: { e: Entity; hit: string; q: string
       if (f.system || f.type === 'longtext') continue
       const v = e.fields[f.key]
       if (f.hidden || isBlankValue(v)) continue
-      parts.push(f.type === 'date' ? `${f.label}: ${format(new Date(String(v) + 'T12:00:00'), 'MMM d')}` : Array.isArray(v) ? (v.find((x) => x.value.trim())?.value ?? '') : String(v))
+      parts.push(f.type === 'date' ? `${f.label}: ${format(new Date(String(v) + 'T12:00:00'), 'MMM d')}` : Array.isArray(v) ? listSummary(f.type, v) : String(v))
       if (parts.length >= 2) break
     }
     return parts.join(' · ')
@@ -614,4 +614,13 @@ function ChipBarEditor({
       </ul>
     </Modal>
   )
+}
+
+/** First entry of a list field, readable: "555-0142", or "💍 Wedding anniversary Dec 8" for dates. */
+function listSummary(type: string, v: { label: string; value: string }[]): string {
+  const x = v.find((e) => e.value.trim())
+  if (!x) return ''
+  if (type !== 'dates') return x.value
+  const d = new Date(x.value.slice(0, 10) + 'T12:00:00')
+  return `${x.label} ${isNaN(d.getTime()) ? x.value : format(d, 'MMM d')}`.trim()
 }

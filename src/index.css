@@ -1059,7 +1059,7 @@ label.check {
   }
 }
 @media (min-width: 1000px) {
-  .seg {
+  .planner-seg {
     display: none;
   }
   .planner-body {
@@ -3357,4 +3357,111 @@ textarea.reflect {
 .settings-link:hover,
 .settings-link:focus-visible {
   text-decoration: none;
+}
+
+/* ---------- planner: one compact bar ---------- */
+.planner-bar {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  margin-bottom: 10px;
+}
+.planner-bar .date-jump {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-weight: 600;
+  padding: 6px 12px;
+  white-space: nowrap;
+}
+.planner-bar .date-jump.is-today {
+  color: var(--accent);
+}
+.planner-seg {
+  flex: 1;
+  margin: 0;
+  padding: 2px;
+}
+.planner-seg button {
+  padding: 6px 4px;
+  font-size: 0.82rem;
+  white-space: nowrap;
+}
+.planner-seg .badge {
+  min-width: 16px;
+  line-height: 16px;
+  font-size: 0.65rem;
+}
+.week-strip {
+  margin-bottom: 10px;
+}
+.wk-day {
+  padding: 4px 0 3px;
+}
+
+/* ---------- tap-an-empty-slot menu ---------- */
+.slot-ghost {
+  position: absolute;
+  left: 2px;
+  right: 2px;
+  border-radius: 8px;
+  border: 2px dashed var(--accent);
+  background: var(--accent-soft);
+  opacity: 0.7;
+  pointer-events: none;
+  z-index: 2;
+}
+.slot-menu {
+  position: fixed;
+  right: auto;
+  width: 240px;
+  z-index: 80;
+  max-height: min(70vh, 420px);
+}
+.slot-head {
+  padding: 6px 12px 4px;
+  font-weight: 600;
+}
+.slot-menu .menu-item {
+  padding: 9px 12px;
+}
+.slot-icon {
+  display: inline-block;
+  width: 24px;
+}
+.slot-sep {
+  height: 1px;
+  background: var(--border);
+  margin: 4px 8px;
+}
+
+/* ---------- sync: floats only when it needs you ---------- */
+.sync-fab {
+  position: fixed;
+  z-index: 90;
+  right: 14px;
+  bottom: calc(80px + env(safe-area-inset-bottom));
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 10px 16px;
+  border-radius: 999px;
+  border: 1px solid color-mix(in srgb, var(--warn) 50%, var(--border));
+  background: var(--surface);
+  color: var(--text);
+  font: inherit;
+  font-weight: 600;
+  box-shadow: 0 8px 24px rgb(0 0 0 / 0.18);
+  cursor: pointer;
+}
+.sync-fab.urgent {
+  background: var(--warn);
+  border-color: var(--warn);
+  color: #fff;
+}
+@media (min-width: 700px) {
+  .sync-fab {
+    bottom: 24px;
+    right: 24px;
+  }
 }

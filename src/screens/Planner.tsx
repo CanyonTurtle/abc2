@@ -11,6 +11,7 @@ import {
 } from 'date-fns'
 import {
   useEffect,
+  useLayoutEffect,
   useMemo,
   useRef,
   useState,
@@ -20,6 +21,7 @@ import {
   type CSSProperties,
 } from 'react'
 import { Link, useSearchParams } from 'react-router-dom'
+import { createPortal } from 'react-dom'
 import {
   PlanItemEditor,
   draftTarget,
@@ -33,7 +35,6 @@ import { useGoalStats } from '../components/GoalWidget'
 import { TaskRow } from '../components/TaskRow'
 import { SpaceBadge } from '../components/Spaces'
 import { Empty } from '../components/ui'
-import { overallStatus, syncAll, useSyncStatus } from '../lib/sync'
 import { WEEK_OPTS } from '../lib/goals'
 import { linkedIds, lookOf, typeOf, useStore } from '../store'
 import { eventStatus, kindOf, OUTCOME_LABEL, OUTCOME_MARK } from '../lib/outcomes'
@@ -348,8 +349,9 @@ export function Planner() {
     const y = e.clientY - rect.top
     const halfHours = Math.floor(y / (HOUR_PX / 2))
     const start = new Date(dayStart + halfHours * 30 * 60000)
-    setEditing(draftTarget(start))
+    setSlotMenu({ start, x: e.clientX, y: e.clientY, top: halfHours * (HOUR_PX / 2) })
   }
+  const [slotMenu, setSlotMenu] = useState<{ start: Date; x: number; y: number; top: number } | null>(null)
 
   const openItem = (item: Item) => {
     if (Date.now() < suppressClickUntil.current) return
@@ -399,44 +401,23 @@ export function Planner() {
 
   return (
     <div className="screen planner">
-      <header className="planner-head">
-        <div className="planner-title">
-          <h1>{format(day, 'EEEE')}</h1>
-          <div className="muted">{format(day, 'MMMM d, yyyy')}</div>
-        </div>
-        <div className="planner-controls">
-          <div className="day-nav" role="group" aria-label="Change day">
-            <button className="btn" onClick={() => setDay(addDays(day, -1))} aria-label="Previous day">
-              ‹
-            </button>
-            <button className="btn" onClick={() => setDay(startOfDay(new Date()))} disabled={isToday(day)}>
-              Today
-            </button>
-            <button className="btn" onClick={() => setDay(addDays(day, 1))} aria-label="Next day">
-              ›
-            </button>
-          </div>
-          <label className="date-jump btn" title="Jump to date">
-            <span aria-hidden>📅</span>
-            <span className="date-jump-text">{format(day, 'MMM d, yyyy')}</span>
-            <input
-              type="date"
-              aria-label="Jump to date"
-              value={dayKey}
-              onChange={(e) => e.target.value && setDay(parseISO(e.target.value))}
-            />
-          </label>
-          <span className="spacer" />
-          <SyncButton />
-          <button className="btn wide-only" aria-label="New task" onClick={() => setEditing(draftTarget(nextSlot(), 30, [], 'task'))}>
-            ＋ Task
+      <div className="planner-bar">
+        <label className={'date-jump btn' + (isToday(day) ? ' is-today' : '')} title="Pick a day">
+          <span aria-hidden>📅</span>
+          <span>{isToday(day) ? 'Today' : format(day, day.getFullYear() === new Date().getFullYear() ? 'EEE, MMM d' : 'EEE, MMM d, yyyy')}</span>
+          <input type="date" aria-label="Pick a day" value={dayKey} onChange={(e) => e.target.value && setDay(parseISO(e.target.value))} />
+        </label>
+        <div className="seg planner-seg" role="tablist">
+          <button role="tab" aria-selected={tab === 'schedule'} className={tab === 'schedule' ? 'sel' : ''} onClick={() => setTab('schedule')}>
+            Schedule
+            {items.length > 0 && <span className="badge">{items.length}</span>}
           </button>
-          <button className="btn primary" aria-label="New event or task" onClick={() => setEditing(draftTarget(nextSlot()))}>
-            ＋ <span className="wide-only">Event</span>
-            <span className="narrow-only">New</span>
+          <button role="tab" aria-selected={tab === 'day'} className={tab === 'day' ? 'sel' : ''} onClick={() => setTab('day')}>
+            Tasks &amp; plan
+            {openTasks > 0 && <span className="badge">{openTasks}</span>}
           </button>
         </div>
-      </header>
+      </div>
 
       {entities.length === 0 && events.length === 0 && <Welcome />}
       <RoutinesDue />
@@ -457,17 +438,6 @@ export function Planner() {
             </span>
           </button>
         ))}
-      </div>
-
-      <div className="seg" role="tablist">
-        <button role="tab" aria-selected={tab === 'schedule'} className={tab === 'schedule' ? 'sel' : ''} onClick={() => setTab('schedule')}>
-          Schedule
-          {items.length > 0 && <span className="badge">{items.length}</span>}
-        </button>
-        <button role="tab" aria-selected={tab === 'day'} className={tab === 'day' ? 'sel' : ''} onClick={() => setTab('day')}>
-          Tasks &amp; plan
-          {openTasks > 0 && <span className="badge">{openTasks}</span>}
-        </button>
       </div>
 
       <div className="planner-body" data-tab={tab} onTouchStart={onTouchStart} onTouchEnd={onTouchEnd}>
@@ -497,6 +467,7 @@ export function Planner() {
                 ))}
               </div>
               <div className="grid" onClick={onGridClick}>
+                {slotMenu && <div className="slot-ghost" style={{ top: slotMenu.top, height: HOUR_PX }} aria-hidden />}
                 {Array.from({ length: 24 }, (_, h) => (
                   <div key={h} className="hour-line" style={{ top: h * HOUR_PX }} />
                 ))}
@@ -622,7 +593,86 @@ export function Planner() {
       </div>
 
       {editing && <PlanItemEditor target={editing} onClose={() => setEditing(null)} />}
+      {slotMenu && (
+        <SlotMenu
+          at={slotMenu}
+          onClose={() => setSlotMenu(null)}
+          onPick={(t) => {
+            setSlotMenu(null)
+            setEditing(t)
+          }}
+        />
+      )}
     </div>
+  )
+}
+
+/**
+ * Tapping an empty spot on the timeline: what to put there. Timed things at the tapped time first,
+ * then things for the whole day, then events of each kind (pre-filled).
+ */
+function SlotMenu({ at, onClose, onPick }: { at: { start: Date; x: number; y: number }; onClose: () => void; onPick: (t: EditTarget) => void }) {
+  const kinds = useStore((s) => s.eventKinds)
+  const ref = useRef<HTMLDivElement>(null)
+  useEffect(() => {
+    const close = (e: PointerEvent) => !e.composedPath().includes(ref.current!) && onClose()
+    const esc = (e: KeyboardEvent) => e.key === 'Escape' && onClose()
+    // after this tap finishes, so it doesn't close the menu it opened
+    const t = setTimeout(() => document.addEventListener('pointerdown', close), 0)
+    window.addEventListener('keydown', esc)
+    return () => {
+      clearTimeout(t)
+      document.removeEventListener('pointerdown', close)
+      window.removeEventListener('keydown', esc)
+    }
+  }, [onClose])
+  const s = at.start
+  const dayStart = new Date(s)
+  dayStart.setHours(0, 0, 0, 0)
+  const time = format(s, 'h:mm a')
+  // keep the menu on screen, clear of the bottom tab bar: below the tap if it fits, else above, else as high as needed
+  const W = 240
+  const left = Math.max(8, Math.min(at.x - W / 2, window.innerWidth - W - 8))
+  const [top, setTop] = useState(at.y + 12)
+  useLayoutEffect(() => {
+    const h = ref.current?.offsetHeight ?? 0
+    const nav = document.querySelector('.nav')?.getBoundingClientRect()
+    const floor = nav && nav.top > window.innerHeight / 2 ? nav.top - 8 : window.innerHeight - 8
+    let t = at.y + 12
+    if (t + h > floor) t = at.y - 12 - h
+    setTop(Math.max(8, Math.min(t, floor - h)))
+  }, [at.y])
+  const style: CSSProperties = { left, top }
+  const item = (icon: string, label: string, t: EditTarget, sub?: string) => (
+    <button className="menu-item" onClick={() => onPick(t)}>
+      <span>
+        <span aria-hidden className="slot-icon">
+          {icon}
+        </span>
+        {label}
+      </span>
+      {sub && <span className="muted small">{sub}</span>}
+    </button>
+  )
+  return createPortal(
+    <div className="dropdown slot-menu" ref={ref} style={style} role="menu" aria-label={`Add at ${time}`}>
+      <div className="slot-head muted small">{format(s, 'EEE MMM d')} · {time}</div>
+      {item('🗓', 'Event', draftTarget(s, 60, [], 'event'), time)}
+      {item('📋', 'Task', draftTarget(s, 30, [], 'task'), time)}
+      <div className="slot-sep" />
+      {item('☀️', 'All-day event', { ...draftTarget(dayStart, 60 * 24, [], 'event'), allDay: true })}
+      {item('📝', 'Task for the day', { ...draftTarget(dayStart, 30, [], 'task'), anyTime: true }, 'any time')}
+      {kinds.length > 0 && (
+        <>
+          <div className="slot-sep" />
+          <div className="slot-head muted small">By kind</div>
+          {kinds.map((k) => (
+            <div key={k.id}>{item(k.icon, k.name, { ...draftTarget(s, 60, [], 'event'), eventKind: k.id, allowKindSwitch: false }, time)}</div>
+          ))}
+        </>
+      )}
+    </div>,
+    document.body,
   )
 }
 
@@ -799,48 +849,6 @@ function GoalMini({ goal }: { goal: Entity }) {
   )
 }
 
-
-/** Sync status across Google spaces; tap to sync (and to renew a Google sign-in when one has expired). */
-function SyncButton() {
-  const spaces = useStore((s) => s.spaces)
-  const status = useSyncStatus((s) => s.spaces)
-  const [err, setErr] = useState('')
-  const { worst, pending, any } = overallStatus(spaces, status)
-  if (!any || !worst) return null
-  const st = worst.st.state
-  const who = spaces.filter((x) => x.kind === 'google').length > 1 ? ` ${worst.space.icon}` : ''
-  const label =
-    st === 'syncing'
-      ? 'Syncing…'
-      : st === 'needs-auth'
-        ? `Sign in to sync${who}`
-        : st === 'error'
-          ? 'Sync failed'
-          : st === 'offline'
-            ? 'Offline'
-            : pending
-              ? `${pending} to sync`
-              : 'Synced'
-  const needsYou = st === 'needs-auth' || st === 'error'
-  return (
-    <button
-      className={'btn sync-btn ' + st + (needsYou ? ' attention' : '')}
-      title={err || worst.st.message || `Sync: ${label}`}
-      aria-label={`Sync: ${label}`}
-      disabled={st === 'syncing'}
-      onClick={() => {
-        setErr('')
-        syncAll(true).catch((e: Error) => setErr(e.message))
-      }}
-    >
-      <span aria-hidden className={st === 'syncing' ? 'spin' : ''}>
-        {st === 'error' ? '⚠️' : st === 'syncing' ? '⟳' : '☁️'}
-      </span>
-      <span className="sync-label">{label}</span>
-      {pending > 0 && st !== 'syncing' && <span className="sync-badge">{pending}</span>}
-    </button>
-  )
-}
 
 /** Routines whose time has come this period (and aren't finished). */
 function RoutinesDue() {

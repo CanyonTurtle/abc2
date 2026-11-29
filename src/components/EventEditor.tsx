@@ -24,6 +24,9 @@ export interface EditTarget {
   fields?: CalEvent['fields']
   rescheduledFrom?: string
   title?: string
+  /** new items: start as an all-day event / an "any time" task */
+  allDay?: boolean
+  anyTime?: boolean
 }
 
 export const draftTarget = (start: Date, minutes = 60, entityIds: string[] = [], kind: ItemKind = 'event'): EditTarget => ({
@@ -94,8 +97,8 @@ function ItemEditor({ target, onClose, onSwitch }: { target: EditTarget; onClose
     const s = combine(format(target.start, 'yyyy-MM-dd'), startT)
     setEndT(format(new Date(s.getTime() + (k === 'task' ? 30 : 60) * 60000), 'HH:mm'))
   }
-  const [allDay, setAllDay] = useState(!!existingEvent?.allDay)
-  const [noTime, setNoTime] = useState(!!existingTask && !existingTask.fields.start)
+  const [allDay, setAllDay] = useState(existingEvent ? !!existingEvent.allDay : !!target.allDay)
+  const [noTime, setNoTime] = useState(existingTask ? !existingTask.fields.start : !!target.anyTime)
   const [location, setLocation] = useState(existingEvent?.location ?? '')
   const [description, setDescription] = useState(existingEvent?.description ?? '')
   const [priority, setPriority] = useState(String(existingTask?.fields.priority ?? 'Normal'))

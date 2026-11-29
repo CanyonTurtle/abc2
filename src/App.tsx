@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import { HashRouter, NavLink, Navigate, Route, Routes, useLocation } from 'react-router-dom'
 import { PwaStatus } from './components/PwaStatus'
+import { SyncFab } from './components/SyncFab'
 import { Modal } from './components/ui'
 import { isIOS } from './lib/calendarSync'
 import { isStandalone, type DeepLink } from './lib/deeplink'
@@ -34,6 +35,7 @@ export default function App({ openedFromLink = null }: { openedFromLink?: DeepLi
           </Routes>
         </main>
         <PwaStatus />
+        <SyncFab />
       </div>
       {/* last, so it stacks above anything the link opened */}
       {openedFromLink && isIOS() && !isStandalone() && <SafariNotice link={openedFromLink} />}
