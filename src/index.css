@@ -4108,3 +4108,10 @@ body:has(.bulk-bar) .sync-fab {
 .repeat-summary {
   margin-top: -2px;
 }
+.repeat-custom .row {
+  align-items: center;
+  gap: 8px;
+}
+.repeat-custom .row > span {
+  min-width: 42px;
+}
