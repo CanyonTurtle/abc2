@@ -1,3 +1,4 @@
+import { NewGoalModal } from './NewGoal'
 import { useState, type CSSProperties } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { useStore } from '../store'
@@ -39,6 +40,8 @@ export function NewEntityModal({
   }
 
   const t = types.find((x) => x.id === typeId)
+  // goals start from a template (what counts towards them)
+  if (typeId === 'goal') return <NewGoalModal onClose={onClose} />
   return (
     <Modal
       title={`New ${t?.name.toLowerCase() ?? 'entry'}`}

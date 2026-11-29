@@ -4293,3 +4293,19 @@ body:has(.bulk-bar) .sync-fab {
 .planner-seg .badge {
   flex: none;
 }
+.goal-target {
+  align-items: center;
+}
+.goal-target input[type='number'] {
+  width: 90px;
+}
+.goal-target input:not([type='number']) {
+  flex: 1;
+  min-width: 120px;
+}
+.goal-target select {
+  width: auto;
+}
+.action-sheet .menu-item:disabled {
+  opacity: 0.5;
+}

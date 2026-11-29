@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import { Link } from 'react-router-dom'
 import { GoalWidget } from '../components/GoalWidget'
-import { NewEntityModal } from '../components/NewEntity'
+import { NewGoalModal } from '../components/NewGoal'
 import { Empty } from '../components/ui'
 import { useStore } from '../store'
 
@@ -79,7 +79,7 @@ export function Goals() {
         </section>
       )}
 
-      {creating && <NewEntityModal defaultType="goal" lockType onClose={() => setCreating(false)} />}
+      {creating && <NewGoalModal onClose={() => setCreating(false)} />}
     </div>
   )
 }
