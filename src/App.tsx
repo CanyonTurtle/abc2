@@ -2,6 +2,7 @@ import { useState } from 'react'
 import { HashRouter, NavLink, Navigate, Route, Routes, useLocation } from 'react-router-dom'
 import { PwaStatus } from './components/PwaStatus'
 import { SyncFab } from './components/SyncFab'
+import { GoalsIcon, LibraryIcon, PlannerIcon, SettingsIcon } from './components/Icons'
 import { Modal } from './components/ui'
 import { isIOS } from './lib/calendarSync'
 import { isStandalone, type DeepLink } from './lib/deeplink'
@@ -58,25 +59,25 @@ function Nav() {
           <span className="brand-mark">◆</span> Casebook
         </div>
         <NavLink to="/" end className="nav-item">
-          <span className="nav-icon">🗓</span>
+          <span className="nav-icon"><PlannerIcon /></span>
           <span>Planner</span>
         </NavLink>
         <NavLink
           to="/goals"
           className={({ isActive }) => 'nav-item' + (isActive || location.pathname.startsWith('/routines') ? ' active' : '')}
         >
-          <span className="nav-icon">🎯</span>
+          <span className="nav-icon"><GoalsIcon /></span>
           <span>Goals</span>
         </NavLink>
         <NavLink
           to="/library"
           className={({ isActive }) => 'nav-item' + (isActive || location.pathname.startsWith('/entities') ? ' active' : '')}
         >
-          <span className="nav-icon">🗂️</span>
+          <span className="nav-icon"><LibraryIcon /></span>
           <span>Library</span>
         </NavLink>
         <NavLink to="/settings" className="nav-item nav-settings">
-          <span className="nav-icon">⚙️</span>
+          <span className="nav-icon"><SettingsIcon /></span>
           <span>Settings</span>
         </NavLink>
       </nav>

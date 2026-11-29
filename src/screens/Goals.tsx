@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import { Link } from 'react-router-dom'
 import { GoalTile } from '../components/GoalWidget'
+import { RoutineIcon } from '../components/Icons'
 import { NewGoalModal } from '../components/NewGoal'
 import { Empty } from '../components/ui'
 import { useStore } from '../store'
@@ -45,7 +46,7 @@ export function Goals() {
         <h1 title={`${shown.length} on your dashboard · drag to reorder`}>Goals</h1>
         <div className="row">
           <Link className="btn small" to="/routines">
-            🧭 Routines{due > 0 && <span className="badge">{due}</span>}
+            <RoutineIcon /> Routines{due > 0 && <span className="badge">{due}</span>}
           </Link>
           <button className="btn primary small" onClick={() => setCreating(true)}>
             ＋ Goal

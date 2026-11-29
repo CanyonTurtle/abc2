@@ -4585,3 +4585,36 @@ body:has(.bulk-bar) .sync-fab {
   color: var(--accent);
   border-color: var(--accent);
 }
+/* Casebook's own icons (src/components/Icons.tsx) */
+.icon {
+  display: block;
+  flex-shrink: 0;
+}
+.nav-icon {
+  display: grid;
+  place-items: center;
+  height: 24px;
+}
+.nav-icon .icon {
+  width: 24px;
+  height: 24px;
+}
+/* active: the icon fills softly, so the selected tab reads as filled, not just recoloured */
+.nav-item.active .i-duo,
+.date-jump.is-today .i-duo {
+  fill: color-mix(in srgb, currentColor 22%, var(--accent-soft));
+}
+.btn .icon {
+  color: var(--muted);
+}
+.btn.primary .icon,
+.date-jump.is-today .icon {
+  color: inherit;
+}
+@media (min-width: 768px) {
+  .nav-icon,
+  .nav-icon .icon {
+    width: 20px;
+    height: 20px;
+  }
+}

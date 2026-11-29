@@ -23,6 +23,7 @@ import {
 } from 'react'
 import { Link, useNavigate, useSearchParams } from 'react-router-dom'
 import { createPortal } from 'react-dom'
+import { CalendarIcon } from '../components/Icons'
 import { MonthGrid, StripToggle, WeekStrip, type StripMode } from '../components/DayStrip'
 import {
   PlanItemEditor,
@@ -485,7 +486,7 @@ export function Planner() {
     <div className="screen planner">
       <div className="planner-bar">
         <label className={'date-jump btn' + (isToday(day) ? ' is-today' : '')} title="Pick a day">
-          <span aria-hidden>📅</span>
+          <CalendarIcon />
           <span>{isToday(day) ? 'Today' : format(day, day.getFullYear() === new Date().getFullYear() ? 'EEE, MMM d' : 'EEE, MMM d, yyyy')}</span>
           <input type="date" aria-label="Pick a day" value={dayKey} onChange={(e) => e.target.value && setDay(parseISO(e.target.value))} />
         </label>

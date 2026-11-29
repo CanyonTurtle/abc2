@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from "react"
 import { Link as RouterLink } from 'react-router-dom'
+import { CalendarIcon } from './Icons'
 import { buildCtx, emptyFilter, matchesFilter, sortEntities } from '../lib/views'
 import { isBlankValue, isListType, NO_YEAR } from '../lib/fields'
 import { ListDisplay, ListInput } from './ListField'
@@ -402,7 +403,7 @@ export function DateButton({
   return (
     <span className={'date-btn-wrap ' + className}>
       <label className={'date-btn btn' + (value ? ' has-value' : '')} title={label}>
-        <span aria-hidden>📅</span>
+        <CalendarIcon />
         <span className="date-btn-text">{text}</span>
         <input type="date" aria-label={label} value={value} onChange={(e) => onChange(e.target.value)} />
       </label>
