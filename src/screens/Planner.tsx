@@ -3,11 +3,9 @@ import {
   differenceInCalendarDays,
   endOfDay,
   format,
-  isSameDay,
   isToday,
   parseISO,
   startOfDay,
-  startOfWeek,
 } from 'date-fns'
 import {
   useEffect,
@@ -22,6 +20,7 @@ import {
 } from 'react'
 import { Link, useSearchParams } from 'react-router-dom'
 import { createPortal } from 'react-dom'
+import { MonthGrid, StripToggle, WeekStrip, type StripMode } from '../components/DayStrip'
 import {
   PlanItemEditor,
   draftTarget,
@@ -35,7 +34,6 @@ import { useGoalStats } from '../components/GoalWidget'
 import { TaskRow } from '../components/TaskRow'
 import { SpaceBadge } from '../components/Spaces'
 import { Empty } from '../components/ui'
-import { WEEK_OPTS } from '../lib/goals'
 import { DEFAULT_PLANNER_HOURS, linkedIds, lookOf, typeOf, useStore } from '../store'
 import { eventStatus, kindOf, OUTCOME_LABEL, OUTCOME_MARK } from '../lib/outcomes'
 import { routineState } from '../lib/routines'
@@ -350,12 +348,6 @@ export function Planner() {
     scrollRef.current?.scrollTo({ top: Math.max(0, ((at - dayStart) / 3600000) * HOUR_PX) })
   }, [dayKey]) // eslint-disable-line react-hooks/exhaustive-deps
 
-  const weekStart = startOfWeek(day, WEEK_OPTS)
-  const week = Array.from({ length: 7 }, (_, i) => addDays(weekStart, i))
-  const countOn = (d: Date) =>
-    events.filter((e) => isSameDay(new Date(e.start), d)).length +
-    entities.filter((t) => t.typeId === 'task' && t.fields.start && isSameDay(new Date(String(t.fields.start)), d)).length
-
   const [now, setNow] = useState(new Date())
   useEffect(() => {
     const t = setInterval(() => setNow(new Date()), 60000)
@@ -399,6 +391,22 @@ export function Planner() {
   const entityById = (id: string) => entities.find((x) => x.id === id)
 
   const [tab, setTab] = useState<'schedule' | 'day'>('schedule')
+  // week row or month grid (remembered on this device)
+  const [strip, setStripState] = useState<StripMode>(() => {
+    try {
+      return localStorage.getItem('casebook-strip') === 'month' ? 'month' : 'week'
+    } catch {
+      return 'week'
+    }
+  })
+  const setStrip = (m: StripMode) => {
+    setStripState(m)
+    try {
+      localStorage.setItem('casebook-strip', m)
+    } catch {
+      /* private mode: just this session */
+    }
+  }
   const openTasks = entities.filter(
     (t) => t.typeId === 'task' && !t.fields.done && t.fields.due && (t.fields.due === dayKey || (isToday(day) && String(t.fields.due) < dayKey)),
   ).length
@@ -427,6 +435,7 @@ export function Planner() {
           <span>{isToday(day) ? 'Today' : format(day, day.getFullYear() === new Date().getFullYear() ? 'EEE, MMM d' : 'EEE, MMM d, yyyy')}</span>
           <input type="date" aria-label="Pick a day" value={dayKey} onChange={(e) => e.target.value && setDay(parseISO(e.target.value))} />
         </label>
+        <StripToggle mode={strip} onChange={setStrip} />
         <div className="seg planner-seg" role="tablist">
           <button role="tab" aria-selected={tab === 'schedule'} className={tab === 'schedule' ? 'sel' : ''} onClick={() => setTab('schedule')}>
             Schedule
@@ -442,23 +451,7 @@ export function Planner() {
       {entities.length === 0 && events.length === 0 && <Welcome />}
       <RoutinesDue />
 
-      <div className="week-strip">
-        {week.map((d) => (
-          <button
-            key={d.toISOString()}
-            className={'wk-day' + (isSameDay(d, day) ? ' sel' : '') + (isToday(d) ? ' today' : '')}
-            onClick={() => setDay(d)}
-          >
-            <span className="wk-dow">{format(d, 'EEE')}</span>
-            <span className="wk-num">{format(d, 'd')}</span>
-            <span className="wk-dots">
-              {Array.from({ length: Math.min(countOn(d), 4) }, (_, i) => (
-                <i key={i} />
-              ))}
-            </span>
-          </button>
-        ))}
-      </div>
+      {strip === 'month' ? <MonthGrid day={day} onPick={setDay} /> : <WeekStrip day={day} onPick={setDay} />}
 
       <div className="planner-body" data-tab={tab} onTouchStart={onTouchStart} onTouchEnd={onTouchEnd}>
         <section className="timeline-card card">
