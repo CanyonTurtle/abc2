@@ -326,6 +326,54 @@ async function main() {
       await p.context().close()
     }
 
+    // 10. tasks: every task has a due date; those without a time are in the planner's all-day row
+    {
+      const p = await page(browser, {})
+      const day = (n) => {
+        const d = new Date()
+        d.setDate(d.getDate() + n)
+        return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`
+      }
+      const made = new Date(Date.now() - 3 * 86400000).toISOString()
+      await p.evaluate((made) => {
+        const x = JSON.parse(localStorage.getItem('casebook-v1'))
+        // from before every task had a due date
+        x.state.entities.push({ id: 'chk-undated', typeId: 'task', title: 'Undated task', tags: [], createdAt: made, updatedAt: made, space: 'local', fields: { done: false } })
+        localStorage.setItem('casebook-v1', JSON.stringify(x))
+      }, made)
+      await p.reload()
+      await p.waitForTimeout(400)
+      const row = p.locator('.all-day')
+      const undated = row.locator('.all-day-task', { hasText: 'Undated task' })
+      check('tasks: an old task without a date is due the day it was made (overdue, on today)', (await undated.count()) === 1 && (await undated.getAttribute('class')).includes('overdue'))
+      await undated.locator('input').click()
+      await p.waitForTimeout(200)
+      let st = await p.evaluate(() => JSON.parse(localStorage.getItem('casebook-v1')).state)
+      check('tasks: ticked off from the all-day row', st.entities.find((e) => e.id === 'chk-undated')?.fields.done === true)
+      check('tasks: no Tasks card beside the schedule', !(await p.locator('.planner-side h3', { hasText: /^Tasks/ }).count()))
+
+      await p.goto(U + '#/?d=' + day(2))
+      await p.waitForTimeout(300)
+      await p.click('.all-day-add')
+      await p.fill('.modal input[placeholder="What needs doing?"]', 'Day-after task')
+      await p.click('.modal-foot .btn.primary')
+      await p.waitForTimeout(200)
+      st = await p.evaluate(() => JSON.parse(localStorage.getItem('casebook-v1')).state)
+      const added = st.entities.find((e) => e.title === 'Day-after task')
+      check('tasks: ＋ Task in the all-day row adds one due that day', added?.fields.due === day(2) && !added.fields.start && (await p.locator('.all-day-task', { hasText: 'Day-after task' }).count()) === 1, JSON.stringify(added?.fields))
+
+      const sam = st.entities.find((e) => e.title.startsWith('Sam'))
+      await p.goto(U + '#/entities/' + sam.id)
+      await p.waitForTimeout(300)
+      await p.fill('.quick-add.stacked input', 'Linked, no date picked')
+      await p.click('.quick-add.stacked >> text=Add task')
+      await p.waitForTimeout(200)
+      st = await p.evaluate(() => JSON.parse(localStorage.getItem('casebook-v1')).state)
+      check('tasks: a linked task with no date picked is due today', st.entities.find((e) => e.title === 'Linked, no date picked')?.fields.due === day(0))
+      check('tasks: no page errors', !p.errors.length, p.errors.join('; '))
+      await p.context().close()
+    }
+
     // 8. notes: old-style notes and day notes become Note records; add, edit, see them on the planner
     {
       const ctx = await browser.newContext({ ...iPhone })

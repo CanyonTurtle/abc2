@@ -266,7 +266,7 @@ export const useStore = create<Store>()(
         }),
 
       createEntity: (typeId, title, fields = {}, opts = {}) => {
-        const e: Entity = {
+        const e: Entity = withDue({
           id: uid(),
           typeId,
           title,
@@ -275,7 +275,7 @@ export const useStore = create<Store>()(
           createdAt: now(),
           updatedAt: now(),
           ...(opts.space ? { space: opts.space } : {}),
-        }
+        })
         set((s) => ({
           entities: [...s.entities, e],
           dashboardOrder:
@@ -286,21 +286,21 @@ export const useStore = create<Store>()(
       updateEntity: (id, patch) =>
         set((s) => ({
           entities: s.entities.map((e) =>
-            e.id === id ? { ...e, ...patch, updatedAt: now() } : e,
+            e.id === id ? withDue({ ...e, ...patch, updatedAt: now() }) : e,
           ),
         })),
       setField: (id, key, value) =>
         set((s) => ({
           entities: s.entities.map((e) =>
             e.id === id
-              ? { ...e, fields: { ...e.fields, [key]: value }, updatedAt: now() }
+              ? withDue({ ...e, fields: { ...e.fields, [key]: value }, updatedAt: now() })
               : e,
           ),
         })),
       deleteEntity: (id) => set((s) => purgeEntities(s, new Set([id]))),
       updateEntities: (patches) =>
         set((s) => ({
-          entities: s.entities.map((e) => (patches[e.id] ? { ...e, ...patches[e.id], updatedAt: now() } : e)),
+          entities: s.entities.map((e) => (patches[e.id] ? withDue({ ...e, ...patches[e.id], updatedAt: now() }) : e)),
         })),
       deleteEntities: (ids) => set((s) => purgeEntities(s, new Set(ids))),
       upsertTag: (t) => set((s) => ({ tags: s.tags.some((x) => x.id === t.id) ? s.tags.map((x) => (x.id === t.id ? t : x)) : [...s.tags, t] })),
@@ -917,6 +917,15 @@ function migrateSingleAccount(s: Store): Store {
     goalLogs: move(s.goalLogs),
     gcal: { ...s.gcal, connected: false, calendarId: null, synced: {}, email: null },
   }
+}
+
+/**
+ * Every task has a due date: it's the day the task is on (in the planner's all-day row, or at its
+ * time slot). One made or edited without one is due today.
+ */
+function withDue(e: Entity): Entity {
+  if (e.typeId !== 'task' || e.fields.due) return e
+  return { ...e, fields: { ...e.fields, due: format(new Date(), 'yyyy-MM-dd') } }
 }
 
 /* ---------- selectors / helpers ---------- */

@@ -34,9 +34,7 @@ import {
   type ItemKind,
 } from '../components/EventEditor'
 import { useGoalStats } from '../components/GoalWidget'
-import { TaskRow } from '../components/TaskRow'
 import { SpaceBadge, DeviceOnlyPrompt } from '../components/Spaces'
-import { Empty } from '../components/ui'
 import { NoteComposer, NoteList, NoteModal } from '../components/Notes'
 import { isNote, noteAt, noteLine } from '../lib/notes'
 import { DEFAULT_PLANNER_HOURS, linkedIds, lookOf, typeOf, useOccurrences, useStore } from '../store'
@@ -438,24 +436,6 @@ export function Planner() {
     setEditing(item.event ? eventTarget(item.event) : taskTarget(item.task!))
   }
 
-  const nextSlot = () => {
-    const start = new Date(day)
-    if (isToday(day)) {
-      const n = new Date()
-      start.setHours(n.getHours(), n.getMinutes() < 30 ? 30 : 60, 0, 0)
-    } else start.setHours(9, 0, 0, 0)
-    return start
-  }
-
-  const scheduleTask = (t: Entity) => {
-    const start = nextSlot()
-    updateEntity(t.id, { fields: { ...t.fields, start: start.toISOString(), duration: 30, due: dayKey } })
-    setTab('schedule')
-    requestAnimationFrame(() =>
-      scrollRef.current?.scrollTo({ top: ((start.getTime() - dayStart) / 3600000 - 1) * HOUR_PX, behavior: 'smooth' }),
-    )
-  }
-
   const entityById = (id: string) => entities.find((x) => x.id === id)
 
   const [tab, setTab] = useState<'schedule' | 'day'>('schedule')
@@ -475,9 +455,16 @@ export function Planner() {
       /* private mode: just this session */
     }
   }
-  const openTasks = entities.filter(
-    (t) => t.typeId === 'task' && !t.fields.done && t.fields.due && (t.fields.due === dayKey || (isToday(day) && String(t.fields.due) < dayKey)),
-  ).length
+  // tasks without a time live in the all-day row: due this day (and, today, any still open from before)
+  const dayTasks = tasksForDay(entities, day)
+  const dayPreviews = entities.filter(
+    (t) => t.typeId === 'task' && t.repeat && !t.repeat.time && !t.fields.start && !t.fields.done && taskPreviews(t, startOfDay(day), endOfDay(day)).length > 0,
+  )
+  const openTasks = dayTasks.filter((t) => !t.fields.done).length
+  const taskColor = (t: Entity) => {
+    const lead = linkedIds(links, t.id).map(entityById).find((x) => x && x.typeId !== 'task' && !isNote(x))
+    return t.color || (lead ? lookOf(types, lead).color : typeOf(types, 'task').color)
+  }
 
   // swipe horizontally to move between days
   const touch = useRef<{ x: number; y: number } | null>(null)
@@ -507,11 +494,10 @@ export function Planner() {
         <div className="seg planner-seg" role="tablist">
           <button role="tab" aria-selected={tab === 'schedule'} className={tab === 'schedule' ? 'sel' : ''} onClick={() => setTab('schedule')}>
             <span className="tab-label">Schedule</span>
-            {items.length > 0 && <span className="badge">{items.length}</span>}
+            {items.length + openTasks > 0 && <span className="badge">{items.length + openTasks}</span>}
           </button>
           <button role="tab" aria-selected={tab === 'day'} className={tab === 'day' ? 'sel' : ''} onClick={() => setTab('day')}>
-            <span className="tab-label">Tasks &amp; plan</span>
-            {openTasks > 0 && <span className="badge">{openTasks}</span>}
+            <span className="tab-label">Plan</span>
           </button>
         </div>
       </div>
@@ -524,21 +510,55 @@ export function Planner() {
 
       <div className="planner-body" data-tab={tab} onTouchStart={onTouchStart} onTouchEnd={onTouchEnd}>
         <section className="timeline-card card">
-          {allDay.length + birthdays.length > 0 && (
-            <div className="all-day">
-              {birthdays.map((o) => (
-                <Link key={'oc:' + o.key} className="all-day-ev birthday" to={`/entities/${o.entity.id}`} style={{ '--c': lookOf(types, o.entity).color } as CSSProperties}>
-                  {o.icon} {o.birthday ? o.entity.title : `${o.text} · ${o.entity.title}`}
-                  {yearsLabel(o) ? <span className="muted"> · {yearsLabel(o)}</span> : null}
-                </Link>
-              ))}
-              {allDay.map((it) => (
-                <button key={it.key} className="all-day-ev" onClick={() => openItem(it)}>
-                  {it.title}
-                </button>
-              ))}
-            </div>
-          )}
+          <div className="all-day">
+            {birthdays.map((o) => (
+              <Link key={'oc:' + o.key} className="all-day-ev birthday" to={`/entities/${o.entity.id}`} style={{ '--c': lookOf(types, o.entity).color } as CSSProperties}>
+                {o.icon} {o.birthday ? o.entity.title : `${o.text} · ${o.entity.title}`}
+                {yearsLabel(o) ? <span className="muted"> · {yearsLabel(o)}</span> : null}
+              </Link>
+            ))}
+            {allDay.map((it) => (
+              <button key={it.key} className="all-day-ev" onClick={() => openItem(it)}>
+                {it.title}
+              </button>
+            ))}
+            {dayTasks.map((t) => {
+              const overdue = !t.fields.done && String(t.fields.due) < dayKey
+              return (
+                <span
+                  key={t.id}
+                  className={'all-day-task' + (t.fields.done ? ' done' : '') + (overdue ? ' overdue' : '')}
+                  style={{ '--c': taskColor(t) } as CSSProperties}
+                >
+                  <input
+                    type="checkbox"
+                    className="task-check"
+                    checked={!!t.fields.done}
+                    onChange={() => toggleTask(t.id)}
+                    aria-label={`Mark ${t.title} ${t.fields.done ? 'not done' : 'done'}`}
+                  />
+                  <button onClick={() => setEditing(taskTarget(t, day))}>
+                    {t.icon && <span aria-hidden>{t.icon} </span>}
+                    {t.title}
+                    {overdue && <span className="all-day-due"> · {format(parseISO(String(t.fields.due)), 'MMM d')}</span>}
+                  </button>
+                </span>
+              )
+            })}
+            {dayPreviews.map((t) => (
+              <button
+                key={'p' + t.id}
+                className="all-day-task preview"
+                onClick={() => setEditing(taskTarget(t, day))}
+                title="A later repeat: opens the current task; this one is created when it's ticked off"
+              >
+                <span aria-hidden>↻</span> {t.title}
+              </button>
+            ))}
+            <button className="all-day-add" onClick={() => setEditing({ ...draftTarget(startOfDay(day), 30, [], 'task'), anyTime: true })}>
+              ＋ Task
+            </button>
+          </div>
           <div className={'timeline-scroll' + (preview ? ' dragging' : '')} ref={scrollRef}>
             <div className="timeline" style={{ height: HOUR_PX * (lastH - firstH) }}>
               <div className="hours">
@@ -680,7 +700,6 @@ export function Planner() {
         <aside className="planner-side">
           <DayNotes day={day} />
           <DidItHappen now={now} onOpen={(ev) => setEditing(eventTarget(ev))} />
-          <DayTasks day={day} onSchedule={scheduleTask} onOpen={(t) => setEditing(taskTarget(t, day))} />
           <ComingUp day={day} />
           <GoalsGlance />
         </aside>
@@ -822,71 +841,23 @@ function DidItHappen({ now, onOpen }: { now: Date; onOpen: (ev: CalEvent) => voi
   )
 }
 
-function DayTasks({
-  day,
-  onSchedule,
-  onOpen,
-}: {
-  day: Date
-  onSchedule: (t: Entity) => void
-  onOpen: (t: Entity) => void
-}) {
-  const entities = useStore((s) => s.entities)
-  const createEntity = useStore((s) => s.createEntity)
-  const [title, setTitle] = useState('')
+/**
+ * Tasks without a time, for the all-day row: those due that day; looking at today, also any still
+ * open from earlier days (overdue) and the ones you ticked off today. Open first, then by due date.
+ */
+function tasksForDay(entities: Entity[], day: Date): Entity[] {
   const key = format(day, 'yyyy-MM-dd')
   const viewingToday = isToday(day)
-
-  const tasks = entities
-    .filter((e) => e.typeId === 'task')
+  return entities
+    .filter((t) => t.typeId === 'task' && !taskTimes(t))
     .filter((t) => {
-      const due = t.fields.due as string | undefined
+      const due = String(t.fields.due ?? '')
       if (due === key) return true
-      // when looking at today, also surface overdue open tasks and today's completions
       if (viewingToday && !t.fields.done && due && due < key) return true
       if (viewingToday && t.fields.done && t.fields.completedAt && isToday(new Date(String(t.fields.completedAt)))) return true
       return false
     })
-    .sort(
-      (a, b) =>
-        Number(!!a.fields.done) - Number(!!b.fields.done) ||
-        String(a.fields.start ?? '~').localeCompare(String(b.fields.start ?? '~')) ||
-        String(a.fields.due ?? '').localeCompare(String(b.fields.due ?? '')),
-    )
-
-  // later repeats of repeating tasks that fall on this day (previews; they open the current task)
-  const previews = entities.filter(
-    (t) => t.typeId === 'task' && t.repeat && !t.fields.done && taskPreviews(t, startOfDay(day), endOfDay(day)).length > 0,
-  )
-
-  return (
-    <section className="card">
-      <h3>
-        Tasks <span className="muted small">{tasks.filter((t) => !t.fields.done).length} open</span>
-      </h3>
-      <form
-        className="quick-add"
-        onSubmit={(e) => {
-          e.preventDefault()
-          if (!title.trim()) return
-          createEntity('task', title.trim(), { done: false, due: key, priority: 'Normal' })
-          setTitle('')
-        }}
-      >
-        <input placeholder="Add a task for this day…" value={title} onChange={(e) => setTitle(e.target.value)} />
-      </form>
-      {tasks.length ? (
-        tasks.map((t) => <TaskRow key={t.id} task={t} onSchedule={onSchedule} onOpen={onOpen} />)
-      ) : (
-        !previews.length && <Empty>Nothing due. 🌤</Empty>
-      )}
-      {previews.map((t) => (
-        <button key={'p' + t.id} className="task-preview" onClick={() => onOpen(t)} title="Opens the current task; this one is created when it's ticked off">
-          <span aria-hidden>↻</span> {t.title} <span className="muted small">repeats</span>
-        </button>
-      ))}
-    </section>
-  )
+    .sort((a, b) => Number(!!a.fields.done) - Number(!!b.fields.done) || String(a.fields.due).localeCompare(String(b.fields.due)))
 }
 
 function ComingUp({ day }: { day: Date }) {

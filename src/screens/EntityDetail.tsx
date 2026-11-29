@@ -247,7 +247,9 @@ function LinkedTasks({ entity }: { entity: Entity }) {
   const createEntity = useStore((s) => s.createEntity)
   const link = useStore((s) => s.link)
   const [title, setTitle] = useState('')
-  const [due, setDue] = useState('')
+  const today = () => format(new Date(), 'yyyy-MM-dd')
+  // every task is due some day: today unless you pick another
+  const [due, setDue] = useState(today)
   const [taskSpace, setTaskSpace] = useState(spaceOf(entity))
   const ids = new Set(linkedIds(links, entity.id))
   const tasks = entities
@@ -270,13 +272,13 @@ function LinkedTasks({ entity }: { entity: Entity }) {
           const t = createEntity('task', title.trim(), { done: false, due: due || null, priority: 'Normal' }, { space: taskSpace })
           link(t.id, entity.id)
           setTitle('')
-          setDue('')
+          setDue(today())
         }}
       >
         <input placeholder="Add a linked task…" value={title} onChange={(e) => setTitle(e.target.value)} />
         <div className="quick-add-actions">
           <SpacePicker value={taskSpace} onChange={setTaskSpace} label="Save task in" compact remember />
-          <DateButton value={due} onChange={setDue} placeholder="Due" label="Due date" clearable />
+          <DateButton value={due} onChange={(v) => v && setDue(v)} placeholder="Due" label="Due date" />
           <span className="spacer" />
           <button className="btn primary small" disabled={!title.trim()}>
             Add task

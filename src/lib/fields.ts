@@ -89,6 +89,14 @@ export function normalizeTypes(types: EntityType[]): EntityType[] {
 
 /** Bring a record's field values up to date with the current data model (e.g. phone → phones list). */
 export function normalizeEntity(e: Entity): Entity {
+  // tasks from before every task had a due date: due the day they were made (or done). The same on
+  // every device, so the records stay as they are; an overdue one shows on today's planner.
+  if (e.typeId === 'task' && !e.fields.due) {
+    const from = String(e.fields.start || e.fields.completedAt || e.createdAt)
+    const d = new Date(from)
+    const due = isNaN(d.getTime()) ? from.slice(0, 10) : `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`
+    e = { ...e, fields: { ...e.fields, due } }
+  }
   const legacy = LEGACY[e.typeId]
   if (!legacy) return e
   let fields = e.fields

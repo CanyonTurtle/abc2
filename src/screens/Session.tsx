@@ -192,7 +192,9 @@ function QuickTask({ routine, linkTo, onCreated, placeholder }: { routine: Routi
   const createEntity = useStore((s) => s.createEntity)
   const link = useStore((s) => s.link)
   const [title, setTitle] = useState('')
-  const [due, setDue] = useState('')
+  const today = () => format(new Date(), 'yyyy-MM-dd')
+  // every task is due some day: today unless you pick another
+  const [due, setDue] = useState(today)
   const add = () => {
     if (!title.trim()) return
     const space = routine.space ?? useStore.getState().defaultSpace
@@ -200,7 +202,7 @@ function QuickTask({ routine, linkTo, onCreated, placeholder }: { routine: Routi
     if (linkTo) link(t.id, linkTo)
     onCreated([t.id])
     setTitle('')
-    setDue('')
+    setDue(today())
   }
   return (
     <form
@@ -211,7 +213,7 @@ function QuickTask({ routine, linkTo, onCreated, placeholder }: { routine: Routi
       }}
     >
       <input value={title} placeholder={placeholder ?? 'Add a task…'} onChange={(e) => setTitle(e.target.value)} enterKeyHint="done" />
-      <DateButton value={due} onChange={setDue} placeholder="Due" label="Due date" clearable />
+      <DateButton value={due} onChange={(v) => v && setDue(v)} placeholder="Due" label="Due date" />
       <button className="btn small" disabled={!title.trim()}>
         Add
       </button>

@@ -4541,3 +4541,67 @@ body:has(.bulk-bar) .sync-fab {
   line-height: 18px;
   text-align: center;
 }
+/* tasks without a time, in the planner's all-day row: a checkbox and the title */
+.all-day-task {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  max-width: 100%;
+  padding: calc(3px * var(--d)) calc(10px * var(--d)) calc(3px * var(--d)) calc(6px * var(--d));
+  border-radius: var(--r-sm);
+  background: color-mix(in srgb, var(--c, var(--accent)) 12%, var(--surface));
+  border: var(--bw) solid color-mix(in srgb, var(--c, var(--accent)) 30%, transparent);
+  font-size: 0.85rem;
+  color: var(--text);
+}
+.all-day-task > button {
+  border: none;
+  background: none;
+  padding: 0;
+  font: inherit;
+  font-weight: 500;
+  color: inherit;
+  text-align: left;
+  cursor: pointer;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.all-day-task .task-check {
+  width: 16px;
+  height: 16px;
+  margin: 0;
+  flex-shrink: 0;
+}
+.all-day-task.done > button {
+  text-decoration: line-through;
+  color: var(--muted);
+}
+.all-day-task.overdue {
+  border-color: color-mix(in srgb, var(--danger) 45%, transparent);
+}
+.all-day-due {
+  color: var(--danger);
+  font-weight: 400;
+}
+.all-day-task.preview {
+  opacity: 0.6;
+  border-style: dashed;
+  cursor: pointer;
+  font: inherit;
+  font-size: 0.85rem;
+}
+.all-day-add {
+  border: var(--bw) dashed var(--border);
+  background: none;
+  color: var(--muted);
+  border-radius: var(--r-sm);
+  padding: calc(3px * var(--d)) calc(10px * var(--d));
+  font-size: 0.85rem;
+  cursor: pointer;
+}
+.all-day-add:hover {
+  color: var(--accent);
+  border-color: var(--accent);
+}
