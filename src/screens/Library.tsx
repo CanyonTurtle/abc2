@@ -1,7 +1,7 @@
 import { format, formatDistanceToNowStrict } from 'date-fns'
 import { useEffect, useMemo, useRef, useState, type CSSProperties } from 'react'
 import { Link, useNavigate, useSearchParams } from 'react-router-dom'
-import { BulkDelete, BulkEdit } from '../components/BulkEdit'
+import { BulkDelete, BulkEdit, BulkTag } from '../components/BulkEdit'
 import { TagList } from '../components/Tags'
 import { LookFields } from '../components/Appearance'
 import { FilterEditor, type FilterSection } from '../components/FilterEditor'
@@ -66,7 +66,15 @@ export function Library() {
   const [viewEditor, setViewEditor] = useState<SavedView | null>(null)
   // multi-select: null when not selecting
   const [sel, setSel] = useState<Set<string> | null>(null)
-  const [bulk, setBulk] = useState<'edit' | 'delete' | null>(null)
+  const [bulk, setBulk] = useState<'edit' | 'tag' | 'untag' | 'delete' | null>(null)
+  const [bulkMenu, setBulkMenu] = useState(false)
+  const bulkRef = useRef<HTMLDivElement>(null)
+  useEffect(() => {
+    if (!bulkMenu) return
+    const close = (e: PointerEvent) => !e.composedPath().includes(bulkRef.current!) && setBulkMenu(false)
+    document.addEventListener('pointerdown', close)
+    return () => document.removeEventListener('pointerdown', close)
+  }, [bulkMenu])
   const [flash, setFlash] = useState('')
   useEffect(() => {
     if (!flash) return
@@ -370,17 +378,45 @@ export function Library() {
       )}
 
       {sel && (
-        <div className="bulk-bar" role="toolbar" aria-label="Selected records">
-          <span className="bulk-count">{flash || `${selected.length} selected`}</span>
-          <button className="btn small" disabled={!selected.length} onClick={() => setBulk('edit')}>
-            Edit field…
+        <div className="bulk-bar" role="toolbar" aria-label="Selected records" ref={bulkRef}>
+          <span className="bulk-count" aria-live="polite">{flash || `${selected.length} selected`}</span>
+          <button
+            className={'btn small primary' + (bulkMenu ? ' on' : '')}
+            disabled={!selected.length}
+            aria-haspopup="menu"
+            aria-expanded={bulkMenu}
+            onClick={() => setBulkMenu(!bulkMenu)}
+          >
+            Bulk actions <span aria-hidden className="caret">▴</span>
           </button>
-          <button className="btn small danger ghost" disabled={!selected.length} onClick={() => setBulk('delete')}>
-            Delete
-          </button>
+          {bulkMenu && (
+            <div className="dropdown bulk-menu" role="menu">
+              <ul className="menu-list">
+                {(
+                  [
+                    ['tag', '🏷️', 'Add tags…'],
+                    ['untag', '🏷️', 'Remove tags…'],
+                    ['edit', '✏️', 'Edit a field…'],
+                    ['delete', '🗑️', 'Delete…'],
+                  ] as const
+                ).map(([k, icon, label]) => (
+                  <li key={k}>
+                    <button role="menuitem" className={'menu-item' + (k === 'delete' ? ' danger' : '')} onClick={() => (setBulkMenu(false), setBulk(k))}>
+                      <span>
+                        <span aria-hidden>{icon}</span> {label}
+                      </span>
+                    </button>
+                  </li>
+                ))}
+              </ul>
+            </div>
+          )}
         </div>
       )}
       {bulk === 'edit' && <BulkEdit selected={selected} onClose={() => setBulk(null)} onDone={(m) => (setBulk(null), setFlash(m))} />}
+      {(bulk === 'tag' || bulk === 'untag') && (
+        <BulkTag selected={selected} initialMode={bulk === 'tag' ? 'add' : 'remove'} onClose={() => setBulk(null)} onDone={(m) => (setBulk(null), setFlash(m))} />
+      )}
       {bulk === 'delete' && (
         <BulkDelete selected={selected} onClose={() => setBulk(null)} onDone={(m) => (setBulk(null), setSel(new Set()), setFlash(m))} />
       )}

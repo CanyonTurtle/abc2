@@ -4,6 +4,7 @@ import { asTagIds, fieldText, isBlankValue, tagsOf, tagLabel } from '../lib/fiel
 import { spaceOf, typeOf, useStore } from '../store'
 import type { Entity, EntityType, FieldDef, FieldValue } from '../types'
 import { SpacePicker } from './Spaces'
+import { TagInput } from './Tags'
 import { FieldInput, Modal } from './ui'
 
 /** A field you can set on the selection: the same key and type, wherever the selected types have it. */
@@ -316,6 +317,149 @@ export function BulkDelete({ selected, onClose, onDone }: { selected: Entity[]; 
         <li className="muted">Their links go too; events they were on stay, without them.</li>
       </ul>
       <p className="undo-warning">This can’t be undone.</p>
+    </Modal>
+  )
+}
+
+/** The Tags field a type's records get tagged through: the first one you can see. */
+const tagFieldOf = (t: EntityType) => t.fields.find((f) => f.type === 'tags' && !f.hidden)
+
+/**
+ * Add tags to (or take them off) every selected record in one go, whatever its type: each record uses
+ * its type's Tags field. Types without one can be given one on the way.
+ */
+export function BulkTag({
+  selected,
+  initialMode = 'add',
+  onClose,
+  onDone,
+}: {
+  selected: Entity[]
+  initialMode?: 'add' | 'remove'
+  onClose: () => void
+  onDone: (msg: string) => void
+}) {
+  const types = useStore((s) => s.types)
+  const tags = useStore((s) => s.tags)
+  const upsertType = useStore((s) => s.upsertType)
+  const updateEntities = useStore((s) => s.updateEntities)
+  const [ids, setIds] = useState<string[]>([])
+  const [mode, setMode] = useState<'add' | 'remove'>(initialMode)
+  const [addField, setAddField] = useState(true)
+  const [step, setStep] = useState<'pick' | 'confirm'>('pick')
+
+  const typeIds = [...new Set(selected.map((e) => e.typeId))]
+  const lacking = typeIds.map((id) => typeOf(types, id)).filter((t) => !tagFieldOf(t))
+  const giveField = mode === 'add' && addField && lacking.length > 0
+
+  const plan = useMemo(() => {
+    const res = { change: 0, had: 0, same: 0, skipped: [] as Entity[], patches: {} as Record<string, Partial<Entity>>, newFields: {} as Record<string, FieldDef> }
+    for (const t of lacking) res.newFields[t.id] = { key: t.fields.some((f) => f.key === 'tags') ? 'tags_' + Math.random().toString(36).slice(2, 6) : 'tags', label: 'Tags', type: 'tags' }
+    for (const e of selected) {
+      const t = typeOf(types, e.typeId)
+      const f = tagFieldOf(t) ?? (giveField ? res.newFields[t.id] : undefined)
+      if (!f) {
+        res.skipped.push(e)
+        continue
+      }
+      const old = asTagIds(e.fields[f.key])
+      const next = mode === 'add' ? [...new Set([...old, ...ids])] : old.filter((x) => !ids.includes(x))
+      if (next.length === old.length) {
+        res.same++
+        continue
+      }
+      res.change++
+      if (mode === 'remove') res.had++
+      res.patches[e.id] = { fields: { ...e.fields, [f.key]: next } }
+    }
+    return res
+  }, [selected, types, ids, mode, giveField, lacking])
+
+  const names = listWords(tagsOf(ids, tags).map((t) => `“${tagLabel(t)}”`))
+  const lackingNames = listWords(lacking.map((t) => t.plural))
+  const skippedTypes = listWords([...new Set(plan.skipped.map((e) => typeOf(types, e.typeId).plural))])
+  const apply = () => {
+    if (giveField) for (const t of lacking) upsertType({ ...t, fields: [...t.fields, plan.newFields[t.id]] })
+    updateEntities(plan.patches)
+    onDone(`${mode === 'add' ? 'Tagged' : 'Untagged'} ${records(plan.change)}`)
+  }
+
+  if (step === 'confirm')
+    return (
+      <Modal
+        title={`${mode === 'add' ? 'Tag' : 'Untag'} ${records(plan.change)}?`}
+        onClose={onClose}
+        footer={
+          <>
+            <button className="btn ghost" onClick={() => setStep('pick')}>
+              Back
+            </button>
+            <span className="spacer" />
+            <button className={'btn ' + (mode === 'remove' ? 'danger' : 'primary')} disabled={!plan.change} onClick={apply}>
+              {mode === 'add' ? 'Tag' : 'Untag'} {records(plan.change)}
+            </button>
+          </>
+        }
+      >
+        <ul className="bulk-summary">
+          <li>
+            <b>{records(plan.change)}</b> will {mode === 'add' ? 'get' : 'lose'} {names}.
+          </li>
+          {plan.same > 0 && (
+            <li className="muted">
+              {records(plan.same)} {mode === 'add' ? 'already have' : 'don’t have'} {ids.length > 1 ? 'them' : 'it'} and stay as they are.
+            </li>
+          )}
+          {giveField && (
+            <li>
+              {lackingNames} get a Tags field.
+            </li>
+          )}
+          {plan.skipped.length > 0 && (
+            <li className="muted">
+              {records(plan.skipped.length)} {plan.skipped.length === 1 ? 'is' : 'are'} skipped: {skippedTypes} have no Tags field.
+            </li>
+          )}
+        </ul>
+        <p className="undo-warning">{plan.change ? 'This can’t be undone.' : 'Nothing would change.'}</p>
+      </Modal>
+    )
+
+  return (
+    <Modal
+      title={`${mode === 'add' ? 'Add tags to' : 'Remove tags from'} ${records(selected.length)}`}
+      onClose={onClose}
+      footer={
+        <>
+          <button className="btn ghost" onClick={onClose}>
+            Cancel
+          </button>
+          <span className="spacer" />
+          <button className="btn primary" disabled={!ids.length} onClick={() => setStep('confirm')}>
+            Review…
+          </button>
+        </>
+      }
+    >
+      <div className="form">
+        <div className="seg bulk-mode" role="radiogroup" aria-label="Change">
+          {(['add', 'remove'] as const).map((m) => (
+            <button key={m} type="button" role="radio" aria-checked={mode === m} className={mode === m ? 'sel' : ''} onClick={() => setMode(m)}>
+              {m === 'add' ? 'Add tags' : 'Remove tags'}
+            </button>
+          ))}
+        </div>
+        <TagInput value={ids} onChange={setIds} />
+        {lacking.length > 0 &&
+          (mode === 'add' ? (
+            <label className="check small">
+              <input type="checkbox" checked={addField} onChange={(e) => setAddField(e.target.checked)} />
+              {lackingNames} {lacking.length === 1 ? 'has' : 'have'} no Tags field: add one
+            </label>
+          ) : (
+            <p className="muted small">{lackingNames} have no Tags field and will be skipped.</p>
+          ))}
+      </div>
     </Modal>
   )
 }

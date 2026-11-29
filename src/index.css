@@ -3928,3 +3928,12 @@ body:has(.bulk-bar) .sync-fab {
     bottom: 84px;
   }
 }
+.bulk-menu {
+  top: auto;
+  bottom: calc(100% + 6px);
+  right: 0;
+  width: min(260px, 100%);
+}
+.menu-item.danger {
+  color: var(--danger);
+}
