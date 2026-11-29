@@ -757,7 +757,7 @@ function ChipBarEditor({
       }
     >
       <p className="muted small" style={{ marginTop: 0 }}>
-        Reorder views, show or hide their chips under the Library search, or edit them. Built-in views can be hidden but not deleted. The order is also used when tagging events and tasks.
+        Reorder views, show or hide their chips under the Library search, or edit them. Built-in views can be hidden but not deleted. The order is also used when adding people to events and tasks.
       </p>
       <ul className="chip-editor">
         {chips.map((c, i) => {

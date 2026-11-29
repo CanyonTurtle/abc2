@@ -1,3 +1,4 @@
+import { TagList } from './Tags'
 import { format } from 'date-fns'
 import { useMemo, useState, useId } from 'react'
 import { Link } from 'react-router-dom'
@@ -97,7 +98,7 @@ export function GoalWidget({ goal, compact, hideHead }: { goal: Entity; compact?
         <Link to={`/entities/${goal.id}`} className="gw-title">
           {look.icon} {goal.title}
         </Link>
-        {typeof goal.fields.category === 'string' && <span className="pill">{goal.fields.category}</span>}
+        <TagList value={goal.fields.tags} small max={2} />
       </div>}
 
       {cfg.widget === 'streak' ? (

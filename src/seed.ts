@@ -1,5 +1,6 @@
 import { addDays, format, setHours, setMinutes, startOfDay, subDays } from 'date-fns'
 import type { Data } from './store'
+import { migrateChoicesToTags } from './lib/fields'
 import type { CalEvent, Entity, EntityType, EventKind, GoalLog, Link, Note, SavedView, Tag } from './types'
 
 const PHONE_LABELS = ['mobile', 'home', 'work', 'other']
@@ -26,8 +27,7 @@ export const BUILTIN_TYPES: EntityType[] = [
       { key: 'dates', label: 'Important dates', type: 'dates', labels: DATE_LABELS, core: true, hint: 'Anniversaries and other yearly days: planner, coming up, planning sessions and calendar reminders' },
       { key: 'address', label: 'Address', type: 'longtext', core: true, hint: 'Filled in by contact imports' },
       { key: 'company', label: 'Company', type: 'text', core: true, hint: 'Filled in by contact imports' },
-      { key: 'tags', label: 'Tags', type: 'tags', core: true, hint: 'Labels to filter, build views and act on in bulk' },
-      { key: 'relationship', label: 'Relationship', type: 'select', options: ['Friend', 'Family', 'Colleague', 'Client', 'Neighbor', 'Other'] },
+      { key: 'tags', label: 'Tags', type: 'tags', core: true, hint: 'Friend, Family, Ward… labels to filter, build views and act on in bulk' },
       { key: 'howWeMet', label: 'How we met', type: 'longtext' },
     ],
   },
@@ -53,7 +53,7 @@ export const BUILTIN_TYPES: EntityType[] = [
     color: '#d1702f',
     builtin: true,
     fields: [
-      { key: 'category', label: 'Category', type: 'select', options: ['Health', 'Fitness', 'Relationships', 'Spiritual', 'Learning', 'Career', 'Finance', 'Other'] },
+      { key: 'tags', label: 'Tags', type: 'tags', core: true, hint: 'Health, Fitness… shown on the goal’s widget' },
       { key: 'source', label: 'Progress from', type: 'select', options: ['manual', 'events', 'tasks'], system: true },
       { key: 'target', label: 'Target', type: 'number', system: true },
       { key: 'unit', label: 'Unit', type: 'text', system: true },
@@ -323,9 +323,13 @@ export function demoData(): DemoData {
   goalLogs.push({ id: id('log'), goalId: goalWater.id, date: d(0), value: 3 })
 
   const tag = <T extends object>(xs: T[]) => xs.map((x) => ({ ...x, batch: DEMO, space: 'local' }))
+  // the demo still describes relationships and goal categories the old way: the migration turns them into tags
+  const views = DEMO_VIEWS.map((v) => ({ ...v, batch: DEMO }))
+  const migrated = migrateChoicesToTags({ entities, tags: [close, church, side], views })
+  const demoTags = (migrated.tags ?? [close, church, side]).map((t) => ({ ...t, batch: DEMO }))
   return {
     types: [{ ...CUSTOM_EXAMPLE, batch: DEMO }],
-    entities: tag(entities),
+    entities: tag(migrated.entities ?? entities),
     notes: tag(notes),
     events: tag(events),
     links: tag(links),
@@ -334,8 +338,8 @@ export function demoData(): DemoData {
       [d(0)]: { text: 'Focus: finish homepage sketch, be present with Sam.', batch: DEMO, space: 'local' },
     },
     dashboardOrder: [goalWorkout.id, goalFriends.id, goalRun.id, goalWater.id, goalSite.id],
-    views: DEMO_VIEWS.map((v) => ({ ...v, batch: DEMO })),
-    tags: [close, church, side],
+    views: migrated.views ?? views,
+    tags: demoTags,
   }
 }
 

@@ -1,5 +1,5 @@
 import { BUILTIN_TYPES } from '../seed'
-import type { Entity, EntityType, FieldDef, FieldValue, ListEntry, Tag } from '../types'
+import type { Condition, Entity, EntityType, FieldDef, FieldValue, ListEntry, SavedView, Tag } from '../types'
 
 /** Field types that hold an ordered, labeled list. */
 export const LIST_TYPES = new Set(['phones', 'emails', 'list', 'dates'])
@@ -42,7 +42,10 @@ export const normEmail = (e: string) => e.trim().toLowerCase()
 export const NO_YEAR = '1604'
 
 /** Fields from older versions that a core field replaced. */
-const LEGACY: Record<string, Record<string, string>> = { person: { phone: 'phones', email: 'emails' } }
+const LEGACY: Record<string, Record<string, string>> = {
+  person: { phone: 'phones', email: 'emails', relationship: 'tags' },
+  goal: { category: 'tags' },
+}
 
 /**
  * Enforce the built-in definitions on a (possibly synced, possibly older) copy of a type: core and
@@ -90,6 +93,7 @@ export function normalizeEntity(e: Entity): Entity {
   if (!legacy) return e
   let fields = e.fields
   for (const [from, to] of Object.entries(legacy)) {
+    if (to === 'tags') continue // migrateChoicesToTags, which also creates the tags
     const v = fields[from]
     if (v === undefined) continue
     fields = { ...fields }
@@ -107,4 +111,74 @@ export function entryHref(type: string, value: string): string | null {
   if (type === 'emails') return `mailto:${v}`
   if (/^https?:\/\//i.test(v)) return v
   return null
+}
+
+/* ---------- choice fields that became tags ---------- */
+
+/** Built-in choice fields replaced by tags: type → the old field's key. */
+const CHOICES_TO_TAGS: Record<string, string> = { person: 'relationship', goal: 'category' }
+const TAG_LOOK: Record<string, { icon?: string; color: string }> = {
+  friend: { icon: '🫶', color: '#d18a2f' },
+  family: { icon: '👪', color: '#d14545' },
+  colleague: { icon: '💼', color: '#2f7dd1' },
+  client: { icon: '🤝', color: '#4f8a5b' },
+  neighbor: { icon: '🏡', color: '#7a5bd1' },
+  health: { icon: '💧', color: '#2f9bd1' },
+  fitness: { icon: '🏃', color: '#4f8a5b' },
+  relationships: { icon: '💞', color: '#d14577' },
+  spiritual: { icon: '🙏', color: '#7a5bd1' },
+  learning: { icon: '📚', color: '#b3407d' },
+  career: { icon: '💼', color: '#2f7dd1' },
+  finance: { icon: '💰', color: '#c9a227' },
+}
+const slugName = (name: string) => name.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') || 'tag'
+/** The same tag on every device for the same name, so devices migrating separately agree. */
+export const tagIdFor = (name: string) => 'tag-' + slugName(name)
+
+/**
+ * Relationship (people) and Category (goals) used to be choice fields; they're tags now. Moves their
+ * values into the Tags field (creating the tags) and rewrites saved-view conditions on them.
+ * Returns only what changed.
+ */
+export function migrateChoicesToTags(d: { entities: Entity[]; tags: Tag[]; views: SavedView[] }): Partial<{ entities: Entity[]; tags: Tag[]; views: SavedView[] }> {
+  const tags = new Map(d.tags.map((t) => [t.id, t]))
+  let tagsChanged = false
+  const ensure = (name: string) => {
+    const id = tagIdFor(name)
+    if (!tags.has(id)) {
+      const look = TAG_LOOK[slugName(name)] ?? { color: '#6c716d' }
+      tags.set(id, { id, name: name.trim(), color: look.color, ...(look.icon ? { icon: look.icon } : {}) })
+      tagsChanged = true
+    }
+    return id
+  }
+  let entitiesChanged = false
+  const entities = d.entities.map((e) => {
+    const key = CHOICES_TO_TAGS[e.typeId]
+    if (!key || !(key in e.fields)) return e
+    const v = e.fields[key]
+    const fields = { ...e.fields }
+    delete fields[key]
+    if (typeof v === 'string' && v.trim() && v !== 'Other') fields.tags = [...new Set([...asTagIds(fields.tags), ensure(v)])]
+    entitiesChanged = true
+    return { ...e, fields }
+  })
+  const oldKeys = new Set(Object.values(CHOICES_TO_TAGS))
+  let viewsChanged = false
+  const views = d.views.map((v) => {
+    if (!v.filter.conditions.some((c) => oldKeys.has(c.field))) return v
+    viewsChanged = true
+    const conditions = v.filter.conditions.map((c): Condition => {
+      if (!oldKeys.has(c.field)) return c
+      if (c.op === 'is' && c.value) return { ...c, field: 'tags', op: 'has', value: ensure(c.value) }
+      if (c.op === 'isNot' && c.value) return { ...c, field: 'tags', op: 'lacks', value: ensure(c.value) }
+      return { ...c, field: 'tags', op: c.op === 'notEmpty' ? 'notEmpty' : 'empty', value: '' }
+    })
+    return { ...v, filter: { ...v.filter, conditions } }
+  })
+  return {
+    ...(entitiesChanged ? { entities } : {}),
+    ...(tagsChanged ? { tags: [...tags.values()] } : {}),
+    ...(viewsChanged ? { views } : {}),
+  }
 }

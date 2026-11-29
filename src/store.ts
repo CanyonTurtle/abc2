@@ -27,7 +27,7 @@ import type {
   Tombstones,
 } from './types'
 import { BUILTIN_TYPES, DEMO, STARTER_KINDS, demoData } from './seed'
-import { normalizeEntity, normalizeType, normalizeTypes } from './lib/fields'
+import { migrateChoicesToTags, normalizeEntity, normalizeType, normalizeTypes } from './lib/fields'
 
 export const DEFAULT_PLANNER_HOURS = { start: 6, end: 22 }
 
@@ -462,10 +462,15 @@ export const useStore = create<Store>()(
       applyRemote: (patch) => {
         applyingRemote = true
         try {
+          const s = get()
+          const tagged = patch.entities || patch.views
+            ? migrateChoicesToTags({ entities: patch.entities ?? s.entities, tags: patch.tags ?? s.tags, views: patch.views ?? s.views })
+            : {}
           rawSet({
             ...patch,
+            ...tagged,
             ...(patch.types && { types: normalizeTypes(patch.types) }),
-            ...(patch.entities && { entities: patch.entities.map(normalizeEntity) }),
+            ...((tagged.entities ?? patch.entities) && { entities: (tagged.entities ?? patch.entities)!.map(normalizeEntity) }),
           })
         } finally {
           applyingRemote = false
@@ -483,7 +488,8 @@ export const useStore = create<Store>()(
           tags: d.tags ?? [],
           routines: d.routines ?? s.routines,
           sessions: d.sessions ?? s.sessions,
-          entities: (d.entities ?? []).map(normalizeEntity),
+          ...migrateChoicesToTags({ entities: d.entities ?? [], tags: d.tags ?? [], views: d.views ?? [] }),
+          entities: (migrateChoicesToTags({ entities: d.entities ?? [], tags: d.tags ?? [], views: [] }).entities ?? d.entities ?? []).map(normalizeEntity),
           imports: s.imports,
           dayNotes: normalizeDayNotes(d.dayNotes),
           notify: { ...DEFAULT_NOTIFY, ...(d.notify ?? {}) },
@@ -579,7 +585,9 @@ export const useStore = create<Store>()(
           defaultSpace: p.defaultSpace ?? 'local',
           deleted: pruneTombstones(p.deleted ?? {}),
         }
-        return migrateSingleAccount(merged)
+        const tagged = migrateChoicesToTags(merged)
+        if (Object.keys(tagged).length) migratedOnLoad = true
+        return migrateSingleAccount({ ...merged, ...tagged })
       },
       // a migration only lives in memory until the next save: save right away so it happens once
       onRehydrateStorage: () => (_state, error) => {
