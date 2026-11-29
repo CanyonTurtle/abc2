@@ -31,6 +31,9 @@ export function Routines() {
 
   return (
     <div className="screen routines">
+      <div className="crumbs">
+        <Link to="/goals">🎯 Goals</Link>
+      </div>
       <header className="screen-head">
         <div>
           <h1>Routines</h1>

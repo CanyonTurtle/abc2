@@ -61,13 +61,12 @@ function Nav() {
           <span className="nav-icon">🗓</span>
           <span>Planner</span>
         </NavLink>
-        <NavLink to="/goals" className="nav-item">
+        <NavLink
+          to="/goals"
+          className={({ isActive }) => 'nav-item' + (isActive || location.pathname.startsWith('/routines') ? ' active' : '')}
+        >
           <span className="nav-icon">🎯</span>
           <span>Goals</span>
-        </NavLink>
-        <NavLink to="/routines" className="nav-item">
-          <span className="nav-icon">🧭</span>
-          <span>Routines</span>
         </NavLink>
         <NavLink
           to="/library"

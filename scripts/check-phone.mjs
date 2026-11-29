@@ -308,6 +308,24 @@ async function main() {
       await p.context().close()
     }
 
+    // 9. Goals: four tiles on screen at once (2×2) on the smallest phone; Routines opens from Goals
+    {
+      const p = await page(browser, { ...devices['iPhone SE'] })
+      await p.goto(U + '#/goals')
+      await p.waitForTimeout(300)
+      const navTop = (await box(p, '.nav')).y
+      const tiles = await p.locator('.goal-tile').evaluateAll((els) => els.map((e) => e.getBoundingClientRect().toJSON()))
+      const inView = tiles.filter((t) => t.top >= 0 && t.bottom <= navTop)
+      const cols = new Set(inView.map((t) => Math.round(t.left))).size
+      check('goals: four tiles fully on screen, two across (iPhone SE)', inView.length >= 4 && cols === 2, `${inView.length} visible, ${cols} columns`)
+      check('goals: no Routines tab in the tab bar', !(await p.locator('.nav >> text=Routines').count()))
+      await p.click('.goals-head >> text=Routines')
+      await p.waitForTimeout(200)
+      check('goals: the Routines button opens Routines', p.url().includes('#/routines') && (await p.locator('h1').first().textContent()) === 'Routines')
+      check('goals: no page errors', !p.errors.length, p.errors.join('; '))
+      await p.context().close()
+    }
+
     // 8. notes: old-style notes and day notes become Note records; add, edit, see them on the planner
     {
       const ctx = await browser.newContext({ ...iPhone })

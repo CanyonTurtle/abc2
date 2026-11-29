@@ -1,9 +1,20 @@
 import { useState } from 'react'
 import { Link } from 'react-router-dom'
-import { GoalWidget } from '../components/GoalWidget'
+import { GoalTile } from '../components/GoalWidget'
 import { NewGoalModal } from '../components/NewGoal'
 import { Empty } from '../components/ui'
 import { useStore } from '../store'
+import { routineState } from '../lib/routines'
+
+/** Routines due now or in progress, for the badge on the Routines button. */
+function useDueRoutines() {
+  const routines = useStore((s) => s.routines)
+  const sessions = useStore((s) => s.sessions)
+  return routines.filter((r) => {
+    const st = routineState(r, sessions).state
+    return st === 'due' || st === 'inProgress'
+  }).length
+}
 
 export function Goals() {
   const entities = useStore((s) => s.entities)
@@ -12,6 +23,7 @@ export function Goals() {
   const [creating, setCreating] = useState(false)
   const [dragId, setDragId] = useState<string | null>(null)
 
+  const due = useDueRoutines()
   const goals = entities.filter((e) => e.typeId === 'goal' && !e.archived)
   const pos = (id: string) => {
     const i = order.indexOf(id)
@@ -29,16 +41,16 @@ export function Goals() {
 
   return (
     <div className="screen">
-      <header className="screen-head">
-        <div>
-          <h1>Goals</h1>
-          <div className="muted">
-            {shown.filter((g) => g).length} on your dashboard · drag to reorder
-          </div>
+      <header className="screen-head goals-head">
+        <h1 title={`${shown.length} on your dashboard · drag to reorder`}>Goals</h1>
+        <div className="row">
+          <Link className="btn small" to="/routines">
+            🧭 Routines{due > 0 && <span className="badge">{due}</span>}
+          </Link>
+          <button className="btn primary small" onClick={() => setCreating(true)}>
+            ＋ Goal
+          </button>
         </div>
-        <button className="btn primary" onClick={() => setCreating(true)}>
-          ＋ Goal
-        </button>
       </header>
 
       {shown.length === 0 ? (
@@ -60,7 +72,7 @@ export function Goals() {
                 if (dragId) moveBefore(dragId, g.id)
               }}
             >
-              <GoalWidget goal={g} />
+              <GoalTile goal={g} />
             </div>
           ))}
         </div>

@@ -72,7 +72,7 @@ function Bars({ history, target, color, planned = 0 }: { history: ReturnType<typ
   )
 }
 
-export function GoalWidget({ goal, compact, hideHead }: { goal: Entity; compact?: boolean; hideHead?: boolean }) {
+export function GoalWidget({ goal, hideHead }: { goal: Entity; hideHead?: boolean }) {
   const stats = useGoalStats(goal)
   const logGoal = useStore((s) => s.logGoal)
   const [amt, setAmt] = useState('')
@@ -122,7 +122,7 @@ export function GoalWidget({ goal, compact, hideHead }: { goal: Entity; compact?
             ))}
           </div>
         </div>
-      ) : cfg.widget === 'chart' && !compact ? (
+      ) : cfg.widget === 'chart' ? (
         <div className="gw-chart">
           <div className="gw-big">
             <strong>{fmt(stats.current)}</strong> / {fmt(cfg.target)} {cfg.unit}
@@ -189,6 +189,80 @@ export function GoalWidget({ goal, compact, hideHead }: { goal: Entity; compact?
           </span>
         )}
       </div>
+    </div>
+  )
+}
+
+/**
+ * A goal on the dashboard: small enough for two across on a phone (four on screen at once). The
+ * widget's essentials only: the ring, streak or bars with the numbers, and a one-tap check-in for
+ * manual goals. The full widget (other amounts, how it counts) is on the goal's page.
+ */
+export function GoalTile({ goal }: { goal: Entity }) {
+  const stats = useGoalStats(goal)
+  const logGoal = useStore((s) => s.logGoal)
+  const types = useStore((s) => s.types)
+  const { cfg } = stats
+  const look = lookOf(types, goal)
+  const color = look.color
+  const fmt = (n: number) => (Number.isInteger(n) ? n : n.toFixed(1))
+  const met = stats.current >= cfg.target
+  const plannedPct = Math.min(1, (stats.current + stats.scheduled) / cfg.target)
+  const willMeet = !met && stats.scheduled > 0 && stats.current + stats.scheduled >= cfg.target
+  const quick = cfg.target <= 10 ? 1 : Math.max(1, Math.round(cfg.target / 10))
+  const amount = (
+    <span className="gt-amount">
+      <strong>{fmt(stats.current)}</strong>/{fmt(cfg.target)}
+      {cfg.unit ? ` ${cfg.unit}` : ''}
+    </span>
+  )
+  const recent = stats.history.slice(-7)
+  return (
+    <div className={'goal-tile' + (met ? ' met' : '')} style={{ ['--gc' as string]: color }}>
+      <Link to={`/entities/${goal.id}`} className="gt-title">
+        <span aria-hidden>{look.icon}</span> {goal.title}
+      </Link>
+      {cfg.widget === 'streak' ? (
+        <div className="gt-body">
+          <div className="gt-streak">
+            {stats.streak}
+            <span aria-hidden>🔥</span>
+          </div>
+          <div className="dots gt-dots">
+            {recent.map((h, i) => (
+              <span key={i} className={'dot' + (h.met ? ' met' : '') + (h.current ? ' current' : '')} title={`${h.label}: ${h.value}`} />
+            ))}
+          </div>
+        </div>
+      ) : cfg.widget === 'chart' ? (
+        <div className="gt-body gt-chart">
+          <Bars history={recent} target={cfg.period === 'total' ? 0 : cfg.target} color={color} planned={stats.scheduled} />
+        </div>
+      ) : (
+        <div className="gt-body">
+          <div className="ring-wrap gt-ring">
+            <Ring pct={stats.pct} planned={plannedPct} color={color} />
+            <div className="ring-text">{Math.round(stats.pct * 100)}%</div>
+          </div>
+        </div>
+      )}
+      <div className="gt-numbers">
+        {amount}
+        <span className="muted small">
+          {periodLabel(cfg.period)}
+          {stats.scheduled > 0 && <span className={'gw-planned' + (willMeet ? ' meets' : '')}> · +{fmt(stats.scheduled)} planned</span>}
+        </span>
+      </div>
+      {cfg.source === 'manual' && (
+        <button
+          className="btn small gt-log"
+          onClick={() => logGoal(goal.id, format(new Date(), 'yyyy-MM-dd'), quick)}
+          aria-label={`Log ${quick} ${cfg.unit || ''} for ${goal.title}`}
+        >
+          +{quick}
+          {quick !== 1 && cfg.unit ? ` ${cfg.unit}` : ''}
+        </button>
+      )}
     </div>
   )
 }
