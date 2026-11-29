@@ -926,8 +926,9 @@ function SlotMenu({
 }
 
 /**
- * Tasks without a time, for the all-day row: those due that day; looking at today, also any still
- * open from earlier days (overdue) and the ones you ticked off today. Open first, then by due date.
+ * Tasks without a time, for the all-day row: those due that day, done or not (the Planner is a
+ * calendar: a task is on its day); looking at today, also any still open from earlier days
+ * (overdue, so they can be dragged on). Open first, then by due date.
  */
 function tasksForDay(entities: Entity[], day: Date): Entity[] {
   const key = format(day, 'yyyy-MM-dd')
@@ -938,8 +939,6 @@ function tasksForDay(entities: Entity[], day: Date): Entity[] {
       const due = String(t.fields.due ?? '')
       if (due === key) return true
       if (viewingToday && !t.fields.done && due && due < key) return true
-      // ticked off today: shown today too, unless it's due on a later day (moved on after)
-      if (viewingToday && t.fields.done && t.fields.completedAt && isToday(new Date(String(t.fields.completedAt))) && due <= key) return true
       return false
     })
     .sort((a, b) => Number(!!a.fields.done) - Number(!!b.fields.done) || String(a.fields.due).localeCompare(String(b.fields.due)))
