@@ -84,6 +84,7 @@ export class HelperError extends Error {
 /** Why a sign-in through the helper failed, in words (shown when you come back from Google). */
 export function explainSignInError(e: unknown): string {
   if (e instanceof HelperError) {
+    if (e.code === 'unreachable') return `Couldn’t reach the sign-in helper at ${AUTH_URL} (${e.detail}). Offline, or blocked?`
     if (e.code === 'origin') return 'The sign-in helper doesn’t accept requests from this site.'
     if (e.code === 'not_configured') return 'The sign-in helper is missing its settings (client ID or secret): re-run its deploy.'
     if (e.code === 'revoked') return 'Google says the sign-in code was already used or has expired. Try signing in again.'
@@ -93,12 +94,18 @@ export function explainSignInError(e: unknown): string {
     if (e.detail === 'redirect_uri_mismatch') return 'Google rejected the sign-in address: add this page’s address to the client’s Authorized redirect URIs.'
     return `The sign-in helper couldn’t finish (${e.code}${e.detail ? `: ${e.detail}` : ''}).`
   }
-  if (e instanceof TypeError) return 'Couldn’t reach the sign-in helper (offline, or blocked by a content blocker?).'
-  return (e as Error)?.message || String(e)
+  // anything else is a problem on this device (e.g. its sign-in key): say exactly what
+  return `Sign-in failed on this device: ${(e as Error)?.name ?? 'Error'}: ${(e as Error)?.message || String(e)}`
 }
 
 async function post<T>(path: string, body: unknown): Promise<T> {
-  const res = await fetch(AUTH_URL + path, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) })
+  let res: Response
+  try {
+    res = await fetch(AUTH_URL + path, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) })
+  } catch (e) {
+    // the request never got an answer the page may read: offline, blocked, or refused by CORS
+    throw new HelperError(0, 'unreachable', `${path}: ${(e as Error)?.message ?? e}`)
+  }
   const j = await res.json().catch(() => ({}))
   if (!res.ok) throw new HelperError(res.status, (j as { error?: string }).error ?? 'error', (j as { detail?: string }).detail)
   return j as T
