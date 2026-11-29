@@ -26,9 +26,9 @@ export const BUILTIN_TYPES: EntityType[] = [
       { key: 'dates', label: 'Important dates', type: 'dates', labels: DATE_LABELS, core: true, hint: 'Anniversaries and other yearly days: planner, coming up, planning sessions and calendar reminders' },
       { key: 'address', label: 'Address', type: 'longtext', core: true, hint: 'Filled in by contact imports' },
       { key: 'company', label: 'Company', type: 'text', core: true, hint: 'Filled in by contact imports' },
+      { key: 'tags', label: 'Tags', type: 'tags', core: true, hint: 'Labels to filter, build views and act on in bulk' },
       { key: 'relationship', label: 'Relationship', type: 'select', options: ['Friend', 'Family', 'Colleague', 'Client', 'Neighbor', 'Other'] },
       { key: 'howWeMet', label: 'How we met', type: 'longtext' },
-      { key: 'tags', label: 'Tags', type: 'tags' },
     ],
   },
   {
@@ -41,8 +41,8 @@ export const BUILTIN_TYPES: EntityType[] = [
     fields: [
       { key: 'status', label: 'Status', type: 'select', options: ['Planning', 'Active', 'On hold', 'Done'], core: true, hint: '“Done” projects drop off upcoming deadlines' },
       { key: 'dueDate', label: 'Due date', type: 'date', core: true, hint: 'Upcoming deadlines on the planner' },
+      { key: 'tags', label: 'Tags', type: 'tags', core: true, hint: 'Labels to filter, build views and act on in bulk' },
       { key: 'summary', label: 'Summary', type: 'longtext' },
-      { key: 'tags', label: 'Tags', type: 'tags' },
     ],
   },
   {

@@ -19,8 +19,8 @@ linked records, linked tasks, and a timeline of every past/upcoming calendar eve
 
 - **Entity types** — built-in `Person`, `Project`, `Goal`, `Task`, plus custom types with your own fields
   (text, number, date, choice, checkbox, phone, email, link, labeled lists and tags). Manage them from Library → *Types*.
-  Built-in types have 🔒 **core fields** that the app relies on (Person: phones, emails, birthday, address, company;
-  Task: due, priority; Project: status, due date). They're defined in code and can't be renamed, retyped or deleted,
+  Built-in types have 🔒 **core fields** that the app relies on (Person: phones, emails, birthday, address, company, tags;
+  Task: due, priority; Project: status, due date, tags). They're defined in code and can't be renamed, retyped or deleted,
   only hidden or reordered, so app updates can evolve them. You can add your own fields to any type (e.g. *Discord*
   on Person).
 - **Important dates** — Person has a 🔒 *Important dates* list (💍 Anniversary, ✨ First met…), and any type can add a
@@ -29,8 +29,8 @@ linked records, linked tasks, and a timeline of every past/upcoming calendar eve
   all-day calendar entries with a reminder the day before (Settings → Default reminders to turn off). The year is
   optional; when known it counts ("11 years", "turns 36").
 - **Tags** — a *Tags* field holds a set of tag ids. Tags are shared definitions (name, optional emoji, color), managed
-  in Library → *Types* → Tags or created on the spot from any Tags field. Person, Project and Task come with a Tags
-  field; add one to any type or event kind. Filter with *Tags includes / doesn't include*. Deleting a tag just stops
+  in Library → *Types* → Tags or created on the spot from any Tags field. Person and Project have a 🔒 Tags field built
+  in (Task starts with one you can remove); add one to any type or event kind. Filter with *Tags includes / doesn't include*. Deleting a tag just stops
   records showing it.
 - **List fields** — ordered, labeled entries (`[{ label: 'mobile', value: '…' }]`): phones, emails, or any labeled
   list. The first entry is the preferred one; a person's page offers Call / Text / Email for it.
