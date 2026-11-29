@@ -3548,3 +3548,10 @@ html.ios-standalone .screen.planner {
     padding-bottom: 14px;
   }
 }
+
+/* a little room under the status bar: iOS blurs content near the top edge */
+@media (max-width: 767px) {
+  .screen {
+    padding-top: 26px;
+  }
+}
