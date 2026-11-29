@@ -108,6 +108,9 @@ export function exportItems(s: Data, now = new Date(), space?: string): ExportIt
     const start = new Date(ev.start)
     const end = new Date(ev.end)
     if (end < from || start > to) continue
+    // each occurrence of a series is its own Google event: only the next few weeks of them, so a
+    // daily series is a few dozen entries rather than one per day of the whole window
+    if (ev.seriesId && start > seriesHorizon(now)) continue
     const linked = people(ev.entityIds)
     const kind = kindOf(s.eventKinds ?? [], ev.kind)
     const icon = kind?.icon || (linked[0] ? lookOf(s.types, linked[0]).icon : '🗓')
@@ -265,11 +268,19 @@ export function diffExport(s: Data, now = new Date()): ExportDiff {
   return { all, added, changed, removed }
 }
 
+/** How far ahead occurrences of repeating events go to Google Calendar. */
+export const SERIES_DAYS_AHEAD = 28
+const seriesHorizon = (now: Date) => addDays(startOfDay(now), SERIES_DAYS_AHEAD)
+
 /** An item that merely scrolled out of the window (or out of "include tasks") isn't "removed". */
 export function stillExists(s: Data, uid: string) {
   const [kind, rest] = uid.split(/-(.+)/)
   const id = rest.replace(/@casebook$/, '')
-  if (kind === 'event') return allOccurrences(s.events).some((e) => e.id === id)
+  if (kind === 'event') {
+    const ev = allOccurrences(s.events).find((e) => e.id === id)
+    // an occurrence beyond the series horizon isn't on the calendar any more
+    return !!ev && !(ev.seriesId && new Date(ev.start) > seriesHorizon(new Date()))
+  }
   if (kind === 'routine') return s.routines.some((r) => r.id === id.split('~')[0] && r.calendar)
   if (kind === 'occasion') {
     // entity~label~MM-DD~year: still there if that date is still on the record

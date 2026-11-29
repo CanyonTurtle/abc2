@@ -245,10 +245,22 @@ async function syncCalendar(spaceId: string) {
       mark((m) => delete m[u])
     }),
   ]
+  // Google limits how fast one account may write: pace the writes (a new series or an edit to one
+  // can mean dozens), retry the ones it refuses, and if it keeps refusing, leave the rest for later
+  // (everything written so far is already marked as synced)
   const queue = [...jobs]
+  let slowDown: SlowDown | null = null
   await Promise.all(
-    Array.from({ length: Math.min(4, queue.length) }, async () => {
-      for (let job = queue.shift(); job; job = queue.shift()) await job()
+    Array.from({ length: Math.min(2, queue.length) }, async () => {
+      for (let job = queue.shift(); job && !slowDown; job = queue.shift()) {
+        await pace()
+        try {
+          await withBackoff(job)
+        } catch (e) {
+          if (!(e instanceof SlowDown)) throw e
+          slowDown = e
+        }
+      }
     }),
   )
   const cutoff = addDays(startOfDay(new Date()), -2).toISOString()
@@ -256,7 +268,40 @@ async function syncCalendar(spaceId: string) {
     lastCalSync: new Date().toISOString(),
     calSynced: Object.fromEntries(Object.entries(sp.calSynced ?? {}).filter(([, v]) => v.start >= cutoff)),
   }))
+  if (slowDown) throw slowDown
 }
+
+/* ---------- Google's rate limits ---------- */
+
+/** Google refused writes for a while: the rest wait for the next sync. */
+class SlowDown extends Error {}
+const wait = (ms: number) => new Promise((r) => setTimeout(r, ms))
+const isRateLimit = (e: unknown) =>
+  e instanceof GoogleError && (e.status === 429 || (e.status === 403 && /rate ?limit|usage limit|quota/i.test(e.message)))
+
+/** Writes start at most every 200 ms (about 5 a second, under Google's per-user limit). */
+const WRITE_GAP_MS = 200
+let nextWrite = 0
+async function pace() {
+  const now = Date.now()
+  const at = Math.max(now, nextWrite)
+  nextWrite = at + WRITE_GAP_MS
+  if (at > now) await wait(at - now)
+}
+
+/** Retry a write Google rate-limited: back off about 1, 2, 4 and 8 seconds, then give up for this sync. */
+async function withBackoff(job: () => Promise<void>) {
+  for (let i = 0; ; i++) {
+    try {
+      return await job()
+    } catch (e) {
+      if (!isRateLimit(e)) throw e
+      if (i >= 4) throw new SlowDown('Google asked Casebook to slow down; the rest syncs in a minute.')
+      await wait(1000 * 2 ** i + Math.random() * 500)
+    }
+  }
+}
+let retryTimer = 0
 
 /* ---------- sync all spaces ---------- */
 
@@ -326,6 +371,13 @@ async function doSyncAll(interactive: boolean) {
       const fresh = useStore.getState().spaces.find((x) => x.id === sid)
       if (fresh) setSpaceStatus(sid, { state: 'idle', pending: pendingFor(useStore.getState(), fresh) })
     } catch (e) {
+      if (e instanceof SlowDown) {
+        // not an error you need to act on: try again shortly
+        setSpaceStatus(sid, { state: 'idle', message: e.message, pending: pendingFor(useStore.getState(), space) })
+        clearTimeout(retryTimer)
+        retryTimer = window.setTimeout(() => void syncAll(), 60000)
+        continue
+      }
       if (e instanceof GoogleError && e.status === 401) {
         setSpaceStatus(sid, { state: 'needs-auth', pending: pendingFor(useStore.getState(), space) })
         continue
