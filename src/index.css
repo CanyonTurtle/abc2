@@ -1024,26 +1024,6 @@ label.check {
   flex-direction: column;
   gap: calc(6px * var(--d));
 }
-.goal-mini {
-  display: block;
-  color: var(--text);
-  text-decoration: none !important;
-  padding: calc(6px * var(--d)) 0;
-  font-size: 0.88rem;
-}
-.meter {
-  height: 6px;
-  border-radius: var(--r-xs);
-  background: var(--surface-2);
-  margin-top: 4px;
-  overflow: hidden;
-}
-.meter > div {
-  height: 100%;
-  background: var(--gc, #d1702f);
-  border-radius: var(--r-xs);
-  transition: width 0.3s;
-}
 @media (hover: hover) {
   .wk-day:not(.sel):hover {
     background: var(--surface-2);

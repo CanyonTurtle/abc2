@@ -36,7 +36,6 @@ import {
   type EditTarget,
   type ItemKind,
 } from '../components/EventEditor'
-import { useGoalStats } from '../components/GoalWidget'
 import { SpaceBadge, DeviceOnlyPrompt } from '../components/Spaces'
 import { NoteComposer, NoteList, NoteModal } from '../components/Notes'
 import { isNote, noteAt, noteLine } from '../lib/notes'
@@ -710,7 +709,6 @@ export function Planner() {
           <DayNotes day={day} />
           <DidItHappen now={now} onOpen={(ev) => setEditing(eventTarget(ev))} />
           <ComingUp day={day} />
-          <GoalsGlance />
         </aside>
       </div>
 
@@ -902,47 +900,6 @@ function ComingUp({ day }: { day: Date }) {
     </section>
   )
 }
-
-function GoalsGlance() {
-  const entities = useStore((s) => s.entities)
-  const order = useStore((s) => s.dashboardOrder)
-  const goals = entities
-    .filter((e) => e.typeId === 'goal' && e.fields.showOnDashboard)
-    .sort((a, b) => order.indexOf(a.id) - order.indexOf(b.id))
-  if (!goals.length) return null
-  return (
-    <section className="card">
-      <h3>
-        Goals <Link to="/goals" className="small">Dashboard →</Link>
-      </h3>
-      {goals.map((g) => (
-        <GoalMini key={g.id} goal={g} />
-      ))}
-    </section>
-  )
-}
-
-function GoalMini({ goal }: { goal: Entity }) {
-  const s = useGoalStats(goal)
-  const types = useStore((st) => st.types)
-  const look = lookOf(types, goal)
-  return (
-    <Link to={`/entities/${goal.id}`} className="goal-mini" style={{ ['--gc' as string]: look.color }}>
-      <div className="row between">
-        <span>
-          {look.icon} {goal.title}
-        </span>
-        <span className="muted small">
-          {Number.isInteger(s.current) ? s.current : s.current.toFixed(1)}/{s.cfg.target}
-        </span>
-      </div>
-      <div className="meter">
-        <div style={{ width: `${s.pct * 100}%` }} />
-      </div>
-    </Link>
-  )
-}
-
 
 /** Routines whose time has come this period (and aren't finished). */
 function RoutinesDue() {
