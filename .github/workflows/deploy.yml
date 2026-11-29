@@ -38,8 +38,8 @@ jobs:
           BASE_PATH: ${{ steps.pages.outputs.base_path }}/
           # optional: Settings → Secrets and variables → Actions → Variables → GOOGLE_CLIENT_ID
           VITE_GOOGLE_CLIENT_ID: ${{ vars.GOOGLE_CLIENT_ID }}
-          # optional: the sign-in helper (README, "Sign-in helper"), e.g. https://casebook-auth.canyonturtle.org
-          VITE_AUTH_URL: ${{ vars.AUTH_URL }}
+          # the sign-in helper (README, "Sign-in helper"); a repository variable AUTH_URL overrides it
+          VITE_AUTH_URL: ${{ vars.AUTH_URL || 'https://casebook-auth.canyonturtle.org' }}
 
       - name: SPA fallback
         run: cp dist/index.html dist/404.html
