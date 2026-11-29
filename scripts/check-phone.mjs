@@ -280,7 +280,35 @@ async function main() {
       await p.context().close()
     }
 
-    // 7. notes: old-style notes and day notes become Note records; add, edit, see them on the planner
+    // 7. the Library remembers the view you were on
+    {
+      const p = await page(browser, {})
+      const sel = () => p.locator('.chip-bar .fchip.sel').first().textContent()
+      const tab = (name) => p.click(`.nav >> text=${name}`)
+      await p.goto(U + '#/library')
+      await p.click('.chip-bar >> text=People')
+      await tab('Planner')
+      await tab('Library')
+      await p.waitForTimeout(200)
+      check('library: back on the view you left (tab bar)', (await sel()).includes('People'), await sel())
+      await p.reload()
+      await p.waitForTimeout(400)
+      await p.goto(U + '#/')
+      await tab('Library')
+      await p.waitForTimeout(200)
+      check('library: still there after reopening the app', (await sel()).includes('People'), await sel())
+      await p.click('.chip-bar >> text=All')
+      await p.waitForTimeout(200)
+      check('library: All stays selected (no bounce back)', (await sel()).includes('All'), await sel())
+      await tab('Planner')
+      await tab('Library')
+      await p.waitForTimeout(200)
+      check('library: and All is remembered too', (await sel()).includes('All'), await sel())
+      check('library memory: no page errors', !p.errors.length, p.errors.join('; '))
+      await p.context().close()
+    }
+
+    // 8. notes: old-style notes and day notes become Note records; add, edit, see them on the planner
     {
       const ctx = await browser.newContext({ ...iPhone })
       const today = new Date().toLocaleDateString('sv') // yyyy-MM-dd

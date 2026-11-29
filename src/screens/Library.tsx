@@ -1,6 +1,6 @@
 import { format, formatDistanceToNowStrict } from 'date-fns'
 import { useEffect, useMemo, useRef, useState, type CSSProperties } from 'react'
-import { Link, useNavigate, useSearchParams } from 'react-router-dom'
+import { Link, Navigate, useNavigate, useSearchParams } from 'react-router-dom'
 import { BulkDelete, BulkEdit, BulkTag } from '../components/BulkEdit'
 import { TagList } from '../components/Tags'
 import { LookFields } from '../components/Appearance'
@@ -32,8 +32,51 @@ import type { Entity, SavedView, Tag, ViewFilter } from '../types'
  * (saved views and types, in your order). The funnel builds an ad-hoc filter
  * that can be saved as a new view or written back to the current one.
  */
+/** The view you were last on (chip and filter), remembered on this device; search text isn't kept. */
+const LAST_VIEW = 'casebook-library-view'
+const VIEW_PARAMS = ['chip', 'f']
+function readLastView(): string {
+  try {
+    return localStorage.getItem(LAST_VIEW) ?? ''
+  } catch {
+    return ''
+  }
+}
+function saveLastView(params: URLSearchParams) {
+  const keep = new URLSearchParams()
+  for (const k of VIEW_PARAMS) if (params.get(k)) keep.set(k, params.get(k)!)
+  try {
+    if (keep.size) localStorage.setItem(LAST_VIEW, keep.toString())
+    else localStorage.removeItem(LAST_VIEW)
+  } catch {
+    /* private mode: just don't remember */
+  }
+}
+
+/** Opening the Library without a view (the tab bar, "Back to the Library") returns to the last one. */
 export function Library() {
+  const [params] = useSearchParams()
+  const views = useStore((s) => s.views)
+  const types = useStore((s) => s.types)
+  if (![...params.keys()].length) {
+    const last = new URLSearchParams(readLastView())
+    const chip = last.get('chip')
+    // a view or type that's gone since: back to All
+    const exists = !chip || (chip.startsWith('view:') ? views.some((v) => 'view:' + v.id === chip) : types.some((t) => 'type:' + t.id === chip))
+    if (last.size && exists) return <Navigate to={'/library?' + last.toString()} replace />
+  }
+  return <LibraryScreen />
+}
+
+function LibraryScreen() {
   const [params, setParams] = useSearchParams()
+  // remember the view (chip and filter) as it changes
+  const viewKey = VIEW_PARAMS.map((k) => params.get(k) ?? '').join('\n') + '\n' + (params.get('type') ?? '')
+  useEffect(() => {
+    const p = new URLSearchParams(params)
+    if (p.get('type') && !p.get('chip')) p.set('chip', 'type:' + p.get('type'))
+    saveLastView(p)
+  }, [viewKey]) // eslint-disable-line react-hooks/exhaustive-deps
   const q = params.get('q') ?? ''
   const chipId = params.get('chip') ?? (params.get('type') ? 'type:' + params.get('type') : 'all')
   const draftParam = params.get('f')
@@ -94,9 +137,11 @@ export function Library() {
     const next = new URLSearchParams(params)
     for (const [k, v] of Object.entries(patch)) v ? next.set(k, v) : next.delete(k)
     next.delete('type') // legacy param, replaced by chip
+    // always name the chip (All too): an empty URL means "open the last view"
+    if (!next.get('chip')) next.set('chip', chipId)
     setParams(next, { replace: true })
   }
-  const selectChip = (id: string) => update({ chip: id === 'all' ? null : id, f: null })
+  const selectChip = (id: string) => update({ chip: id, f: null })
   // a condition you're still filling in isn't a change yet, but it has to stay on screen
   const setDraft = (f: ViewFilter) => update({ f: sameFilter(f, base) && f.conditions.length === base.conditions.length ? null : JSON.stringify(f) })
 
