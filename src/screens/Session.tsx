@@ -6,7 +6,7 @@ import { draftTarget, eventTarget, PlanItemEditor, type EditTarget } from '../co
 import { DateButton, Empty } from '../components/ui'
 import { goalConfig, goalStats, periodLabel as goalPeriodLabel } from '../lib/goals'
 import { eventStatus, kindOf, OUTCOME_LABEL } from '../lib/outcomes'
-import { describeCadence, periodKey, periodLabel, periodStart, previousSession, reviewItems, type ReviewItem } from '../lib/routines'
+import { describeSchedule, periodLabel, previousSession, routineState, reviewItems, type ReviewItem } from '../lib/routines'
 import { lookOf, uid, useStore } from '../store'
 import type { PlanSession, Routine, RoutineStep, StepAnswer } from '../types'
 
@@ -21,7 +21,7 @@ export function Session() {
   const routine = useStore((s) => s.routines.find((r) => r.id === id))
   const sessions = useStore((s) => s.sessions)
   const upsertSession = useStore((s) => s.upsertSession)
-  const key = params.get('period') || (routine ? periodKey(periodStart(routine.cadence, new Date())) : '')
+  const key = params.get('period') || (routine ? routineState(routine, []).key : '')
   const session = sessions.find((x) => x.routineId === id && x.period === key)
 
   // open = start (or resume) the session for this period
@@ -68,7 +68,7 @@ function Runner({ routine, session }: { routine: Routine; session: PlanSession }
         <div>
           <h1>{routine.name}</h1>
           <div className="muted small">
-            {periodLabel(routine.cadence, parseISO(session.period))} · {describeCadence(routine.cadence)}
+            {periodLabel(routine, parseISO(session.period))} · {describeSchedule(routine)}
           </div>
         </div>
       </header>
@@ -538,7 +538,7 @@ function LastTime({ routine, session }: { routine: Routine; session: PlanSession
   const reflections = routine.steps.filter((st) => st.kind === 'reflect' && prev.answers[st.id]?.text)
   return (
     <>
-      <p className="muted small">{periodLabel(routine.cadence, parseISO(prev.period))}</p>
+      <p className="muted small">{periodLabel(routine, parseISO(prev.period))}</p>
       {reflections.map((st) => (
         <blockquote key={st.id} className="last-said">
           <span className="muted small">{st.title}</span>

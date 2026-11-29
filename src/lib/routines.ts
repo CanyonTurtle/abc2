@@ -1,63 +1,89 @@
-import { allOccurrences } from './repeat'
-import { addDays, addMonths, differenceInCalendarDays, format, parseISO, startOfDay } from 'date-fns'
+import { allOccurrences, describeRepeat, nextOccurrence, occurrenceStarts } from './repeat'
+import { addDays, differenceInCalendarDays, format, parseISO, startOfDay } from 'date-fns'
 import type { Data } from '../store'
-import type { CalEvent, Cadence, Entity, PlanSession, ReviewSource, Routine, RoutineStep } from '../types'
+import type { CalEvent, Cadence, Entity, PlanSession, Repeat, ReviewSource, Routine, RoutineStep } from '../types'
 import { eventStatus } from './outcomes'
 import { upcomingOccasions, whenLabel, yearsLabel } from './occasions'
 import { buildCtx, matchesFilter, sortEntities } from './views'
 
-const WEEKDAYS = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday']
-const ord = (n: number) => n + (n % 10 === 1 && n !== 11 ? 'st' : n % 10 === 2 && n !== 12 ? 'nd' : n % 10 === 3 && n !== 13 ? 'rd' : 'th')
 const timeLabel = (hhmm: string) => format(parseISO(`2000-01-01T${hhmm}`), 'h:mm a')
 
-/* ---------- cadence ---------- */
+/* ---------- schedule (a repeat rule, like repeating events) ---------- */
 
-/** First day of the period that `date` falls in. */
-export function periodStart(c: Cadence, date: Date): Date {
-  const d = startOfDay(date)
-  if (c.unit === 'day') return d
-  if (c.unit === 'week') return addDays(d, -((d.getDay() - (c.weekday ?? 0) + 7) % 7))
-  const md = Math.min(Math.max(c.monthDay ?? 1, 1), 28)
-  const thisMonth = new Date(d.getFullYear(), d.getMonth(), md)
-  return d >= thisMonth ? thisMonth : addMonths(thisMonth, -1)
-}
-export const nextPeriod = (c: Cadence, start: Date) => (c.unit === 'day' ? addDays(start, 1) : c.unit === 'week' ? addDays(start, 7) : addMonths(start, 1))
-export const periodKey = (d: Date) => format(d, 'yyyy-MM-dd')
-/** When the routine is meant to happen in a period (its start day at the routine's time). */
-export const dueAt = (c: Cadence, start: Date) => parseISO(`${periodKey(start)}T${c.time || '09:00'}`)
-
-/** Every occurrence between two dates (for the calendar). */
-export function occurrences(c: Cadence, from: Date, to: Date): Date[] {
-  const out: Date[] = []
-  for (let p = periodStart(c, from); p <= to && out.length < 400; p = nextPeriod(c, p)) {
-    const at = dueAt(c, p)
-    if (at >= from && at <= to) out.push(at)
+/** A routine's schedule: its rule, the first occurrence and its time of day. Older routines had a cadence. */
+export function routineSchedule(r: Routine): { rule: Repeat; first: Date; time: string } {
+  if (r.repeat && r.first) {
+    const time = r.repeat.time || '09:00'
+    return { rule: r.repeat, first: parseISO(`${r.first}T${time}`), time }
   }
-  return out
+  return scheduleFromCadence(r.cadence ?? { unit: 'week', weekday: 0, time: '19:00' })
 }
 
-export function describeCadence(c: Cadence): string {
-  const t = timeLabel(c.time || '09:00')
-  if (c.unit === 'day') return `Every day at ${t}`
-  if (c.unit === 'week') return `Every ${WEEKDAYS[c.weekday ?? 0]} at ${t}`
-  return `Monthly on the ${ord(c.monthDay ?? 1)} at ${t}`
+/** The repeat rule for a cadence, first occurring on a date long past (sessions are keyed by date, as before). */
+export function scheduleFromCadence(c: Cadence): { rule: Repeat; first: Date; time: string } {
+  const time = c.time || '09:00'
+  const rule: Repeat =
+    c.unit === 'day'
+      ? { every: 'day', interval: 1, time }
+      : c.unit === 'week'
+        ? { every: 'week', interval: 1, days: [c.weekday ?? 0], time }
+        : { every: 'month', interval: 1, monthDay: Math.min(Math.max(c.monthDay ?? 1, 1), 28), time }
+  let first = new Date(2024, 0, 1)
+  if (c.unit === 'week') first = addDays(first, ((c.weekday ?? 0) - first.getDay() + 7) % 7)
+  if (c.unit === 'month') first = new Date(2024, 0, rule.monthDay!)
+  return { rule, first: parseISO(`${periodKey(first)}T${time}`), time }
+}
+/** Save a schedule on a routine (dropping the old cadence). */
+export const withSchedule = (r: Routine, rule: Repeat, first: Date, time: string): Routine => ({
+  ...r,
+  cadence: undefined,
+  repeat: { ...rule, time },
+  first: periodKey(first),
+})
+
+export const periodKey = (d: Date) => format(d, 'yyyy-MM-dd')
+
+/** Every occurrence between two dates (for the calendar and the planner). */
+export function occurrences(r: Routine, from: Date, to: Date): Date[] {
+  const { rule, first } = routineSchedule(r)
+  return occurrenceStarts(rule, first, from, to, 400)
 }
 
-export function periodLabel(c: Cadence, start: Date): string {
-  if (c.unit === 'day') return format(start, 'EEE, MMM d')
-  if (c.unit === 'week') return `Week of ${format(start, 'MMM d')}`
-  return format(start, 'MMMM yyyy')
+/** "Every Sunday at 7:00 PM", "Every 2 weeks on Sun at 7:00 PM" */
+export function describeSchedule(r: Routine): string {
+  const { rule, first, time } = routineSchedule(r)
+  return `${describeRepeat({ ...rule, time: undefined }, first)} at ${timeLabel(time)}`
+}
+
+/** What a session is called: "Week of Dec 6", "December 2026"… */
+export function periodLabel(r: Routine, start: Date): string {
+  const every = routineSchedule(r).rule.every
+  if (every === 'day') return format(start, 'EEE, MMM d')
+  if (every === 'week') return `Week of ${format(start, 'MMM d')}`
+  if (every === 'month') return format(start, 'MMMM yyyy')
+  return format(start, 'yyyy')
 }
 
 export type RoutineState = 'upcoming' | 'due' | 'inProgress' | 'done'
 
-/** Where a routine stands for the current period, and the session for it (if started). */
+/**
+ * Where a routine stands: the latest occurrence that has come round (and its session, if started)
+ * is current until the next one; before the first, it's upcoming.
+ */
 export function routineState(r: Routine, sessions: PlanSession[], now = new Date()) {
-  const start = periodStart(r.cadence, now)
-  const key = periodKey(start)
+  const { rule, first } = routineSchedule(r)
+  const span = { day: 2, week: 8, month: 32, year: 367 }[rule.every] * Math.max(1, rule.interval || 1)
+  const past = occurrenceStarts(rule, first, addDays(now, -span), now)
+  const next = nextOccurrence(rule, first, now)
+  const last = past[past.length - 1]
+  if (!last) {
+    const start = next ?? first
+    return { state: 'upcoming' as RoutineState, session: undefined, start, key: periodKey(start), next: next ?? first }
+  }
+  const key = periodKey(last)
   const session = sessions.find((s) => s.routineId === r.id && s.period === key)
-  const state: RoutineState = session?.completedAt ? 'done' : session ? 'inProgress' : now >= dueAt(r.cadence, start) ? 'due' : 'upcoming'
-  return { state, session, start, key, next: nextPeriod(r.cadence, start) }
+  const state: RoutineState = session?.completedAt ? 'done' : session ? 'inProgress' : 'due'
+  return { state, session, start: last, key, next: next ?? last }
 }
 
 /** The last finished session before this period (for "Last time"). */

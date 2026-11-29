@@ -20,7 +20,7 @@ import {
   type TouchEvent,
   type CSSProperties,
 } from 'react'
-import { Link, useSearchParams } from 'react-router-dom'
+import { Link, useNavigate, useSearchParams } from 'react-router-dom'
 import { createPortal } from 'react-dom'
 import { MonthGrid, StripToggle, WeekStrip, type StripMode } from '../components/DayStrip'
 import {
@@ -38,9 +38,9 @@ import { SpaceBadge } from '../components/Spaces'
 import { Empty } from '../components/ui'
 import { DEFAULT_PLANNER_HOURS, linkedIds, lookOf, typeOf, useOccurrences, useStore } from '../store'
 import { eventStatus, kindOf, OUTCOME_LABEL, OUTCOME_MARK } from '../lib/outcomes'
-import { routineState } from '../lib/routines'
+import { occurrences, routineState } from '../lib/routines'
 import { upcomingOccasions, yearsLabel } from '../lib/occasions'
-import type { CalEvent, Entity } from '../types'
+import type { CalEvent, Entity, Routine } from '../types'
 
 const HOUR_PX = 52
 const SNAP_MIN = 15
@@ -59,6 +59,9 @@ interface Item {
   task?: Entity
   /** a later repeat of a repeating task, shown ahead of time (opens the task; can't be dragged) */
   preview?: boolean
+  /** a planning routine's occurrence (opens its session) */
+  routine?: Routine
+  period?: string
 }
 
 interface Placed {
@@ -127,6 +130,8 @@ export function Planner() {
   const setDay = (d: Date) => setParams({ d: format(d, 'yyyy-MM-dd') }, { replace: true })
 
   const events = useOccurrences()
+  const routines = useStore((s) => s.routines)
+  const navigate = useNavigate()
   const eventKinds = useStore((s) => s.eventKinds)
   const entities = useStore((s) => s.entities)
   const types = useStore((s) => s.types)
@@ -170,6 +175,12 @@ export function Planner() {
       if (s <= dayEndFull && e >= midnight)
         out.push({ key: 't:' + t.id, kind: 'task', id: t.id, title: t.title, start: s, end: e, task: t })
     }
+    // planning routines, at their time
+    for (const r of routines)
+      for (const d of occurrences(r, new Date(midnight), new Date(dayEndFull))) {
+        const s = d.getTime()
+        out.push({ key: 'r:' + r.id + s, kind: 'event', id: r.id, title: r.name || 'Planning', start: s, end: s + (r.minutes ?? 30) * 60000, routine: r, period: format(d, 'yyyy-MM-dd') })
+      }
     // later repeats of repeating tasks that have a time of day
     for (const t of entities) {
       if (t.typeId !== 'task' || !t.repeat || (!t.repeat.time && !t.fields.start)) continue
@@ -178,7 +189,7 @@ export function Planner() {
         out.push({ key: 'p:' + t.id + d.getTime(), kind: 'task', id: t.id, title: t.title, start: d.getTime(), end: d.getTime() + dur, task: t, preview: true })
     }
     return out
-  }, [events, entities, midnight, dayEndFull])
+  }, [events, entities, routines, midnight, dayEndFull])
 
   // The hours shown: your planner day (Settings), stretched to fit anything scheduled outside it.
   // Based on the saved items (not a drag in progress), so the timeline doesn't jump mid-drag.
@@ -352,7 +363,7 @@ export function Planner() {
   }
 
   const beginPointer = (e: ReactPointerEvent, item: Item, mode: Drag['mode']) => {
-    if (e.button !== 0 || dragRef.current || item.preview) return
+    if (e.button !== 0 || dragRef.current || item.preview || item.routine) return
     if ((e.target as HTMLElement).closest('.ev-check')) return
     const d: Drag = {
       item,
@@ -420,6 +431,7 @@ export function Planner() {
 
   const openItem = (item: Item) => {
     if (Date.now() < suppressClickUntil.current) return
+    if (item.routine) return navigate(`/routines/${item.routine.id}?period=${item.period}`)
     setEditing(item.event ? eventTarget(item.event) : taskTarget(item.task!))
   }
 
@@ -552,8 +564,8 @@ export function Planner() {
                   const own = item.task && (item.task.icon || item.task.color) ? lookOf(types, item.task) : null
                   // events of a kind take the kind's look (the people are shown as chips)
                   const kd = kindOf(eventKinds, item.event?.kind)
-                  const color = item.task?.color || kd?.color || lead?.color || (isTask ? typeOf(types, 'task').color : 'var(--accent)')
-                  const icon = item.task?.icon || kd?.icon || lead?.icon || own?.icon
+                  const color = item.routine?.color || item.task?.color || kd?.color || lead?.color || (isTask ? typeOf(types, 'task').color : 'var(--accent)')
+                  const icon = item.routine?.icon || item.task?.icon || kd?.icon || lead?.icon || own?.icon
                   const status = item.event ? eventStatus(item.event, eventKinds, now.getTime()) : null
                   const mark = status ? OUTCOME_MARK[status] : undefined
                   const dragging = preview?.key === item.key
@@ -631,7 +643,7 @@ export function Planner() {
                           </span>
                         )}
                       </span>
-                      {(finePointer || armed === item.key) && !item.preview && (
+                      {(finePointer || armed === item.key) && !item.preview && !item.routine && (
                         <span className="ev-resize" aria-hidden onPointerDown={(e) => beginPointer(e, item, 'resize')} />
                       )}
                     </div>

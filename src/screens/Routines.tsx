@@ -1,15 +1,16 @@
-import { format, parseISO } from 'date-fns'
+import { addDays, differenceInCalendarDays, format, parseISO } from 'date-fns'
 import { useState, type CSSProperties } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
 import { LookFields } from '../components/Appearance'
 import { SpacePicker } from '../components/Spaces'
 import { Empty, Modal } from '../components/ui'
 import { COLORS } from '../lib/palette'
-import { describeCadence, dueAt, periodLabel, routineState, SOURCES, TEMPLATES, type RoutineTemplate } from '../lib/routines'
+import { describeSchedule, periodKey, periodLabel, routineSchedule, routineState, scheduleFromCadence, withSchedule, SOURCES, TEMPLATES, type RoutineTemplate } from '../lib/routines'
 import { uid, useStore } from '../store'
-import type { ReviewSource, Routine, RoutineStep, StepKind } from '../types'
+import type { Repeat, ReviewSource, Routine, RoutineStep, StepKind } from '../types'
+import { occurrenceStarts, shiftRule } from '../lib/repeat'
+import { RepeatPicker } from '../components/Repeat'
 
-const WEEKDAYS = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday']
 export const STEP_KINDS: { v: StepKind; label: string; icon: string; hint: string }[] = [
   { v: 'lastTime', label: 'Last time', icon: '↩︎', hint: 'What the previous session planned, and how it went' },
   { v: 'reflect', label: 'Reflect', icon: '✍️', hint: 'A question to answer in writing' },
@@ -61,7 +62,7 @@ export function Routines() {
                 <span className="result-main">
                   <span className="result-title">{r.name}</span>
                   <span className="muted small">
-                    {describeCadence(r.cadence)} · {r.steps.length} steps{r.calendar ? ' · 🔔 in calendar' : ''}
+                    {describeSchedule(r)} · {r.steps.length} steps{r.calendar ? ' · 🔔 in calendar' : ''}
                   </span>
                 </span>
                 <button className="link-btn small" onClick={() => setEditing(r)}>
@@ -72,10 +73,10 @@ export function Routines() {
                 <span className={'pill st-' + st.state}>
                   {stateLabel[st.state]}
                   {st.state === 'upcoming'
-                    ? ` · ${format(dueAt(r.cadence, st.start), 'EEE MMM d')}`
+                    ? ` · ${format(st.start, 'EEE MMM d')}`
                     : st.state === 'done'
-                      ? ` · next ${format(dueAt(r.cadence, st.next), 'EEE MMM d')}`
-                      : ` · ${periodLabel(r.cadence, st.start)}`}
+                      ? ` · next ${format(st.next, 'EEE MMM d')}`
+                      : ` · ${periodLabel(r, st.start)}`}
                 </span>
                 {done > 0 && (
                   <button className="link-btn small" onClick={() => setHistory(r)}>
@@ -108,8 +109,15 @@ export function Routines() {
 
 function fromTemplate(t: RoutineTemplate | null): Routine {
   const space = useStore.getState().defaultSpace
-  if (!t) return { id: uid(), name: '', icon: '🧭', color: COLORS[0], cadence: { unit: 'week', weekday: 0, time: '19:00' }, steps: [], calendar: true, space }
-  return { id: uid(), name: t.name, icon: t.icon, color: t.color, cadence: { ...t.cadence }, steps: t.steps(), calendar: true, minutes: 30, space }
+  // starts from the next occurrence of the template's cadence
+  const sched = scheduleFromCadence(t?.cadence ?? { unit: 'week', weekday: 0, time: '19:00' })
+  const base: Routine = t
+    ? { id: uid(), name: t.name, icon: t.icon, color: t.color, steps: t.steps(), calendar: true, minutes: 30, space }
+    : { id: uid(), name: '', icon: '🧭', color: COLORS[0], steps: [], calendar: true, space }
+  const from = new Date()
+  from.setHours(0, 0, 0, 0)
+  const first = occurrenceStarts(sched.rule, sched.first, from, addDays(from, 40), 1)[0] ?? sched.first
+  return withSchedule(base, sched.rule, first, sched.time)
 }
 
 function TemplatePicker({ onClose, onPick }: { onClose: () => void; onPick: (t: RoutineTemplate | null) => void }) {
@@ -147,7 +155,10 @@ function RoutineEditor({ initial, onClose }: { initial: Routine; onClose: () => 
   const views = useStore((s) => s.views)
   const exists = useStore((s) => s.routines.some((x) => x.id === initial.id))
   const [r, setR] = useState<Routine>(initial)
-  const c = r.cadence
+  // a routine from before repeat rules: show (and save) it as starting from its latest occurrence
+  const sched0 = routineSchedule(r)
+  const sched = r.first ? sched0 : { ...sched0, first: routineState(r, []).start }
+  const setSchedule = (rule: Repeat, first: Date, time: string) => setR(withSchedule(r, rule, first, time))
   const setStep = (i: number, p: Partial<RoutineStep>) => setR({ ...r, steps: r.steps.map((s, j) => (j === i ? { ...s, ...p } : s)) })
   const move = (i: number, d: number) => {
     const st = [...r.steps]
@@ -214,42 +225,24 @@ function RoutineEditor({ initial, onClose }: { initial: Routine; onClose: () => 
         <LookFields icon={r.icon} color={r.color} onChange={(p) => setR({ ...r, ...(p.icon && { icon: p.icon }), ...(p.color && { color: p.color }) })} />
         <div className="row wrap cadence-row">
           <label>
-            Every
-            <select value={c.unit} onChange={(e) => setR({ ...r, cadence: { ...c, unit: e.target.value as Routine['cadence']['unit'] } })}>
-              <option value="day">day</option>
-              <option value="week">week</option>
-              <option value="month">month</option>
-            </select>
+            Starting
+            <input
+              type="date"
+              value={periodKey(sched.first)}
+              onChange={(e) => {
+                if (!e.target.value) return
+                // the weekday / day of the month moves with the start date
+                const first = parseISO(`${e.target.value}T${sched.time}`)
+                setSchedule(shiftRule(sched.rule, differenceInCalendarDays(first, sched.first), first), first, sched.time)
+              }}
+            />
           </label>
-          {c.unit === 'week' && (
-            <label>
-              On
-              <select value={c.weekday ?? 0} onChange={(e) => setR({ ...r, cadence: { ...c, weekday: Number(e.target.value) } })}>
-                {WEEKDAYS.map((d, i) => (
-                  <option key={d} value={i}>
-                    {d}
-                  </option>
-                ))}
-              </select>
-            </label>
-          )}
-          {c.unit === 'month' && (
-            <label>
-              On day
-              <select value={c.monthDay ?? 1} onChange={(e) => setR({ ...r, cadence: { ...c, monthDay: Number(e.target.value) } })}>
-                {Array.from({ length: 28 }, (_, i) => (
-                  <option key={i} value={i + 1}>
-                    {i + 1}
-                  </option>
-                ))}
-              </select>
-            </label>
-          )}
           <label>
             At
-            <input type="time" value={c.time} onChange={(e) => setR({ ...r, cadence: { ...c, time: e.target.value || '09:00' } })} />
+            <input type="time" value={sched.time} onChange={(e) => setSchedule(sched.rule, sched.first, e.target.value || '09:00')} />
           </label>
         </div>
+        <RepeatPicker required value={sched.rule} first={sched.first} onChange={(rule) => rule && setSchedule(rule, sched.first, sched.time)} />
         <div className="row wrap">
           <SpacePicker value={r.space ?? 'local'} onChange={(space) => setR({ ...r, space })} label="Space (a shared space lets you plan together)" />
           <label className="check">
@@ -358,7 +351,7 @@ function History({ routine, onClose }: { routine: Routine; onClose: () => void }
         {done.map((s) => (
           <li key={s.id}>
             <Link to={`/routines/${routine.id}?period=${s.period}`} onClick={onClose}>
-              {periodLabel(routine.cadence, parseISO(s.period))}
+              {periodLabel(routine, parseISO(s.period))}
             </Link>
             <span className="muted small">
               {' '}

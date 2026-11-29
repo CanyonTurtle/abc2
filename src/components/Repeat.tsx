@@ -4,7 +4,7 @@ import type { Repeat, RepeatEvery } from '../types'
 import { Modal } from './ui'
 
 /** "Doesn't repeat / Every day / … / Custom…", with the custom rule's details when chosen. */
-export function RepeatPicker({ value, first, onChange }: { value: Repeat | undefined; first: Date; onChange: (r: Repeat | undefined) => void }) {
+export function RepeatPicker({ value, first, onChange, required }: { value: Repeat | undefined; first: Date; onChange: (r: Repeat | undefined) => void; /** no "Doesn't repeat" (routines) */ required?: boolean }) {
   const preset = presetOf(value, first)
   const [custom, setCustom] = useState(preset === 'custom')
   const shown: RepeatPreset = custom ? 'custom' : preset
@@ -22,7 +22,7 @@ export function RepeatPicker({ value, first, onChange }: { value: Repeat | undef
             onChange(p === 'custom' ? (value ?? presetRule('custom', first)) : presetRule(p, first))
           }}
         >
-          {presetLabels(first).map((o) => (
+          {presetLabels(first).filter((o) => !(required && o.v === 'none')).map((o) => (
             <option key={o.v} value={o.v}>
               {o.label}
             </option>

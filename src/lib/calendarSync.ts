@@ -227,7 +227,7 @@ export function exportItems(s: Data, now = new Date(), space?: string): ExportIt
   // planning routines: one entry per occurrence, opening the session
   for (const r of s.routines ?? []) {
     if (!r.calendar || (space && spaceOf(r) !== space)) continue
-    for (const start of occurrences(r.cadence, from, to)) {
+    for (const start of occurrences(r, from, to)) {
       const key = format(start, 'yyyy-MM-dd')
       const title = `${r.icon} ${r.name}`
       const link = deepLink(`/routines/${encodeURIComponent(r.id)}`, title)

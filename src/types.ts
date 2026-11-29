@@ -428,7 +428,12 @@ export interface Routine {
   name: string
   icon: string
   color: string
-  cadence: Cadence
+  /** older routines: their schedule before routines used repeat rules (read through routineSchedule) */
+  cadence?: Cadence
+  /** when it happens: the rule (its `time` is the time of day) from the first date on */
+  repeat?: Repeat
+  /** first occurrence (yyyy-MM-dd) */
+  first?: string
   /** put each occurrence in this space's Casebook calendar, as the reminder */
   calendar?: boolean
   /** minutes the calendar entry blocks */
