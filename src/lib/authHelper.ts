@@ -70,16 +70,37 @@ function getDeviceKey(): Promise<CryptoKeyPair> {
 
 export class HelperError extends Error {
   status: number
-  constructor(status: number, code: string) {
+  code: string
+  /** Google's error code, when Google refused */
+  detail?: string
+  constructor(status: number, code: string, detail?: string) {
     super(code)
     this.status = status
+    this.code = code
+    this.detail = detail
   }
+}
+
+/** Why a sign-in through the helper failed, in words (shown when you come back from Google). */
+export function explainSignInError(e: unknown): string {
+  if (e instanceof HelperError) {
+    if (e.code === 'origin') return 'The sign-in helper doesn’t accept requests from this site.'
+    if (e.code === 'not_configured') return 'The sign-in helper is missing its settings (client ID or secret): re-run its deploy.'
+    if (e.code === 'revoked') return 'Google says the sign-in code was already used or has expired. Try signing in again.'
+    if (e.code === 'redirectUri') return 'The sign-in helper doesn’t accept this page as the sign-in address.'
+    if (e.detail === 'invalid_client' || e.detail === 'unauthorized_client')
+      return 'Google rejected the helper’s client ID or secret: check GOOGLE_CLIENT_SECRET (in mvpgc) belongs to the client whose ID the helper was deployed with.'
+    if (e.detail === 'redirect_uri_mismatch') return 'Google rejected the sign-in address: add this page’s address to the client’s Authorized redirect URIs.'
+    return `The sign-in helper couldn’t finish (${e.code}${e.detail ? `: ${e.detail}` : ''}).`
+  }
+  if (e instanceof TypeError) return 'Couldn’t reach the sign-in helper (offline, or blocked by a content blocker?).'
+  return (e as Error)?.message || String(e)
 }
 
 async function post<T>(path: string, body: unknown): Promise<T> {
   const res = await fetch(AUTH_URL + path, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) })
   const j = await res.json().catch(() => ({}))
-  if (!res.ok) throw new HelperError(res.status, (j as { error?: string }).error ?? 'error')
+  if (!res.ok) throw new HelperError(res.status, (j as { error?: string }).error ?? 'error', (j as { detail?: string }).detail)
   return j as T
 }
 

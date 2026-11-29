@@ -61,17 +61,18 @@ export default {
           return json(404, { error: 'not_found' })
       }
     } catch (e) {
-      if (e instanceof HttpError) return json(e.status, { error: e.code })
+      if (e instanceof HttpError) return json(e.status, { error: e.code, ...(e.detail ? { detail: e.detail } : {}) })
       return json(500, { error: 'internal' })
     }
   },
 }
 
 class HttpError extends Error {
-  constructor(status, code) {
+  constructor(status, code, detail) {
     super(code)
     this.status = status
     this.code = code
+    this.detail = detail
   }
 }
 
@@ -126,7 +127,8 @@ async function google(env, params) {
   })
   const t = await res.json().catch(() => ({}))
   // invalid_grant: the grant was revoked or expired; the app falls back to signing in again
-  if (!res.ok) throw new HttpError(t.error === 'invalid_grant' ? 401 : 502, t.error === 'invalid_grant' ? 'revoked' : 'google')
+  // (Google's error code goes back too: it says what's misconfigured, and it's no secret)
+  if (!res.ok) throw new HttpError(t.error === 'invalid_grant' ? 401 : 502, t.error === 'invalid_grant' ? 'revoked' : 'google', String(t.error ?? res.status))
   return t
 }
 

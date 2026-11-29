@@ -12,7 +12,7 @@
  *
  * Scopes: create and manage only the calendars this app creates, plus the account's email for display.
  */
-import { canRenew, exchangeCode, forget, hasHelper, rememberSignIn, renew } from './authHelper'
+import { canRenew, exchangeCode, explainSignInError, forget, hasHelper, rememberSignIn, renew } from './authHelper'
 
 export const SCOPES = [
   'https://www.googleapis.com/auth/calendar.app.created',
@@ -212,7 +212,10 @@ function completeCodeSignIn(q: URLSearchParams): Promise<{ email: string; adding
   sessionStorage.removeItem(REDIRECT_KEY)
   history.replaceState(null, '', location.pathname + (saved?.back ?? '#/'))
   const code = q.get('code')
-  if (!saved || q.get('state') !== saved.state || !code) return Promise.resolve(null)
+  if (q.get('error')) return fail(`Google didn’t sign you in (${q.get('error')}).`)
+  // the sign-in started in another window (e.g. a Home Screen app that opened Google in Safari)
+  if (!saved) return fail('The sign-in came back in a different window from the one that started it. Start it again from the same window (on iPhone: from the Home Screen app, or all in Safari).')
+  if (q.get('state') !== saved.state || !code) return fail('The sign-in reply didn’t match the request. Try again.')
   const adding = saved.adding
   return exchangeCode(code, redirectUri())
     .then(async (t) => {
@@ -220,9 +223,22 @@ function completeCodeSignIn(q: URLSearchParams): Promise<{ email: string; adding
       const email = await emailFor(token.access_token)
       saveToken(email, token)
       rememberSignIn(email, t.blob)
+      if (!t.blob) lastSignInError = 'Signed in, but Google didn’t grant offline access, so this sign-in will still expire in an hour.'
       return { email, adding }
     })
-    .catch(() => null)
+    .catch((e) => fail(explainSignInError(e)))
+}
+
+let lastSignInError = ''
+function fail(msg: string) {
+  lastSignInError = msg
+  return Promise.resolve(null)
+}
+/** Why the last redirect sign-in failed (once), to show the user. */
+export function takeSignInError(): string {
+  const m = lastSignInError
+  lastSignInError = ''
+  return m
 }
 
 /** Renew an expired sign-in without asking (sign-in helper). True when there's a fresh token. */
