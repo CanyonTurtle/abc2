@@ -1,8 +1,9 @@
+import { taskPreviews } from '../lib/repeat'
 import { addDays, endOfMonth, format, isSameDay, isSameMonth, isToday, startOfMonth, startOfWeek } from 'date-fns'
 import { useMemo, useRef, useState, type CSSProperties, type TouchEvent } from 'react'
 import { WEEK_OPTS } from '../lib/goals'
 import { kindOf } from '../lib/outcomes'
-import { DEFAULT_PLANNER_HOURS, linkedIds, lookOf, typeOf, useStore } from '../store'
+import { DEFAULT_PLANNER_HOURS, linkedIds, lookOf, typeOf, useOccurrences, useStore } from '../store'
 
 export type StripMode = 'week' | 'month'
 
@@ -25,7 +26,7 @@ const key = (d: Date) => format(d, 'yyyy-MM-dd')
  * Built for all visible days in one pass.
  */
 function useMinis(days: Date[]): Map<string, DayMini> {
-  const events = useStore((s) => s.events)
+  const events = useOccurrences()
   const entities = useStore((s) => s.entities)
   const links = useStore((s) => s.links)
   const types = useStore((s) => s.types)
@@ -64,6 +65,17 @@ function useMinis(days: Date[]): Map<string, DayMini> {
       const start = new Date(String(t.fields.start))
       const end = new Date(start.getTime() + (Number(t.fields.duration) || 30) * 60000)
       place(start, end, t.color || leadColor(linkedIds(links, t.id)) || typeOf(types, 'task').color)
+    }
+    // later repeats of repeating tasks with a time of day
+    if (days.length) {
+      const from = days[0]
+      const to = addDays(days[days.length - 1], 1)
+      for (const t of entities) {
+        if (t.typeId !== 'task' || !t.repeat || (!t.repeat.time && !t.fields.start)) continue
+        const dur = (t.repeat.duration ?? (Number(t.fields.duration) || 30)) * 60000
+        const color = t.color || leadColor(linkedIds(links, t.id)) || typeOf(types, 'task').color
+        for (const d of taskPreviews(t, from, to)) place(d, new Date(d.getTime() + dur), color)
+      }
     }
     return out
   }, [days, events, entities, links, types, kinds, hours.start, hours.end])

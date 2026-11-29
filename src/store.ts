@@ -1,4 +1,7 @@
+import { addDays, format, parseISO, startOfDay } from 'date-fns'
 import { create } from 'zustand'
+import { useMemo } from 'react'
+import { allOccurrences, countBefore, dateKey, nextOccurrence, occurrenceId, shiftRule, splitOccurrenceId } from './lib/repeat'
 import { persist } from 'zustand/middleware'
 import type {
   CalEvent,
@@ -16,6 +19,7 @@ import type {
   ImportBatch,
   EventKind,
   Tag,
+  Repeat,
   PlanSession,
   Routine,
   Space,
@@ -135,8 +139,14 @@ interface Actions {
   link: (a: string, b: string, space?: string) => void
   unlink: (a: string, b: string) => void
   // events
+  /** save an event; saving an occurrence of a series stores just that occurrence (an exception) */
   upsertEvent: (e: CalEvent) => void
+  /** delete an event; for an occurrence of a series, just that occurrence; for a series, all of it */
   deleteEvent: (id: string) => void
+  /** save changes to an occurrence of a series, for just it or for it and every later one */
+  changeOccurrence: (occ: CalEvent, next: CalEvent, scope: 'this' | 'future') => void
+  /** delete an occurrence, it and every later one, or the whole series */
+  deleteOccurrence: (occ: CalEvent, scope: 'this' | 'future' | 'all') => void
   // goals
   logGoal: (goalId: string, date: string, value: number, note?: string) => void
   deleteGoalLog: (id: string) => void
@@ -296,9 +306,22 @@ export const useStore = create<Store>()(
         const e = get().entities.find((x) => x.id === id)
         if (!e) return
         const done = !e.fields.done
-        get().updateEntity(id, {
-          fields: { ...e.fields, done, completedAt: done ? now() : null },
-        })
+        // a repeating task, ticked off for the first time: the next one takes over the rule
+        const next = done && e.repeat && !e.repeatedTo ? nextRepeatTask(e) : null
+        set((s) => ({
+          entities: [
+            ...s.entities.map((x) =>
+              x.id === id
+                ? { ...x, fields: { ...x.fields, done, completedAt: done ? now() : null }, updatedAt: now(), ...(next ? { repeat: undefined, repeatedTo: next.id } : {}) }
+                : x,
+            ),
+            ...(next ? [next] : []),
+          ],
+          // the next one is linked to the same records
+          links: next
+            ? [...s.links, ...linkedIds(s.links, id).map((other) => ({ id: uid(), a: next.id, b: other, ...(e.space ? { space: e.space } : {}) }))]
+            : s.links,
+        }))
       },
 
       addNote: (entityId, text, space) =>
@@ -316,13 +339,31 @@ export const useStore = create<Store>()(
         }),
       unlink: (a, b) => set((s) => ({ links: s.links.filter((l) => !isPair(l, a, b)) })),
 
-      upsertEvent: (ev) =>
-        set((s) => ({
-          events: s.events.some((x) => x.id === ev.id)
-            ? s.events.map((x) => (x.id === ev.id ? ev : x))
-            : [...s.events, ev],
-        })),
-      deleteEvent: (id) => set((s) => ({ events: s.events.filter((e) => e.id !== id) })),
+      upsertEvent: (ev) => set((s) => ({ events: putEvent(s.events, asStored(ev)) })),
+      deleteEvent: (id) =>
+        set((s) => {
+          const occ = splitOccurrenceId(id)
+          const series = occ && s.events.find((e) => e.id === occ.seriesId && e.repeat)
+          if (occ && series) return { events: skipOccurrence(s.events, series, occ.occurrence) }
+          // a series goes with its exceptions
+          return { events: s.events.filter((e) => e.id !== id && e.seriesId !== id) }
+        }),
+      changeOccurrence: (occ, next, scope) =>
+        set((s) => {
+          const series = s.events.find((e) => e.id === occ.seriesId)
+          if (!series?.repeat || !occ.occurrence) return { events: putEvent(s.events, asStored({ ...next, id: occ.id })) }
+          if (scope === 'this') return { events: putEvent(s.events, asStored({ ...next, id: occ.id, seriesId: series.id, occurrence: occ.occurrence })) }
+          return { events: splitSeries(s.events, series, occ, next) }
+        }),
+      deleteOccurrence: (occ, scope) =>
+        set((s) => {
+          const series = s.events.find((e) => e.id === occ.seriesId)
+          if (!series?.repeat || !occ.occurrence) return { events: s.events.filter((e) => e.id !== occ.id) }
+          if (scope === 'this') return { events: skipOccurrence(s.events, series, occ.occurrence) }
+          if (scope === 'all' || occ.occurrence <= dateKey(new Date(series.start)))
+            return { events: s.events.filter((e) => e.id !== series.id && e.seriesId !== series.id) }
+          return { events: endSeriesBefore(s.events, series, occ.occurrence) }
+        }),
 
       logGoal: (goalId, date, value, note) =>
         set((s) => ({ goalLogs: [...s.goalLogs, { id: uid(), goalId, date, value, note }] })),
@@ -545,6 +586,108 @@ export const useStore = create<Store>()(
 
 function isPair(l: Link, a: string, b: string) {
   return (l.a === a && l.b === b) || (l.a === b && l.b === a)
+}
+
+/* ---------- repeating events and tasks (see src/lib/repeat.ts) ---------- */
+
+/** What gets stored for an event: a series keeps its rule; an occurrence becomes an exception. */
+function asStored(ev: CalEvent): CalEvent {
+  const occ = splitOccurrenceId(ev.id)
+  if (ev.seriesId || occ) return { ...ev, repeat: undefined, seriesId: ev.seriesId ?? occ!.seriesId, occurrence: ev.occurrence ?? occ!.occurrence }
+  return ev
+}
+const putEvent = (events: CalEvent[], ev: CalEvent) =>
+  events.some((x) => x.id === ev.id) ? events.map((x) => (x.id === ev.id ? ev : x)) : [...events, ev]
+
+/** Leave one occurrence out of its series. */
+function skipOccurrence(events: CalEvent[], series: CalEvent, occurrence: string): CalEvent[] {
+  const id = occurrenceId(series.id, occurrence)
+  const cur = events.find((e) => e.id === id)
+  const base = cur ?? { ...series, repeat: undefined, outcome: undefined, outcomeBy: undefined, outcomeNote: undefined }
+  return putEvent(events, { ...base, id, seriesId: series.id, occurrence, skipped: true })
+}
+
+/** End a series just before `occurrence` (dropping that occurrence's and later exceptions). */
+function endSeriesBefore(events: CalEvent[], series: CalEvent, occurrence: string): CalEvent[] {
+  const rule = series.repeat!
+  const first = new Date(series.start)
+  const cut = parseISO(occurrence)
+  const ended: Repeat = rule.count ? { ...rule, count: countBefore(rule, first, cut) } : { ...rule, until: dateKey(addDays(cut, -1)) }
+  return events
+    .filter((e) => !(e.seriesId === series.id && (e.occurrence ?? '') >= occurrence))
+    .map((e) => (e.id === series.id ? { ...e, repeat: ended } : e))
+}
+
+/**
+ * "This and following": the series ends before `occ` and a new series starts there with `next`'s
+ * details. Later exceptions move to the new series (shifted with it when it moved to another day).
+ * From the first occurrence, this is simply an edit of the whole series.
+ */
+function splitSeries(events: CalEvent[], series: CalEvent, occ: CalEvent, next: CalEvent): CalEvent[] {
+  const rule = series.repeat!
+  const occStart = new Date(occ.start)
+  const nextStart = new Date(next.start)
+  const dayShift = Math.round((startOfDay(nextStart).getTime() - startOfDay(occStart).getTime()) / 86400000)
+  // the rule as edited, or the old one carried along with the move
+  const newRule0 = next.repeat ?? shiftRule(rule, dayShift, nextStart)
+  const fromFirst = occ.occurrence! <= dateKey(new Date(series.start))
+  const before = fromFirst ? 0 : countBefore(rule, new Date(series.start), parseISO(occ.occurrence!))
+  const newRule: Repeat = newRule0.count && !next.repeat ? { ...newRule0, count: Math.max(1, newRule0.count - before) } : newRule0
+  const details = {
+    ...next,
+    outcome: undefined,
+    outcomeBy: undefined,
+    outcomeNote: undefined,
+    seriesId: undefined,
+    occurrence: undefined,
+    skipped: undefined,
+    repeat: newRule,
+  }
+  const newId = fromFirst ? series.id : uid()
+  const newSeries: CalEvent = { ...details, id: newId }
+  const rekey = (e: CalEvent): CalEvent => {
+    const date = dateKey(addDays(parseISO(e.occurrence!), dayShift))
+    return { ...e, id: occurrenceId(newId, date), seriesId: newId, occurrence: date }
+  }
+  let out = fromFirst ? events : endSeriesBefore(events, series, occ.occurrence!)
+  const later = events.filter((e) => e.seriesId === series.id && (e.occurrence ?? '') >= occ.occurrence! && e.id !== occ.id)
+  // the occurrence you changed is now the new series' first: its own exception goes
+  out = out.filter((e) => e.id !== occ.id && !(e.seriesId === series.id && (e.occurrence ?? '') >= occ.occurrence!))
+  out = putEvent(out, newSeries)
+  for (const e of later) out = putEvent(out, rekey(e))
+  return out
+}
+
+/** The task that follows a repeating task: same details and links, next date, not done. */
+function nextRepeatTask(t: Entity): Entity | null {
+  const rule = t.repeat!
+  const due = typeof t.fields.due === 'string' && t.fields.due ? parseISO(t.fields.due) : null
+  const start = typeof t.fields.start === 'string' && t.fields.start ? new Date(t.fields.start) : null
+  const anchor = start ?? due ?? startOfDay(new Date())
+  // from its own date; one long overdue jumps to the first date from today on
+  let nextDate = nextOccurrence({ ...rule, until: rule.until, count: undefined }, anchor, anchor)
+  const today = startOfDay(new Date())
+  if (nextDate && nextDate < today) nextDate = nextOccurrence({ ...rule, count: undefined }, anchor, new Date(today.getTime() - 1))
+  if (!nextDate) return null
+  if (rule.count && rule.count <= 1) return null
+  const fields: Record<string, FieldValue> = { ...t.fields, done: false, completedAt: null, due: dateKey(nextDate) }
+  if (start || rule.time) {
+    const [h, m] = (rule.time ?? format(start!, 'HH:mm')).split(':').map(Number)
+    fields.start = new Date(nextDate.getFullYear(), nextDate.getMonth(), nextDate.getDate(), h, m).toISOString()
+    fields.duration = rule.duration ?? t.fields.duration ?? 30
+  }
+  const ts = now()
+  return {
+    ...t,
+    id: uid(),
+    fields,
+    createdAt: ts,
+    updatedAt: ts,
+    repeat: rule.count ? { ...rule, count: rule.count - 1 } : rule,
+    repeatedTo: undefined,
+    batch: undefined,
+    sources: undefined,
+  }
 }
 
 function purgeEntities(s: Data, doomed: Set<string>, extra: Partial<Data> = {}): Partial<Data> {
@@ -816,4 +959,10 @@ export function chipList(s: Pick<Data, 'types' | 'views' | 'chipOrder' | 'hidden
   const byId = new Map(all.map((c) => [c.id, c]))
   const ordered = [...s.chipOrder.filter((id) => byId.has(id)), ...all.map((c) => c.id).filter((id) => !s.chipOrder.includes(id))]
   return ordered.map((id) => ({ ...byId.get(id)!, hidden: id !== 'all' && s.hiddenChips.includes(id) }))
+}
+
+/** Every event as it appears on the calendar (series expanded into occurrences, about a year either side of today). */
+export function useOccurrences(): CalEvent[] {
+  const events = useStore((s) => s.events)
+  return useMemo(() => allOccurrences(events), [events])
 }

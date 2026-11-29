@@ -109,6 +109,10 @@ export interface Entity {
   space?: string
   /** contacts this record was imported from */
   sources?: EntitySource[]
+  /** tasks: repeats; ticking it off creates the next one (which takes this rule over) */
+  repeat?: Repeat
+  /** tasks: the next task created when this one was ticked off */
+  repeatedTo?: string
 }
 
 export interface Note {
@@ -174,6 +178,37 @@ export interface CalEvent {
   outcomeNote?: string
   /** the cancelled/missed event this one makes up for */
   rescheduledFrom?: string
+  /** makes this event a series: start/end are its first occurrence */
+  repeat?: Repeat
+  /**
+   * An exception to a series (one occurrence you changed, marked or deleted). Its id is
+   * `${seriesId}~${occurrence}`, the same id the generated occurrence has.
+   */
+  seriesId?: string
+  /** the occurrence's original date (yyyy-MM-dd), which identifies it within the series */
+  occurrence?: string
+  /** an occurrence that was deleted from its series */
+  skipped?: boolean
+}
+
+export type RepeatEvery = 'day' | 'week' | 'month' | 'year'
+
+/** How an event or task repeats. */
+export interface Repeat {
+  every: RepeatEvery
+  /** every N days/weeks/… (1 = every) */
+  interval: number
+  /** weekly: weekdays, 0 = Sunday … 6 = Saturday (defaults to the first occurrence's day) */
+  days?: number[]
+  /** monthly: day of the month (defaults to the first occurrence's day; 31 = the last day in short months) */
+  monthDay?: number
+  /** last date with an occurrence (yyyy-MM-dd), inclusive */
+  until?: string
+  /** number of occurrences in all */
+  count?: number
+  /** tasks: the series' time of day ('HH:mm') and length, when its tasks go on the timeline */
+  time?: string
+  duration?: number
 }
 
 /** Undirected link between two entities */

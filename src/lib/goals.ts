@@ -1,3 +1,4 @@
+import { allOccurrences } from './repeat'
 import {
   addDays,
   addMonths,
@@ -96,7 +97,7 @@ export function valueInRange(g: Entity, ctx: Ctx, from: Date, to: Date): number 
   }
   if (cfg.source === 'kind') {
     let sum = 0
-    for (const e of ctx.events) {
+    for (const e of allOccurrences(ctx.events)) {
       if (e.kind !== cfg.kindId || !inRange(new Date(e.start)) || !happened(e, ctx.eventKinds ?? [])) continue
       sum += cfg.measure === 'count' ? 1 : Number(e.fields?.[cfg.measure]) || 0
     }
@@ -108,7 +109,7 @@ export function valueInRange(g: Entity, ctx: Ctx, from: Date, to: Date): number 
   }
   if (cfg.source === 'events') {
     const rel = relatedSet(g.id, ctx.links)
-    return ctx.events.filter(
+    return allOccurrences(ctx.events).filter(
       (e) => e.entityIds.some((id) => rel.has(id)) && inRange(new Date(e.start)) && happened(e, ctx.eventKinds ?? []),
     ).length
   }
@@ -148,7 +149,7 @@ export function scheduledInRange(g: Entity, ctx: Ctx, to: Date, now = new Date()
   if (cfg.source !== 'events' && cfg.source !== 'kind') return 0
   const rel = cfg.source === 'events' ? relatedSet(g.id, ctx.links) : null
   let n = 0
-  for (const e of ctx.events) {
+  for (const e of allOccurrences(ctx.events)) {
     const t = new Date(e.start)
     if (t <= now || t > to || e.outcome) continue
     if (rel ? !e.entityIds.some((id) => rel.has(id)) : e.kind !== cfg.kindId) continue

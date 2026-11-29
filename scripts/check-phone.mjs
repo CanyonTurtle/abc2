@@ -1,6 +1,6 @@
 // Replays the phone situations that have broken the app before, in a headless browser:
-// keyboards (Safari and the iPhone Home Screen app), iOS's short viewport, and the Library's
-// select → bulk edit / tag / delete flows. Each check prints ✓ or ✗; exits non-zero on any ✗.
+// keyboards (Safari and the iPhone Home Screen app), iOS's short viewport, the Library's
+// select → bulk edit / tag / delete flows, and repeating events and tasks. Each check prints ✓ or ✗; exits non-zero on any ✗.
 //
 //   npm run check:phone          (builds first, then serves dist/ on a spare port)
 //
@@ -177,6 +177,46 @@ async function main() {
       await p.waitForTimeout(200)
       check('bulk delete removes the selected record', (await p.locator('.result').count()) === total - 1)
       check('Library: no page errors', !p.errors.length, p.errors.join('; '))
+      await p.context().close()
+    }
+
+    // 5. Repeats: a weekly series shows on later weeks, an outcome is one occurrence, ticking a repeating
+    //    task creates the next one, and later repeats of a task show as previews
+    {
+      const p = await page(browser, {})
+      await p.evaluate(() => {
+        const x = JSON.parse(localStorage.getItem('casebook-v1'))
+        const s = new Date()
+        s.setHours(10, 0, 0, 0)
+        x.state.events.push({ id: 'chk-series', title: 'Check series', start: s.toISOString(), end: new Date(s.getTime() + 3600000).toISOString(), entityIds: [], space: 'local', repeat: { every: 'week', interval: 1 } })
+        x.state.entities.push({ id: 'chk-task', typeId: 'task', title: 'Check task', tags: [], createdAt: s.toISOString(), updatedAt: s.toISOString(), space: 'local', fields: { done: false, due: s.toISOString().slice(0, 10), start: s.toISOString(), duration: 30 }, repeat: { every: 'day', interval: 1, time: '10:00', duration: 30 } })
+        localStorage.setItem('casebook-v1', JSON.stringify(x))
+      })
+      await p.reload()
+      const day = (n) => {
+        const d = new Date()
+        d.setDate(d.getDate() + n)
+        return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`
+      }
+      await p.goto(U + '#/?d=' + day(7))
+      await p.waitForTimeout(300)
+      check('repeats: a weekly event shows a week later', (await p.locator('.event', { hasText: 'Check series' }).count()) === 1)
+      check('repeats: a repeating task previews on later days', (await p.locator('.event.preview', { hasText: 'Check task' }).count()) === 1)
+      await p.locator('.event', { hasText: 'Check series' }).click()
+      await p.locator('.outcome-seg button', { hasText: 'Happened' }).click()
+      await p.click('.modal-foot >> text=Save')
+      await p.waitForTimeout(200)
+      let st = await p.evaluate(() => JSON.parse(localStorage.getItem('casebook-v1')).state)
+      const ex = st.events.filter((e) => e.seriesId === 'chk-series')
+      check('repeats: an outcome is stored for that occurrence only', ex.length === 1 && ex[0].outcome === 'happened' && !st.events.find((e) => e.id === 'chk-series').outcome)
+      await p.goto(U + '#/?d=' + day(0))
+      await p.waitForTimeout(300)
+      await p.locator('.event', { hasText: 'Check task' }).locator('.ev-check').click()
+      await p.waitForTimeout(200)
+      st = await p.evaluate(() => JSON.parse(localStorage.getItem('casebook-v1')).state)
+      const tasks = st.entities.filter((e) => e.title === 'Check task')
+      check('repeats: ticking a repeating task creates the next one', tasks.length === 2 && tasks.some((t) => !t.fields.done && t.fields.due === day(1) && t.repeat))
+      check('repeats: no page errors', !p.errors.length, p.errors.join('; '))
       await p.context().close()
     }
 

@@ -1,3 +1,5 @@
+import { allOccurrences, taskPreviews } from '../lib/repeat'
+import { ScopeChoice, type Scope } from '../components/Repeat'
 import {
   addDays,
   differenceInCalendarDays,
@@ -34,7 +36,7 @@ import { useGoalStats } from '../components/GoalWidget'
 import { TaskRow } from '../components/TaskRow'
 import { SpaceBadge } from '../components/Spaces'
 import { Empty } from '../components/ui'
-import { DEFAULT_PLANNER_HOURS, linkedIds, lookOf, typeOf, useStore } from '../store'
+import { DEFAULT_PLANNER_HOURS, linkedIds, lookOf, typeOf, useOccurrences, useStore } from '../store'
 import { eventStatus, kindOf, OUTCOME_LABEL, OUTCOME_MARK } from '../lib/outcomes'
 import { routineState } from '../lib/routines'
 import { upcomingOccasions, yearsLabel } from '../lib/occasions'
@@ -55,6 +57,8 @@ interface Item {
   end: number
   event?: CalEvent
   task?: Entity
+  /** a later repeat of a repeating task, shown ahead of time (opens the task; can't be dragged) */
+  preview?: boolean
 }
 
 interface Placed {
@@ -122,7 +126,7 @@ export function Planner() {
   const dayKey = format(day, 'yyyy-MM-dd')
   const setDay = (d: Date) => setParams({ d: format(d, 'yyyy-MM-dd') }, { replace: true })
 
-  const events = useStore((s) => s.events)
+  const events = useOccurrences()
   const eventKinds = useStore((s) => s.eventKinds)
   const entities = useStore((s) => s.entities)
   const types = useStore((s) => s.types)
@@ -138,7 +142,7 @@ export function Planner() {
   const linkedEvent = params.get('event')
   useEffect(() => {
     if (!linkedEvent) return
-    const ev = useStore.getState().events.find((e) => e.id === linkedEvent)
+    const ev = allOccurrences(useStore.getState().events).find((e) => e.id === linkedEvent)
     if (ev) setEditing(eventTarget(ev))
     const next = new URLSearchParams(params)
     next.delete('event')
@@ -165,6 +169,13 @@ export function Planner() {
       const e = times.end.getTime()
       if (s <= dayEndFull && e >= midnight)
         out.push({ key: 't:' + t.id, kind: 'task', id: t.id, title: t.title, start: s, end: e, task: t })
+    }
+    // later repeats of repeating tasks that have a time of day
+    for (const t of entities) {
+      if (t.typeId !== 'task' || !t.repeat || (!t.repeat.time && !t.fields.start)) continue
+      const dur = (t.repeat.duration ?? (Number(t.fields.duration) || 30)) * 60000
+      for (const d of taskPreviews(t, new Date(midnight), new Date(dayEndFull)))
+        out.push({ key: 'p:' + t.id + d.getTime(), kind: 'task', id: t.id, title: t.title, start: d.getTime(), end: d.getTime() + dur, task: t, preview: true })
     }
     return out
   }, [events, entities, midnight, dayEndFull])
@@ -268,6 +279,11 @@ export function Planner() {
       // after a long-press (moved or not), leave the handle out so it can be resized next
       if (d.pointerType !== 'mouse') setArmed(d.item.key)
       if (commit && (d.start !== d.item.start || d.end !== d.item.end)) {
+        // a repeating event or task: ask before saving (the item stays where it was dropped meanwhile)
+        if (d.item.event?.seriesId || d.item.task?.repeat) {
+          setScopeAsk({ ...d })
+          return
+        }
         if (d.item.event) {
           upsertEvent({ ...d.item.event, start: new Date(d.start).toISOString(), end: new Date(d.end).toISOString() })
         } else if (d.item.task) {
@@ -315,8 +331,28 @@ export function Planner() {
   handlers.current.up = () => endDrag(true)
   handlers.current.cancel = () => endDrag(false)
 
+  const [scopeAsk, setScopeAsk] = useState<Drag | null>(null)
+  const changeOccurrence = useStore((s) => s.changeOccurrence)
+  const applyScoped = (d: Drag, scope: Scope) => {
+    if (d.item.event) {
+      changeOccurrence(d.item.event, { ...d.item.event, start: new Date(d.start).toISOString(), end: new Date(d.end).toISOString() }, scope === 'all' ? 'future' : scope)
+    } else if (d.item.task?.repeat) {
+      const t = d.item.task
+      const rule = t.repeat!
+      const minutes = Math.round((d.end - d.start) / 60000)
+      // the series keeps its own time of day unless the change is for the following ones too
+      const keep = rule.time ? rule : { ...rule, time: format(d.item.start, 'HH:mm'), duration: Math.round((d.item.end - d.item.start) / 60000) }
+      updateEntity(t.id, {
+        fields: { ...t.fields, start: new Date(d.start).toISOString(), duration: minutes },
+        repeat: scope === 'this' ? keep : { ...rule, time: format(d.start, 'HH:mm'), duration: minutes },
+      })
+    }
+    setScopeAsk(null)
+    setPreview(null)
+  }
+
   const beginPointer = (e: ReactPointerEvent, item: Item, mode: Drag['mode']) => {
-    if (e.button !== 0 || dragRef.current) return
+    if (e.button !== 0 || dragRef.current || item.preview) return
     if ((e.target as HTMLElement).closest('.ev-check')) return
     const d: Drag = {
       item,
@@ -529,7 +565,7 @@ export function Planner() {
                       data-key={item.key}
                       role="button"
                       tabIndex={0}
-                      aria-label={`${isTask ? 'Task' : 'Event'}: ${item.title}, ${format(item.start, 'h:mm a')}`}
+                      aria-label={`${item.preview ? 'Upcoming repeat of task' : isTask ? 'Task' : 'Event'}: ${item.title}, ${format(item.start, 'h:mm a')}`}
                       className={
                         'event' +
                         (isTask ? ' task' : '') +
@@ -537,7 +573,8 @@ export function Planner() {
                         (height < 40 ? ' short' : '') +
                         (status ? ' st-' + status : '') +
                         (dragging ? ' dragging ' + preview!.mode : '') +
-                        (armed === item.key ? ' armed' : '')
+                        (armed === item.key ? ' armed' : '') +
+                        (item.preview ? ' preview' : '')
                       }
                       style={{
                         top,
@@ -554,7 +591,7 @@ export function Planner() {
                       }}
                       onKeyDown={(e) => e.key === 'Enter' && openItem(item)}
                     >
-                      {isTask && (
+                      {isTask && !item.preview && (
                         <input
                           type="checkbox"
                           className="ev-check"
@@ -568,6 +605,11 @@ export function Planner() {
                         <span className="ev-title">
                           {icon && <span className="ev-icon">{icon}</span>}
                           {item.title}
+                          {(ev?.seriesId || item.task?.repeat) && (
+                            <span className="ev-repeat" title="Repeats" aria-label="repeats">
+                              ↻
+                            </span>
+                          )}
                           {mark && (ev?.outcome || status === 'awaiting') && (
                             <span className="ev-mark" title={OUTCOME_LABEL[status!]}>
                               {mark}
@@ -589,7 +631,7 @@ export function Planner() {
                           </span>
                         )}
                       </span>
-                      {(finePointer || armed === item.key) && (
+                      {(finePointer || armed === item.key) && !item.preview && (
                         <span className="ev-resize" aria-hidden onPointerDown={(e) => beginPointer(e, item, 'resize')} />
                       )}
                     </div>
@@ -619,6 +661,15 @@ export function Planner() {
       </div>
 
       {editing && <PlanItemEditor target={editing} onClose={() => setEditing(null)} />}
+      {scopeAsk && (
+        <ScopeChoice
+          title={scopeAsk.item.task ? 'Move repeating task' : 'Move repeating event'}
+          noun={scopeAsk.item.task ? 'task' : 'event'}
+          verb={scopeAsk.mode === 'resize' ? 'Resize' : 'Move'}
+          onPick={(scope) => applyScoped(scopeAsk, scope)}
+          onCancel={() => (setScopeAsk(null), setPreview(null))}
+        />
+      )}
       {slotMenu && (
         <SlotMenu
           at={slotMenu}
@@ -704,7 +755,7 @@ function SlotMenu({ at, onClose, onPick }: { at: { start: Date; x: number; y: nu
 
 /** Past events whose kind needs an answer: one tap each. */
 function DidItHappen({ now, onOpen }: { now: Date; onOpen: (ev: CalEvent) => void }) {
-  const events = useStore((s) => s.events)
+  const events = useOccurrences()
   const kinds = useStore((s) => s.eventKinds)
   const upsertEvent = useStore((s) => s.upsertEvent)
   const since = addDays(now, -14).getTime()
@@ -776,6 +827,11 @@ function DayTasks({
         String(a.fields.due ?? '').localeCompare(String(b.fields.due ?? '')),
     )
 
+  // later repeats of repeating tasks that fall on this day (previews; they open the current task)
+  const previews = entities.filter(
+    (t) => t.typeId === 'task' && t.repeat && !t.fields.done && taskPreviews(t, startOfDay(day), endOfDay(day)).length > 0,
+  )
+
   return (
     <section className="card">
       <h3>
@@ -795,8 +851,13 @@ function DayTasks({
       {tasks.length ? (
         tasks.map((t) => <TaskRow key={t.id} task={t} onSchedule={onSchedule} onOpen={onOpen} />)
       ) : (
-        <Empty>Nothing due. 🌤</Empty>
+        !previews.length && <Empty>Nothing due. 🌤</Empty>
       )}
+      {previews.map((t) => (
+        <button key={'p' + t.id} className="task-preview" onClick={() => onOpen(t)} title="Opens the current task; this one is created when it's ticked off">
+          <span aria-hidden>↻</span> {t.title} <span className="muted small">repeats</span>
+        </button>
+      ))}
     </section>
   )
 }

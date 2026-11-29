@@ -1,3 +1,4 @@
+import { allOccurrences } from './repeat'
 import { addDays, format, startOfDay } from 'date-fns'
 import { create } from 'zustand'
 import { COLORS } from './palette'
@@ -136,7 +137,7 @@ function inSpace(s: Data, calUid: string, spaceId: string) {
   const id = rest.replace(/@casebook$/, '')
   const r =
     kind === 'event'
-      ? s.events.find((e) => e.id === id)
+      ? allOccurrences(s.events).find((e) => e.id === id)
       : kind === 'routine'
         ? s.routines.find((x) => x.id === id.split('~')[0])
         : kind === 'occasion'

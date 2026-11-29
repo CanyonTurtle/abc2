@@ -4031,3 +4031,80 @@ body:has(.bulk-bar) .sync-fab {
   width: 36px;
   padding: 4px 0;
 }
+
+/* ---------- repeating events & tasks ---------- */
+.ev-repeat {
+  margin-left: 4px;
+  font-weight: 400;
+  opacity: 0.6;
+}
+/* a later repeat of a repeating task: a faint outline of what's coming */
+.event.preview {
+  background: transparent;
+  border: 1px dashed color-mix(in srgb, var(--c) 55%, transparent);
+  border-left: 3px dashed color-mix(in srgb, var(--c) 55%, transparent);
+  opacity: 0.6;
+  cursor: pointer;
+}
+.task-preview {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  width: 100%;
+  padding: 8px 10px;
+  margin-top: 4px;
+  border: 1px dashed var(--border);
+  border-radius: 10px;
+  background: none;
+  color: var(--muted);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.repeat-picker {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.repeat-custom {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 10px;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  background: var(--bg);
+}
+.repeat-every input[type='number'],
+.repeat-ends input[type='number'] {
+  width: 70px;
+}
+.repeat-every select,
+.repeat-ends select {
+  width: auto;
+}
+.weekday-pick {
+  display: flex;
+  gap: 4px;
+}
+.weekday-pick .wd {
+  flex: 1;
+  min-width: 0;
+  padding: 6px 0;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--surface);
+  color: var(--text);
+  font: inherit;
+  font-size: 0.85rem;
+  cursor: pointer;
+}
+.weekday-pick .wd.sel {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: #fff;
+  font-weight: 600;
+}
+.repeat-summary {
+  margin-top: -2px;
+}

@@ -1,3 +1,4 @@
+import { allOccurrences } from './repeat'
 import { addDays, format, parseISO, startOfDay } from 'date-fns'
 import { linkedIds, lookOf, spaceOf, type Data } from '../store'
 import type { CalEvent, Entity, EventKind, Tag } from '../types'
@@ -102,7 +103,7 @@ export function exportItems(s: Data, now = new Date(), space?: string): ExportIt
       kind,
     })
 
-  for (const ev of s.events as CalEvent[]) {
+  for (const ev of allOccurrences(s.events)) {
     if (space && spaceOf(ev) !== space) continue
     const start = new Date(ev.start)
     const end = new Date(ev.end)
@@ -268,7 +269,7 @@ export function diffExport(s: Data, now = new Date()): ExportDiff {
 export function stillExists(s: Data, uid: string) {
   const [kind, rest] = uid.split(/-(.+)/)
   const id = rest.replace(/@casebook$/, '')
-  if (kind === 'event') return s.events.some((e) => e.id === id)
+  if (kind === 'event') return allOccurrences(s.events).some((e) => e.id === id)
   if (kind === 'routine') return s.routines.some((r) => r.id === id.split('~')[0] && r.calendar)
   if (kind === 'occasion') {
     // entity~label~MM-DD~year: still there if that date is still on the record

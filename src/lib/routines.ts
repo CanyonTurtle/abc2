@@ -1,3 +1,4 @@
+import { allOccurrences } from './repeat'
 import { addDays, addMonths, differenceInCalendarDays, format, parseISO, startOfDay } from 'date-fns'
 import type { Data } from '../store'
 import type { CalEvent, Cadence, Entity, PlanSession, ReviewSource, Routine, RoutineStep } from '../types'
@@ -147,14 +148,14 @@ export function reviewItems(src: ReviewSource, s: Data, now = new Date()): Revie
     }
     case 'awaiting': {
       const since = addDays(today, -30).getTime()
-      return s.events
+      return allOccurrences(s.events)
         .filter((e) => Date.parse(e.start) >= since && eventStatus(e, s.eventKinds ?? [], now.getTime()) === 'awaiting')
         .sort((a, b) => a.start.localeCompare(b.start))
         .map((e) => ({ id: e.id, label: e.title, sub: format(new Date(e.start), 'EEE MMM d, h:mm a'), event: e }))
     }
     case 'upcoming': {
       const to = addDays(today, src.days + 1).getTime()
-      return s.events
+      return allOccurrences(s.events)
         .filter((e) => Date.parse(e.start) >= now.getTime() && Date.parse(e.start) < to && !e.outcome)
         .sort((a, b) => a.start.localeCompare(b.start))
         .map((e) => ({ id: e.id, label: e.title, sub: format(new Date(e.start), e.allDay ? 'EEE MMM d' : 'EEE MMM d, h:mm a'), event: e }))

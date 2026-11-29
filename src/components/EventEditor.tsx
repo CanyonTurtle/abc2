@@ -2,7 +2,9 @@ import { addDays, format } from 'date-fns'
 import { useState, type CSSProperties } from 'react'
 import { Link } from 'react-router-dom'
 import { linkedIds, uid, useStore } from '../store'
-import type { CalEvent, Entity, EventOutcome } from '../types'
+import type { CalEvent, Entity, EventOutcome, Repeat } from '../types'
+import { allOccurrences, dateKey, occurrenceId } from '../lib/repeat'
+import { RepeatPicker, ScopeChoice, type Scope } from './Repeat'
 import { kindOf } from '../lib/outcomes'
 import { ReminderPicker } from './Reminders'
 import { SpacePicker } from './Spaces'
@@ -69,7 +71,9 @@ export function PlanItemEditor({ target, onClose }: { target: EditTarget; onClos
 
 function ItemEditor({ target, onClose, onSwitch }: { target: EditTarget; onClose: () => void; onSwitch: (t: EditTarget) => void }) {
   const store = useStore()
-  const existingEvent = target.kind === 'event' && target.id ? store.events.find((e) => e.id === target.id) : undefined
+  // an event, or one occurrence of a series (its id is `${seriesId}~${date}`)
+  const existingEvent = target.kind === 'event' && target.id ? allOccurrences(store.events).find((e) => e.id === target.id) : undefined
+  const series = existingEvent?.seriesId ? store.events.find((e) => e.id === existingEvent.seriesId && e.repeat) : undefined
   const existingTask = target.kind === 'task' && target.id ? store.entities.find((e) => e.id === target.id) : undefined
   const isNew = !existingEvent && !existingTask
 
@@ -106,6 +110,10 @@ function ItemEditor({ target, onClose, onSwitch }: { target: EditTarget; onClose
   const [entityIds, setEntityIds] = useState<string[]>(initialLinks)
   const [reminders, setReminders] = useState<number[] | undefined>(existingEvent ? existingEvent.reminders : existingTask?.reminders)
   const [space, setSpace] = useState(existingEvent?.space ?? existingTask?.space ?? store.defaultSpace)
+  const initialRule = series?.repeat ?? existingEvent?.repeat ?? existingTask?.repeat
+  const [repeat, setRepeat] = useState<Repeat | undefined>(initialRule)
+  // a question to answer before saving or deleting an occurrence of a series
+  const [ask, setAsk] = useState<{ kind: 'save' | 'delete'; ev?: CalEvent } | null>(null)
 
   const save = (): CalEvent | null => {
     const start = combine(date, allDay ? '00:00' : startT)
@@ -137,8 +145,24 @@ function ItemEditor({ target, onClose, onSwitch }: { target: EditTarget; onClose
         outcomeBy: outcome === 'cancelled' && outcomeBy ? outcomeBy : undefined,
         outcomeNote: outcome === 'cancelled' || outcome === 'missed' ? outcomeNote.trim() || undefined : undefined,
         rescheduledFrom: existingEvent?.rescheduledFrom ?? target.rescheduledFrom,
+        repeat: series ? undefined : repeat,
       }
-      store.upsertEvent(ev)
+      if (series && existingEvent) {
+        // an occurrence: an outcome is always just this one; other changes ask
+        if (sameRule(repeat, series.repeat) && !detailsChanged(existingEvent, ev)) store.upsertEvent(ev)
+        else if (!sameRule(repeat, series.repeat)) commitOccurrence(ev, 'future')
+        else {
+          setAsk({ kind: 'save', ev })
+          return null
+        }
+        return ev
+      }
+      if (ev.repeat && ev.outcome) {
+        // becoming a series: the outcome stays with this (first) occurrence
+        const { outcome, outcomeBy, outcomeNote } = ev
+        store.upsertEvent({ ...ev, outcome: undefined, outcomeBy: undefined, outcomeNote: undefined })
+        store.upsertEvent({ ...ev, id: occurrenceId(ev.id, dateKey(start)), repeat: undefined, seriesId: ev.id, occurrence: dateKey(start), outcome, outcomeBy, outcomeNote })
+      } else store.upsertEvent(ev)
       return ev
     } else {
       const timeFields = noTime
@@ -152,18 +176,20 @@ function ItemEditor({ target, onClose, onSwitch }: { target: EditTarget; onClose
           title: t,
           reminders,
           space,
+          repeat: taskRule(),
           fields: {
             ...existingTask.fields,
             ...timeFields,
             due: date,
             priority,
-            done,
-            completedAt: done ? (becameDone ? new Date().toISOString() : existingTask.fields.completedAt) : null,
+            done: existingTask.fields.done,
           },
         })
+        // ticking it off here works like the checkbox (a repeating task makes its next one)
+        if (becameDone || (!done && existingTask.fields.done)) store.toggleTask(taskId)
       } else {
         taskId = store.createEntity('task', t, { done: false, due: date, priority, ...timeFields }, { space }).id
-        if (reminders !== undefined) store.updateEntity(taskId, { reminders })
+        if (reminders !== undefined || repeat) store.updateEntity(taskId, { reminders, repeat: taskRule() })
       }
       // sync links to match the chips
       const before = new Set(initialLinks)
@@ -172,8 +198,27 @@ function ItemEditor({ target, onClose, onSwitch }: { target: EditTarget; onClose
     }
     return null
   }
+  /** A repeating task remembers its time of day, so the next ones keep it. */
+  function taskRule(): Repeat | undefined {
+    if (!repeat) return undefined
+    if (noTime) return { ...repeat, time: undefined, duration: undefined }
+    const start = combine(date, startT)
+    let end = combine(date, endT)
+    if (end <= start) end = new Date(start.getTime() + 30 * 60000)
+    return { ...repeat, time: startT, duration: Math.round((end.getTime() - start.getTime()) / 60000) }
+  }
+  function commitOccurrence(ev: CalEvent, scope: Scope) {
+    if (!existingEvent) return
+    if (scope === 'future' && !repeat) {
+      // repeat turned off from here: the series ends before this one, which stays as a single event
+      store.deleteOccurrence(existingEvent, 'future')
+      store.upsertEvent({ ...ev, id: uid(), seriesId: undefined, occurrence: undefined, repeat: undefined })
+      return
+    }
+    store.changeOccurrence(existingEvent, scope === 'future' ? { ...ev, repeat } : ev, scope === 'all' ? 'future' : scope)
+  }
   const saveAndClose = () => {
-    save()
+    if (save() === null && ask === null && kind === 'event' && series) return // waiting for an answer
     onClose()
   }
   /** Save this one, then open a follow-up a week later with the same people, kind and details. */
@@ -195,11 +240,28 @@ function ItemEditor({ target, onClose, onSwitch }: { target: EditTarget; onClose
   }
 
   const remove = () => {
+    if (series) return setAsk({ kind: 'delete' })
     if (!confirm(`Delete this ${kind}?`)) return
     if (existingEvent) store.deleteEvent(existingEvent.id)
     if (existingTask) store.deleteEntity(existingTask.id)
     onClose()
   }
+
+  const scopeDialog = ask && existingEvent && (
+    <ScopeChoice
+      title={ask.kind === 'delete' ? 'Delete repeating event' : 'Change repeating event'}
+      verb={ask.kind === 'delete' ? 'Delete' : 'Change'}
+      all={ask.kind === 'delete'}
+      danger={ask.kind === 'delete'}
+      onCancel={() => setAsk(null)}
+      onPick={(scope) => {
+        if (ask.kind === 'delete') store.deleteOccurrence(existingEvent, scope)
+        else commitOccurrence(ask.ev!, scope)
+        setAsk(null)
+        onClose()
+      }}
+    />
+  )
 
   const linked = entityIds.map((id) => store.entities.find((e) => e.id === id)).filter((e): e is Entity => !!e)
   const showTimes = kind === 'event' ? !allDay : !noTime
@@ -310,6 +372,9 @@ function ItemEditor({ target, onClose, onSwitch }: { target: EditTarget; onClose
             </label>
           )}
         </div>
+        {!(kind === 'task' && existingTask?.fields.done) && (
+          <RepeatPicker value={repeat} first={combine(date, startT)} onChange={setRepeat} />
+        )}
         {kind === 'event' && kindDef && kindDef.fields.length > 0 && (
           <div className="kind-fields">
             {kindDef.fields.map((f) => (
@@ -395,6 +460,16 @@ function ItemEditor({ target, onClose, onSwitch }: { target: EditTarget; onClose
         </div>
         <button type="submit" hidden />
       </form>
+      {scopeDialog}
     </Modal>
   )
+}
+
+const sameRule = (a?: Repeat, b?: Repeat) => JSON.stringify(a ?? null) === JSON.stringify(b ?? null)
+
+/** Did anything besides the outcome change? */
+function detailsChanged(a: CalEvent, b: CalEvent) {
+  const keys: (keyof CalEvent)[] = ['title', 'start', 'end', 'allDay', 'location', 'description', 'entityIds', 'reminders', 'space', 'kind', 'fields']
+  const norm = (v: unknown) => JSON.stringify(v ?? null) || 'null'
+  return keys.some((k) => norm(a[k] || undefined) !== norm(b[k] || undefined))
 }

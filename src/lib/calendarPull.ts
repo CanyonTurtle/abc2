@@ -1,3 +1,4 @@
+import { allOccurrences } from './repeat'
 import { addDays, format, parseISO } from 'date-fns'
 import { spaceOf, useStore } from '../store'
 import type { CalEvent, Entity, Space } from '../types'
@@ -209,7 +210,7 @@ function applyEntry(spaceId: string, uid: string, g: GEvent): Outcome {
   const s = useStore.getState()
   const [kind, rest] = uid.split(/-(.+)/)
   const id = (rest ?? '').replace(/@casebook$/, '')
-  const ev = kind === 'event' ? s.events.find((e) => e.id === id) : undefined
+  const ev = kind === 'event' ? allOccurrences(s.events).find((e) => e.id === id) : undefined
   const task = kind === 'task' ? s.entities.find((e) => e.id === id && e.typeId === 'task') : undefined
   const rec = ev ?? task
   // deleted, or moved to another space: Casebook already handles those entries itself

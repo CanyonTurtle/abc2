@@ -8,7 +8,7 @@ import { SpaceBadge, SpacePicker } from '../components/Spaces'
 import { GoalWidget } from '../components/GoalWidget'
 import { TaskRow } from '../components/TaskRow'
 import { DateButton, Empty, EntityChip, EntityPicker, FieldDisplay, FieldInput, TypeBadge } from '../components/ui'
-import { linkedIds, lookOf, spaceOf, typeOf, useStore } from '../store'
+import { linkedIds, lookOf, spaceOf, typeOf, useOccurrences, useStore } from '../store'
 import type { CalEvent, Entity, FieldDef, FieldValue, Tag } from '../types'
 import { ReachButtons } from '../components/ListField'
 import { fieldText, isBlankValue } from '../lib/fields'
@@ -299,14 +299,15 @@ function LinkedTasks({ entity }: { entity: Entity }) {
 }
 
 function Timeline({ entity }: { entity: Entity }) {
-  const events = useStore((s) => s.events)
+  const events = useOccurrences()
   const kinds = useStore((s) => s.eventKinds)
   const tags = useStore((s) => s.tags)
   const [editing, setEditing] = useState<EditTarget | null>(null)
   const mine = events
     .filter((e) => e.entityIds.includes(entity.id))
     .sort((a, b) => b.start.localeCompare(a.start))
-  const upcoming = mine.filter((e) => isFuture(new Date(e.end))).reverse()
+  // a repeating event would fill the list: the next few are enough
+  const upcoming = mine.filter((e) => isFuture(new Date(e.end))).reverse().slice(0, 8)
   const past = mine.filter((e) => !isFuture(new Date(e.end)))
   const summary = outcomeSummary(past, kinds)
   const lastHappened = past.find((e) => eventStatus(e, kinds) === 'happened')

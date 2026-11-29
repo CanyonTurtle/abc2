@@ -1,3 +1,4 @@
+import { allOccurrences } from './repeat'
 import { asTagIds, fieldText, isBlankValue, normPhone } from './fields'
 import { eventStatus } from './outcomes'
 import { addYears, differenceInCalendarDays, parseISO, setYear, startOfDay } from 'date-fns'
@@ -43,7 +44,7 @@ export function buildCtx(s: { types: EntityType[]; links: Link[]; notes: Note[];
   for (const n of s.notes) notesBy.set(n.entityId, [...(notesBy.get(n.entityId) ?? []), n.text])
   const lastContact = new Map<string, number>()
   const nextEvent = new Map<string, number>()
-  for (const ev of s.events) {
+  for (const ev of allOccurrences(s.events)) {
     const t = new Date(ev.start).getTime()
     // "last contact" only counts what actually happened
     const st = eventStatus(ev, s.eventKinds ?? [], now)

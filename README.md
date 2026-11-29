@@ -47,6 +47,18 @@ linked records, linked tasks, and a timeline of every past/upcoming calendar eve
   show the outcome, and adding or removing them there records it in Casebook.
 - **Saved views** — a named filter (types + conditions matched all/any + linked-to + sort) with an emoji and color. The chip bar order and hidden chips are saved too.
 - **Notes** — timestamped, pinnable notes on any entity. Each day can also have a "plan for the day" note.
+- **Repeating events** — an event with a `repeat` rule (every N days/weeks/months/years; weekdays; ends never, on a
+  date or after N times) is a *series*: one record whose start/end are the first occurrence. Occurrences are
+  generated, never stored, with the id `seriesId~yyyy-MM-dd` (the original date), about a year either side of today.
+  Changing one occurrence (an outcome, a move, an edit, a delete) stores an *exception*: a separate record with that
+  same id, so two devices marking different occurrences never overwrite each other. An outcome always applies to one
+  occurrence; moving, resizing or editing one asks *this event* / *this and following* (which splits the series);
+  deleting also offers *all events*. In Google Calendar each occurrence in the sync window is its own event; marking,
+  moving or deleting one there changes just that occurrence. See `src/lib/repeat.ts`.
+- **Repeating tasks** — a task with a `repeat` rule: ticking it off creates the next one (next date, same details and
+  links) and hands the rule over; a long-overdue one jumps to the next date from today. Later repeats show ahead of
+  time as faint previews on the planner (they open the current task). Moving a repeating task's time slot asks
+  whether the following ones take the new time too.
 - **Tasks on the calendar** — a task can carry a time slot (`start` + `duration`), which puts it on the day timeline next to events; without one it's an "any time" task for its due day.
 - **Goals** measure progress per day / week / month / total from one of:
   - *manual check-ins* (e.g. miles run),

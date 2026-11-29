@@ -1,3 +1,4 @@
+import { allOccurrences } from '../lib/repeat'
 import { addDays, format, parseISO } from 'date-fns'
 import { useEffect, useMemo, useRef, useState, type CSSProperties } from 'react'
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom'
@@ -320,7 +321,7 @@ function ItemActions({
   const toggleTask = useStore((s) => s.toggleTask)
   const deleteEntity = useStore((s) => s.deleteEntity)
   const kinds = useStore((s) => s.eventKinds)
-  const live = useStore((s) => (item.event ? s.events.find((e) => e.id === item.event!.id) : undefined))
+  const live = useStore((s) => (item.event ? allOccurrences(s.events).find((e) => e.id === item.event!.id) : undefined))
   const task = useStore((s) => (item.task ? s.entities.find((e) => e.id === item.task!.id) : undefined))
 
   if (item.event && live) {
@@ -498,7 +499,7 @@ function Planned({ ids }: { ids: string[] }) {
     .map((id) => {
       const t = s.entities.find((e) => e.id === id)
       if (t) return { id, label: t.title, state: t.fields.done ? '✅ done' : 'open', ok: !!t.fields.done, icon: '📋', to: `/entities/${id}` }
-      const e = s.events.find((x) => x.id === id)
+      const e = allOccurrences(s.events).find((x) => x.id === id)
       if (e) {
         const st = eventStatus(e, s.eventKinds)
         return {
