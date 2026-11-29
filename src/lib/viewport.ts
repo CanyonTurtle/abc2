@@ -1,22 +1,37 @@
 /**
  * Track the screen area the app can use and expose it to CSS.
  *
- *   --app-h      full height of the app (see the iOS note below)
+ *   --app-h      full height of the app (see "short viewport" below)
  *   --gap        how much shorter than that iOS claims the viewport is (0 normally)
  *   --vv-top     offset of the visible area from the top of the layout viewport
- *   --vv-height  height of the visible area (above the keyboard when it's open)
+ *   --vv-height  height of the visible area (above the keyboard while it's open)
  *   --kb         height of the keyboard (0 when closed)
  *   html.kb-open        a keyboard is showing
  *   html.ios-standalone running as a Home Screen app on iPhone/iPad
  *
- * The keyboard: on iOS (and Android Chrome with interactive-widget=resizes-visual) it shrinks only
- * the visual viewport, so `position: fixed; bottom: 0` would end up hidden behind it.
+ * Sheets (.modal-backdrop) cover exactly --vv-top … --vv-top + --vv-height, so they always end above
+ * the keyboard. `npm run check:phone` replays each behaviour below; run it after touching this file.
  *
- * iOS 26 Home Screen apps: with viewport-fit=cover and the translucent status bar, WebKit often
- * reports the viewport one status-bar height too short (100dvh, innerHeight and visualViewport all
- * agree on the wrong number), sometimes correcting itself later. That left a strip below the tab
- * bar and made the layout flutter. There, the real height comes from the screen itself (portrait or
- * landscape), and everything that spans the screen is sized from --app-h.
+ * What browsers do (when one surprises us, the readout in Settings → About shows its numbers):
+ *
+ * 1. Safari, and Android Chrome with interactive-widget=resizes-visual: the keyboard shrinks only
+ *    the visual viewport. innerHeight stays; visualViewport.height drops by the keyboard, and
+ *    offsetTop may move if the browser pans to the field. Keyboard = innerHeight − vv.height − vv.offsetTop.
+ *
+ * 2. iOS 26 Home Screen app, short viewport: with viewport-fit=cover and the translucent status bar,
+ *    WebKit often reports the viewport one status-bar height too short (100dvh, innerHeight and
+ *    visualViewport all agree on the wrong number), sometimes correcting itself later. That left a
+ *    strip below the tab bar and made the layout flutter. So there the height comes from the screen
+ *    itself (portrait or landscape) and everything that spans the screen is sized from --app-h.
+ *
+ * 3. iOS 26 Home Screen app, keyboard (seen with the readout on an iPhone 17 Pro Max, Nov 2026):
+ *    nothing reports the keyboard.
+ *    innerHeight and vv.height stay at full height; iOS only slides the page up (vv.offsetTop, e.g.
+ *    330) so the focused field clears the keyboard. While a text field is focused we assume a
+ *    typical iPhone keyboard plus the ˄ ˅ ✓ bar above it (44% of the screen in portrait, 60% in
+ *    landscape). The visible height is then screen − keyboard; the slide is already covered by
+ *    --vv-top, so don't subtract it again (that squashed sheets to a sliver once).
+ *    A keyboard measured as in (1) always wins over the assumption.
  */
 export const DEBUG_KEY = 'casebook-vpdebug'
 
@@ -61,20 +76,14 @@ export function initViewport() {
       }
       const vvH = vv ? vv.height : reported
       const vvTop = vv ? vv.offsetTop : 0
+      // (1) a measured keyboard
       let kb = Math.max(0, reported - vvH - vvTop)
-      // A Home Screen app sizes itself from the screen, so a keyboard that shrinks the whole page
-      // (rather than only the visible area) must be measured against the screen too. Only while
-      // typing, so iOS's short-viewport bug (a status bar's worth) is never taken for a keyboard.
-      if (iosStandalone && typing()) kb = Math.max(kb, appH - vvH - vvTop)
       let kbOpen = kb > (iosStandalone ? 150 : 80)
       let visible = kbOpen ? vvH : appH
       let how = kbOpen ? 'measured' : 'none'
-      // Some iOS versions don't report the keyboard to a Home Screen app at all (nothing resizes).
-      // On iPhone, while typing, assume a typical keyboard rather than hide half the sheet behind it.
+      // (3) the Home Screen app on iPhone reports no keyboard: assume one while typing
       if (!kbOpen && iosStandalone && iPhone && typing()) {
         const landscape = window.innerWidth > window.innerHeight
-        // (keyboard plus the ˄ ˅ ✓ bar iOS puts above it; iOS slides the page up by vv.offsetTop
-        // to reveal the field, which --vv-top follows, so the visible height is just screen − keyboard)
         kb = Math.round(appH * (landscape ? 0.6 : 0.44))
         visible = appH - kb
         kbOpen = true

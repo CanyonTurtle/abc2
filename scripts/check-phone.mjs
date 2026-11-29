@@ -1,0 +1,194 @@
+// Replays the phone situations that have broken the app before, in a headless browser:
+// keyboards (Safari and the iPhone Home Screen app), iOS's short viewport, and the Library's
+// select → bulk edit / tag / delete flows. Each check prints ✓ or ✗; exits non-zero on any ✗.
+//
+//   npm run check:phone          (builds first, then serves dist/ on a spare port)
+//
+// iOS is simulated: navigator.standalone, the screen size and visualViewport are faked to match what
+// real devices reported (see the notes at the top of src/lib/viewport.ts). When a device does
+// something new, add it here as a scenario before fixing it.
+import { spawn } from 'node:child_process'
+import { chromium, devices } from 'playwright'
+
+const PORT = 4191
+const U = `http://localhost:${PORT}/`
+const iPhone = devices['iPhone 13']
+let failed = 0
+const check = (name, ok, detail = '') => {
+  if (!ok) failed++
+  console.log(`${ok ? '✓' : '✗'} ${name}${detail ? `  (${detail})` : ''}`)
+}
+
+/** Fake an iPhone Home Screen app with this screen size. (Init scripts are sent as source, so values
+ * travel as an argument, not a closure.) */
+const homeScreen = (w, h) => [
+  ([w, h]) => {
+    Object.defineProperty(navigator, 'standalone', { get: () => true })
+    Object.defineProperty(screen, 'width', { get: () => w })
+    Object.defineProperty(screen, 'height', { get: () => h })
+  },
+  [w, h],
+]
+const fakeViewport = () => {
+  const vv = new EventTarget()
+  let kb = 0
+  let pan = 0
+  Object.defineProperty(vv, 'height', { get: () => innerHeight - kb })
+  Object.defineProperty(vv, 'width', { get: () => innerWidth })
+  Object.defineProperty(vv, 'offsetTop', { get: () => pan })
+  Object.defineProperty(window, 'visualViewport', { value: vv, configurable: true })
+  // a keyboard that shrinks the visual viewport (Safari), or iOS sliding the page (Home Screen app)
+  window.__kb = (h) => ((kb = h), vv.dispatchEvent(new Event('resize')))
+  window.__pan = (y) => ((pan = y), vv.dispatchEvent(new Event('scroll')))
+}
+
+async function page(browser, ctxOpts, ...init) {
+  const ctx = await browser.newContext({ ...iPhone, ...ctxOpts })
+  for (const it of init) await (Array.isArray(it) ? ctx.addInitScript(it[0], it[1]) : ctx.addInitScript(it))
+  const p = await ctx.newPage()
+  p.errors = []
+  p.on('pageerror', (e) => p.errors.push(e.message))
+  await p.goto(U)
+  await p.click('text=Try it with demo data')
+  await p.waitForTimeout(300)
+  return p
+}
+
+/** Library → select all → Bulk actions → Add tags → focus the tag search. */
+async function openAddTags(p) {
+  await p.goto(U + '#/library')
+  await p.click('.library-head >> text=Select')
+  await p.click('.select-head >> text=All')
+  await p.click('.bulk-bar >> text=Bulk actions')
+  await p.click('.action-sheet >> text=Add tags')
+  await p.click('.modal .tag-add')
+  await p.waitForTimeout(200)
+}
+const box = async (p, sel) => p.locator(sel).first().boundingBox()
+
+async function main() {
+  const server = spawn('npx', ['vite', 'preview', '--port', String(PORT), '--strictPort', '--bypass-lock'], { stdio: 'ignore' })
+  try {
+    let up = false
+    for (let i = 0; i < 75 && !up; i++) {
+      try {
+        up = (await fetch(U)).ok
+      } catch {
+        await new Promise((r) => setTimeout(r, 200))
+      }
+    }
+    if (!up) throw new Error(`the preview server didn't start on port ${PORT}`)
+    const browser = await chromium.launch()
+
+    // 1. Safari: the keyboard shrinks the visual viewport
+    {
+      const p = await page(browser, {}, fakeViewport)
+      await openAddTags(p)
+      await p.evaluate(() => window.__kb(336))
+      await p.waitForTimeout(500)
+      const visible = await p.evaluate(() => innerHeight - 336)
+      const m = await box(p, '.modal')
+      const review = await box(p, '.modal-foot .btn.primary')
+      check('Safari keyboard: sheet ends above it', m.y + m.height <= visible + 1, `sheet bottom ${Math.round(m.y + m.height)}, visible ${visible}`)
+      check('Safari keyboard: Review button visible', review.y + review.height <= visible, `${Math.round(review.y + review.height)}`)
+      await p.evaluate(() => window.__kb(0))
+      await p.waitForTimeout(400)
+      const m2 = await box(p, '.modal')
+      check('Safari keyboard closed: sheet back to the bottom', Math.abs(m2.y + m2.height - (await p.evaluate(() => innerHeight))) <= 1)
+      check('Safari: no page errors', !p.errors.length, p.errors.join('; '))
+      await p.context().close()
+    }
+
+    // 2. iPhone Home Screen app reporting the viewport a status bar too short (956 → 894)
+    {
+      const p = await page(browser, { viewport: { width: 440, height: 894 } }, homeScreen(440, 956))
+      const app = await p.evaluate(() => getComputedStyle(document.documentElement).getPropertyValue('--app-h'))
+      const nav = await box(p, '.nav')
+      check('short viewport: app sized from the screen', app.trim() === '956px', app)
+      check('short viewport: tab bar at the real bottom edge', Math.abs(nav.y + nav.height - 956) <= 1, `${Math.round(nav.y + nav.height)}`)
+      await p.context().close()
+    }
+
+    // 3. iPhone Home Screen app: no keyboard reported, iOS slides the page up instead
+    {
+      const p = await page(browser, { viewport: { width: 440, height: 956 } }, homeScreen(440, 956), fakeViewport)
+      await openAddTags(p)
+      await p.evaluate(() => window.__pan(330))
+      await p.waitForTimeout(500)
+      const keyboardTop = 956 * 0.56
+      const onScreen = (y) => y - 330
+      const m = await box(p, '.modal')
+      const input = await box(p, '.modal .tag-panel input')
+      const review = await box(p, '.modal-foot .btn.primary')
+      check('Home Screen keyboard: sheet ends above it', onScreen(m.y + m.height) <= keyboardTop + 1, `sheet ${Math.round(onScreen(m.y))}–${Math.round(onScreen(m.y + m.height))}, keyboard from ${Math.round(keyboardTop)}`)
+      check('Home Screen keyboard: sheet isn\'t squashed', m.height > 300, `${Math.round(m.height)}px tall`)
+      check('Home Screen keyboard: search field and Review visible', onScreen(input.y) >= 0 && onScreen(review.y + review.height) <= keyboardTop)
+      await p.evaluate(() => (document.activeElement.blur(), window.__pan(0)))
+      await p.waitForTimeout(500)
+      const m2 = await box(p, '.modal')
+      check('Home Screen keyboard closed: sheet back to full height', Math.abs(m2.y + m2.height - 956) <= 1, `${Math.round(m2.y + m2.height)}`)
+      await p.context().close()
+    }
+
+    // 4. Library: select, bulk edit a field, tag, delete
+    {
+      const p = await page(browser, {})
+      await p.goto(U + '#/library')
+      const sam = p.locator('.result', { hasText: 'Sam Rivera' })
+      const b = await sam.boundingBox()
+      await p.mouse.move(b.x + 100, b.y + 20)
+      await p.mouse.down()
+      await p.waitForTimeout(600)
+      await p.mouse.up()
+      check('long-press selects without opening the record', p.url().endsWith('#/library') && (await sam.getAttribute('aria-checked')) === 'true')
+      await p.click('.select-head >> text=All')
+      const total = await p.locator('.result').count()
+
+      await p.click('.bulk-bar >> text=Bulk actions')
+      await p.click('.action-sheet >> text=Edit a field')
+      const field = p.locator('.modal select').first()
+      const rel = (await field.locator('option').allTextContents()).find((o) => o.startsWith('Relationship'))
+      await field.selectOption({ label: rel })
+      await p.locator('.modal .bulk-value select').selectOption('Family')
+      await p.click('text=Review…')
+      const lines = (await p.locator('.bulk-summary li').allTextContents()).join(' | ')
+      check('bulk edit: confirm counts changes, replacements, unchanged and skipped', /2 records will have Relationship set to “Family”.*2 of them have a value.*1 record already has this.*records are skipped/.test(lines), lines)
+      check('bulk edit: says it can\'t be undone', /can’t be undone/.test(await p.textContent('.undo-warning')))
+      await p.locator('.modal-foot button', { hasText: /^Change 2 records/ }).click()
+
+      await p.click('.bulk-bar >> text=Bulk actions')
+      await p.click('.action-sheet >> text=Add tags')
+      await p.click('.modal .tag-add')
+      await p.fill('.modal .tag-panel input', 'Checked tag')
+      await p.keyboard.press('Enter')
+      await p.click('text=Review…')
+      await p.locator('.modal-foot button', { hasText: /^Tag \d+ record/ }).click()
+      await p.waitForTimeout(200)
+      const st = await p.evaluate(() => JSON.parse(localStorage.getItem('casebook-v1')).state)
+      const tag = st.tags.find((t) => t.name === 'Checked tag')
+      const tagged = st.entities.filter((e) => Object.values(e.fields).some((v) => Array.isArray(v) && v.includes(tag?.id))).length
+      check('bulk tag: every selected record tagged (types without a Tags field get one)', tagged === total, `${tagged} of ${total}`)
+
+      await p.click('.select-head >> text=None')
+      await p.locator('.result').first().click()
+      await p.click('.bulk-bar >> text=Bulk actions')
+      await p.click('.action-sheet >> text=Delete')
+      await p.locator('.modal button.btn.danger').click()
+      await p.waitForTimeout(200)
+      check('bulk delete removes the selected record', (await p.locator('.result').count()) === total - 1)
+      check('Library: no page errors', !p.errors.length, p.errors.join('; '))
+      await p.context().close()
+    }
+
+    await browser.close()
+  } finally {
+    server.kill()
+  }
+  console.log(failed ? `\n${failed} check(s) failed` : '\nAll phone checks passed')
+  process.exit(failed ? 1 : 0)
+}
+
+main().catch((e) => {
+  console.error(e)
+  process.exit(1)
+})

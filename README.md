@@ -152,6 +152,14 @@ The site is served at `https://<user>.github.io/<repo>/`; the workflow sets the 
 npm install
 npm run dev      # http://localhost:5173
 npm run build    # static site in dist/ (hash routing, deploy anywhere)
+npm run check:phone   # build, then replay phone situations in a headless browser (see below)
 ```
+
+`check:phone` (`scripts/check-phone.mjs`) simulates the phone behaviours that have broken the app before,
+and the Library's select / bulk edit / tag / delete flows. The behaviours are Safari's keyboard, the iPhone
+Home Screen app's short viewport, and its unreported keyboard. Run it after touching `src/lib/viewport.ts`,
+sheets or the Library. It needs Playwright's Chromium (`npx playwright install chromium` if it's missing).
+When a device misbehaves, turn on Settings → About → *Show screen & keyboard readout*, then add what it
+shows as a scenario before fixing. What iOS has been seen doing is written up at the top of `viewport.ts`.
 
 Stack: Vite, React 19, TypeScript, zustand (persisted store), react-router, date-fns. Google sync: Google Identity Services (token model), Drive API v3 (appDataFolder) and Calendar API v3, called from the browser.
