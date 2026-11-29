@@ -1,5 +1,5 @@
 import { type CSSProperties } from 'react'
-import { BEZELS, DEFAULT_APPEARANCE, DENSITIES, isDark, THEMES, type Mode } from '../lib/theme'
+import { BEZELS, bezelVars, DEFAULT_APPEARANCE, DENSITIES, isDark, THEMES, type Mode } from '../lib/theme'
 import { useStore } from '../store'
 
 /** Settings → Appearance: theme, light/dark, bezel style and density. Applies as you pick. */
@@ -70,7 +70,7 @@ export function AppearanceSettings() {
                 aria-checked={on}
                 className={'bezel-opt' + (on ? ' sel' : '')}
                 // each option previews itself in its own style
-                style={b.vars as CSSProperties}
+                style={bezelVars(b.id) as CSSProperties}
                 onClick={() => set({ bezel: b.id })}
               >
                 <span className="bezel-sample" aria-hidden>

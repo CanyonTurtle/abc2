@@ -88,6 +88,22 @@ interface Bezel {
   vars: Record<string, string>
 }
 
+/** Every bezel token at its "Rounded" value (as in src/index.css :root); a bezel lists only what it changes. */
+const BEZEL_BASE: Record<string, string> = {
+  '--r-xs': '3px',
+  '--r-sm': '8px',
+  '--r-md': '10px',
+  '--r-lg': '14px',
+  '--r-xl': '18px',
+  '--r-pill': '999px',
+  '--bw': '1px',
+  '--btn-shadow': 'none',
+  '--btn-sheen': 'none',
+  '--row-shadow': 'none',
+}
+/** All of a bezel's tokens, so it looks the same wherever it's applied (e.g. its preview in Settings). */
+export const bezelVars = (id: BezelId): Record<string, string> => ({ ...BEZEL_BASE, ...(BEZELS.find((b) => b.id === id)?.vars ?? {}) })
+
 export const BEZELS: Bezel[] = [
   { id: 'rounded', name: 'Rounded', hint: 'Gently rounded corners', vars: {} },
   {
@@ -157,7 +173,7 @@ export function applyAppearance(a: Appearance = DEFAULT_APPEARANCE) {
   const vars: Record<string, string> = {
     ...paletteVars(palette),
     ...(dark ? { '--shadow': 'none' } : {}),
-    ...(BEZELS.find((b) => b.id === a.bezel)?.vars ?? {}),
+    ...bezelVars(a.bezel),
     ...(DENSITIES.find((d) => d.id === a.density)?.vars ?? {}),
   }
   for (const k of applied) if (!(k in vars)) root.style.removeProperty(k)
