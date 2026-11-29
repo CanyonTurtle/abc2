@@ -23,6 +23,8 @@ import type {
 import { BUILTIN_TYPES, DEMO, STARTER_KINDS, demoData } from './seed'
 import { normalizeEntity, normalizeType, normalizeTypes } from './lib/fields'
 
+export const DEFAULT_PLANNER_HOURS = { start: 6, end: 22 }
+
 export const DEFAULT_NOTIFY: NotifySettings = {
   enabled: false,
   defaultEvent: [15],
@@ -102,6 +104,8 @@ export interface Data {
   deleted: Tombstones
   /** imports run on this device (undo list); not synced */
   imports: ImportBatch[]
+  /** hours the planner timeline shows by default (it stretches to fit anything outside them) */
+  plannerHours?: { start: number; end: number }
 }
 
 interface Actions {
@@ -158,6 +162,7 @@ interface Actions {
   upsertKind: (k: EventKind) => void
   /** delete a kind; its events keep their details but lose the kind */
   deleteKind: (id: string) => void
+  setPlannerHours: (h: { start: number; end: number }) => void
   /** add the demo records (tagged, kept on this device) or remove every demo record */
   setDemo: (on: boolean) => void
   /** remove every record an import (or the demo data) added */
@@ -219,6 +224,7 @@ export const useStore = create<Store>()(
         set((s) => ({ routines: s.routines.filter((x) => x.id !== id), sessions: s.sessions.filter((x) => x.routineId !== id) })),
       upsertSession: (ps) =>
         set((s) => ({ sessions: s.sessions.some((x) => x.id === ps.id) ? s.sessions.map((x) => (x.id === ps.id ? ps : x)) : [...s.sessions, ps] })),
+      setPlannerHours: (h) => rawSet({ plannerHours: h }),
       upsertKind: (k) =>
         set((s) => ({
           eventKinds: s.eventKinds.some((x) => x.id === k.id) ? s.eventKinds.map((x) => (x.id === k.id ? k : x)) : [...s.eventKinds, k],
@@ -483,6 +489,7 @@ export const useStore = create<Store>()(
         defaultSpace: s.defaultSpace,
         deleted: s.deleted,
         imports: s.imports,
+        plannerHours: s.plannerHours,
       }),
       // fill in settings added after the user's data was first saved
       merge: (persisted, current) => {

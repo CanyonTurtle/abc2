@@ -36,7 +36,7 @@ import { TaskRow } from '../components/TaskRow'
 import { SpaceBadge } from '../components/Spaces'
 import { Empty } from '../components/ui'
 import { WEEK_OPTS } from '../lib/goals'
-import { linkedIds, lookOf, typeOf, useStore } from '../store'
+import { DEFAULT_PLANNER_HOURS, linkedIds, lookOf, typeOf, useStore } from '../store'
 import { eventStatus, kindOf, OUTCOME_LABEL, OUTCOME_MARK } from '../lib/outcomes'
 import { routineState } from '../lib/routines'
 import { upcomingOccasions, yearsLabel } from '../lib/occasions'
@@ -68,9 +68,7 @@ interface Placed {
 }
 
 /** Lay out overlapping items side by side. */
-function layout(items: Item[], day: Date): Placed[] {
-  const dayStart = startOfDay(day).getTime()
-  const dayEnd = endOfDay(day).getTime()
+function layout(items: Item[], dayStart: number, dayEnd: number): Placed[] {
   const rows = items
     .map((item) => {
       const s = Math.max(item.start, dayStart)
@@ -150,15 +148,15 @@ export function Planner() {
   }, [linkedEvent]) // eslint-disable-line react-hooks/exhaustive-deps
   const scrollRef = useRef<HTMLDivElement>(null)
 
-  const dayStart = startOfDay(day).getTime()
-  const dayEnd = endOfDay(day).getTime()
+  const midnight = startOfDay(day).getTime()
+  const dayEndFull = endOfDay(day).getTime()
 
   const items = useMemo(() => {
     const out: Item[] = []
     for (const ev of events) {
       const s = new Date(ev.start).getTime()
       const e = new Date(ev.end).getTime()
-      if (s <= dayEnd && e >= dayStart)
+      if (s <= dayEndFull && e >= midnight)
         out.push({ key: 'e:' + ev.id, kind: 'event', id: ev.id, title: ev.title, start: s, end: e, event: ev })
     }
     for (const t of entities) {
@@ -167,11 +165,29 @@ export function Planner() {
       if (!times) continue
       const s = times.start.getTime()
       const e = times.end.getTime()
-      if (s <= dayEnd && e >= dayStart)
+      if (s <= dayEndFull && e >= midnight)
         out.push({ key: 't:' + t.id, kind: 'task', id: t.id, title: t.title, start: s, end: e, task: t })
     }
     return out
-  }, [events, entities, dayStart, dayEnd])
+  }, [events, entities, midnight, dayEndFull])
+
+  // The hours shown: your planner day (Settings), stretched to fit anything scheduled outside it.
+  // Based on the saved items (not a drag in progress), so the timeline doesn't jump mid-drag.
+  const hoursPref = useStore((s) => s.plannerHours)
+  const { firstH, lastH } = useMemo(() => {
+    let firstH = hoursPref?.start ?? DEFAULT_PLANNER_HOURS.start
+    let lastH = hoursPref?.end ?? DEFAULT_PLANNER_HOURS.end
+    for (const i of items) {
+      if (i.event?.allDay) continue
+      const s = Math.max(i.start, midnight)
+      const e = Math.min(i.end, dayEndFull + 1)
+      firstH = Math.min(firstH, Math.floor((s - midnight) / 3600000))
+      lastH = Math.max(lastH, Math.ceil((e - midnight) / 3600000))
+    }
+    return { firstH: Math.max(0, firstH), lastH: Math.min(24, Math.max(lastH, firstH + 1)) }
+  }, [items, hoursPref, midnight, dayEndFull])
+  const dayStart = midnight + firstH * 3600000
+  const dayEnd = midnight + lastH * 3600000 - 1
 
   /* ---------- drag & resize ---------- */
   const dragRef = useRef<Drag | null>(null)
@@ -201,9 +217,10 @@ export function Planner() {
         items
           .filter((i) => !i.event?.allDay)
           .map((i) => (preview && preview.key === i.key ? { ...i, start: preview.start, end: preview.end } : i)),
-        day,
+        dayStart,
+        dayEnd,
       ),
-    [items, preview, dayKey], // eslint-disable-line react-hooks/exhaustive-deps
+    [items, preview, dayStart, dayEnd],
   )
 
   const computeTimes = (d: Drag, clientY: number) => {
@@ -326,9 +343,12 @@ export function Planner() {
   useEffect(() => () => endDrag(false), []) // eslint-disable-line react-hooks/exhaustive-deps
 
   /* ---------- misc ---------- */
+  // open the timeline at a useful spot: an hour before now (today), else just before the first item
   useEffect(() => {
-    scrollRef.current?.scrollTo({ top: HOUR_PX * 6.5 })
-  }, [])
+    const firstItem = items.filter((i) => !i.event?.allDay).sort((a, b) => a.start - b.start)[0]
+    const at = isToday(day) ? Date.now() - 3600000 : firstItem ? firstItem.start - 1800000 : dayStart
+    scrollRef.current?.scrollTo({ top: Math.max(0, ((at - dayStart) / 3600000) * HOUR_PX) })
+  }, [dayKey]) // eslint-disable-line react-hooks/exhaustive-deps
 
   const weekStart = startOfWeek(day, WEEK_OPTS)
   const week = Array.from({ length: 7 }, (_, i) => addDays(weekStart, i))
@@ -458,24 +478,21 @@ export function Planner() {
             </div>
           )}
           <div className={'timeline-scroll' + (preview ? ' dragging' : '')} ref={scrollRef}>
-            <div className="timeline" style={{ height: HOUR_PX * 24 }}>
+            <div className="timeline" style={{ height: HOUR_PX * (lastH - firstH) }}>
               <div className="hours">
-                {Array.from({ length: 24 }, (_, h) => (
-                  <div key={h} className="hour-label" style={{ top: h * HOUR_PX }}>
-                    {h === 0 ? '' : format(new Date(2000, 0, 1, h), 'h a')}
+                {Array.from({ length: lastH - firstH }, (_, i) => (
+                  <div key={i} className="hour-label" style={{ top: i * HOUR_PX }}>
+                    {i === 0 ? '' : format(new Date(2000, 0, 1, firstH + i), 'h a')}
                   </div>
                 ))}
               </div>
               <div className="grid" onClick={onGridClick}>
                 {slotMenu && <div className="slot-ghost" style={{ top: slotMenu.top, height: HOUR_PX }} aria-hidden />}
-                {Array.from({ length: 24 }, (_, h) => (
-                  <div key={h} className="hour-line" style={{ top: h * HOUR_PX }} />
+                {Array.from({ length: lastH - firstH }, (_, i) => (
+                  <div key={i} className="hour-line" style={{ top: i * HOUR_PX }} />
                 ))}
-                {isToday(day) && (
-                  <div
-                    className="now-line"
-                    style={{ top: ((now.getHours() * 60 + now.getMinutes()) / 60) * HOUR_PX }}
-                  />
+                {isToday(day) && now.getTime() >= dayStart && now.getTime() <= dayEnd && (
+                  <div className="now-line" style={{ top: ((now.getTime() - dayStart) / 3600000) * HOUR_PX }} />
                 )}
                 {timed.map(({ item, top, height, col, cols }) => {
                   const isTask = item.kind === 'task'

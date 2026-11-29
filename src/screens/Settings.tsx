@@ -1,4 +1,4 @@
-import { formatDistanceToNow } from 'date-fns'
+import { format, formatDistanceToNow } from 'date-fns'
 import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react'
 import { Link, useParams } from 'react-router-dom'
 import { reminderLabel } from '../lib/calendarSync'
@@ -7,7 +7,7 @@ import { ReminderPicker } from '../components/Reminders'
 import { Modal } from '../components/ui'
 import { preloadGoogle } from '../lib/google'
 import { addGoogleAccount, clientIdOf, removeGoogleSpace, syncAll, useSyncStatus, type AddedSpace } from '../lib/sync'
-import { exportData, hasDemo, useStore, type Data } from '../store'
+import { DEFAULT_PLANNER_HOURS, exportData, hasDemo, useStore, type Data } from '../store'
 import { ImportContacts } from '../components/ImportContacts'
 import { buildInfo, checkForUpdates } from '../components/PwaStatus'
 import type { Space } from '../types'
@@ -414,8 +414,35 @@ function CalendarCard() {
   const setNotify = useStore((s) => s.setNotify)
   const calExport = useStore((s) => s.calExport)
   const setCalExport = useStore((s) => s.setCalExport)
+  const hours = useStore((s) => s.plannerHours) ?? DEFAULT_PLANNER_HOURS
+  const setHours = useStore((s) => s.setPlannerHours)
+  const hourLabel = (h: number) => (h === 0 || h === 24 ? 'midnight' : h === 12 ? 'noon' : format(new Date(2000, 0, 1, h), 'h a'))
   return (
     <>
+      <Group title="Planner day" hint="The hours the planner shows. Anything scheduled earlier or later still appears: the day stretches to fit it.">
+        <div className="row wrap">
+          <label className="stack-label">
+            From
+            <select value={hours.start} onChange={(e) => setHours({ start: Number(e.target.value), end: Math.max(hours.end, Number(e.target.value) + 1) })}>
+              {Array.from({ length: 24 }, (_, h) => (
+                <option key={h} value={h}>
+                  {hourLabel(h)}
+                </option>
+              ))}
+            </select>
+          </label>
+          <label className="stack-label">
+            To
+            <select value={hours.end} onChange={(e) => setHours({ start: Math.min(hours.start, Number(e.target.value) - 1), end: Number(e.target.value) })}>
+              {Array.from({ length: 24 }, (_, i) => i + 1).map((h) => (
+                <option key={h} value={h}>
+                  {hourLabel(h)}
+                </option>
+              ))}
+            </select>
+          </label>
+        </div>
+      </Group>
       <Group title="Default reminders" hint="Used by events and tasks that don’t set their own; change any item’s reminders in its editor.">
         <ReminderPicker title="Events" value={notify.defaultEvent} onChange={(v) => setNotify({ defaultEvent: v ?? [] })} allDayTime={notify.allDayTime} />
         <ReminderPicker title="Tasks" value={notify.defaultTask} onChange={(v) => setNotify({ defaultTask: v ?? [] })} allDayTime={notify.allDayTime} />
