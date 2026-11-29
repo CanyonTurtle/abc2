@@ -24,6 +24,8 @@ import {
 import { Link, useNavigate, useSearchParams } from 'react-router-dom'
 import { createPortal } from 'react-dom'
 import { CalendarIcon } from '../components/Icons'
+import { PeopleStack } from '../components/PeopleStack'
+import { stackSize } from '../lib/people'
 import { MonthGrid, StripToggle, WeekStrip, type StripMode } from '../components/DayStrip'
 import {
   PlanItemEditor,
@@ -438,6 +440,7 @@ export function Planner() {
   }
 
   const entityById = (id: string) => entities.find((x) => x.id === id)
+  const allDayPeople = (it: Item) => (it.event?.entityIds ?? []).map(entityById).filter((x): x is Entity => x?.typeId === 'person')
 
   const [tab, setTab] = useState<'schedule' | 'day'>('schedule')
   // week row or month grid (remembered on this device)
@@ -519,6 +522,7 @@ export function Planner() {
             {allDay.map((it) => (
               <button key={it.key} className="all-day-ev" onClick={() => openItem(it)}>
                 {it.title}
+                {allDayPeople(it).length >= 2 && <PeopleStack people={allDayPeople(it)} />}
               </button>
             ))}
             {dayTasks.map((t) => {
@@ -602,7 +606,10 @@ export function Planner() {
                     .filter((x): x is Entity => !!x && x.typeId !== 'task' && !isNote(x))
                   // An item takes the look of what it's about: a task's own icon/color if set,
                   // otherwise the first linked person/project/goal, otherwise the default.
-                  const lead = linked[0] ? lookOf(types, linked[0]) : null
+                  // with two or more people, each shows as a face on the block (and none leads its look)
+                  const people = linked.filter((x) => x.typeId === 'person')
+                  const group = people.length >= 2
+                  const lead = linked[0] && !(group && linked[0].typeId === 'person') ? lookOf(types, linked[0]) : null
                   const own = item.task && (item.task.icon || item.task.color) ? lookOf(types, item.task) : null
                   // events of a kind take the kind's look (the people are shown as chips)
                   const kd = kindOf(eventKinds, item.event?.kind)
@@ -623,6 +630,7 @@ export function Planner() {
                       className={
                         'event' +
                         (isTask ? ' task' : '') +
+                        (group ? ' has-people' : '') +
                         (done ? ' done' : '') +
                         (height < 40 ? ' short' : '') +
                         (status ? ' st-' + status : '') +
@@ -636,6 +644,7 @@ export function Planner() {
                         left: dragging ? '2px' : `calc(${(col / cols) * 100}% + 2px)`,
                         width: dragging ? 'calc(100% - 4px)' : `calc(${100 / cols}% - 4px)`,
                         ['--c' as string]: color,
+                        ...(group ? { ['--people-w' as string]: `${stackSize(people.length) * 20 + 6}px` } : {}),
                       }}
                       onPointerDown={(e) => beginPointer(e, item, 'move')}
                       onContextMenu={(e) => e.preventDefault()}
@@ -675,9 +684,9 @@ export function Planner() {
                           {format(item.start, 'h:mm')}–{format(item.end, 'h:mm a')}
                           {ev?.location && ` · ${ev.location}`}
                         </span>
-                        {linked.length > 0 && height >= 56 && (
+                        {linked.some((l) => !group || l.typeId !== 'person') && height >= 56 && (
                           <span className="ev-links">
-                            {linked.map((l) => (
+                            {linked.filter((l) => !group || l.typeId !== 'person').map((l) => (
                               <span key={l.id} className="ev-link" style={{ ['--lc' as string]: lookOf(types, l).color }}>
                                 {lookOf(types, l).icon} {l.title}
                               </span>
@@ -685,6 +694,7 @@ export function Planner() {
                           </span>
                         )}
                       </span>
+                      {group && <PeopleStack people={people} className="ev-people" />}
                       {(finePointer || armed === item.key) && !item.preview && !item.routine && (
                         <span className="ev-resize" aria-hidden onPointerDown={(e) => beginPointer(e, item, 'resize')} />
                       )}

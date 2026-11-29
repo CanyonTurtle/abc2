@@ -4618,3 +4618,52 @@ body:has(.bulk-bar) .sync-fab {
     height: 20px;
   }
 }
+/* the people an event is with: emoji or initials in their colour (PeopleStack) */
+.people-stack {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  flex-shrink: 0;
+  vertical-align: middle;
+}
+.people-stack i {
+  font-style: normal;
+  display: grid;
+  place-items: center;
+  min-width: 18px;
+  height: 18px;
+  padding: 0 3px;
+  border-radius: 999px;
+  background: var(--pc);
+  color: #fff;
+  font-size: 0.58rem;
+  font-weight: 700;
+  line-height: 1;
+}
+.people-stack i.emoji {
+  background: color-mix(in srgb, var(--pc) 22%, var(--surface));
+  font-size: 0.72rem;
+  padding: 0;
+  width: 18px;
+}
+.people-stack i.more {
+  background: var(--surface-2);
+  color: var(--muted);
+  box-shadow: inset 0 0 0 1px var(--border);
+}
+/* on a timeline block: top right, clear of the title */
+.ev-people {
+  position: absolute;
+  top: 3px;
+  right: 4px;
+}
+.event.short .ev-people {
+  top: 50%;
+  transform: translateY(-50%);
+}
+.event.has-people .ev-body {
+  padding-right: var(--people-w, 64px);
+}
+.all-day-ev .people-stack {
+  margin-left: 6px;
+}

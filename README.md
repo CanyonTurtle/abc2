@@ -39,6 +39,8 @@ and note it's linked to.
 - **Entities** — records of a type. Each can have its own emoji and color (tap the icon on its page); otherwise it uses its type's. That look follows it everywhere: planner events/tasks linked to it, the Library, tags/chips and goal widgets.
 - **Links** — undirected many-to-many links between any two entities (e.g. a task ↔ a friend).
 - **Calendar events** — many-to-many linked to entities via `entityIds`; that's what builds each entity's timeline.
+  On the planner an event with two or more people shows each one as their own emoji, or their initials, in their
+  colour (four or more: the first two and "+N"); with one person it takes that person's look.
 - **Event kinds** — e.g. 🏋️ Workout, ☕ Time together, 🍽️ Food log (Library → Types). A kind has a look, its own
   fields (distance, calories…) and an outcome mode: *mark each one* (counts only once marked happened), *counts
   unless cancelled*, or *just a log*.

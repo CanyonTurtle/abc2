@@ -374,6 +374,32 @@ async function main() {
       await p.context().close()
     }
 
+    // 11. an event with several people shows each as their emoji or initials; four or more: two and +N
+    {
+      const p = await page(browser, {})
+      await p.evaluate(() => {
+        const x = JSON.parse(localStorage.getItem('casebook-v1'))
+        const now = new Date().toISOString()
+        const mk = (id, title, icon) => ({ id, typeId: 'person', title, ...(icon ? { icon } : {}), fields: {}, tags: [], createdAt: now, updatedAt: now, space: 'local' })
+        x.state.entities.push(mk('pp1', 'Mia Chen'), mk('pp2', 'Dad', '🧔'), mk('pp3', 'Priya Patel'), mk('pp4', 'Leo Park'), mk('pp5', 'Ana'))
+        const at = (h) => { const d = new Date(); d.setHours(h, 0, 0, 0); return d.toISOString() }
+        const ev = (id, title, h, ids) => ({ id, title, start: at(h), end: at(h + 1), entityIds: ids, space: 'local' })
+        x.state.events.push(ev('pp-two', 'Two people', 7, ['pp1', 'pp2']), ev('pp-three', 'Three people', 8, ['pp1', 'pp2', 'pp3']), ev('pp-five', 'Five people', 20, ['pp1', 'pp2', 'pp3', 'pp4', 'pp5']), ev('pp-one', 'One person', 21, ['pp1']))
+        localStorage.setItem('casebook-v1', JSON.stringify(x))
+      })
+      await p.reload()
+      await p.waitForTimeout(400)
+      const badges = (title) => p.locator('.event', { hasText: title }).locator('.people-stack i').allTextContents()
+      const two = await badges('Two people')
+      check('people: two people show as initials and their own emoji', two.join(' ') === 'MC 🧔', two.join(' '))
+      check('people: three people all show', (await badges('Three people')).length === 3)
+      const five = await badges('Five people')
+      check('people: five people show the first two and +3', five.join(' ') === 'MC 🧔 +3', five.join(' '))
+      check('people: one person keeps the plain look', !(await p.locator('.event', { hasText: 'One person' }).locator('.people-stack').count()))
+      check('people: no page errors', !p.errors.length, p.errors.join('; '))
+      await p.context().close()
+    }
+
     // 8. notes: old-style notes and day notes become Note records; add, edit, see them on the planner
     {
       const ctx = await browser.newContext({ ...iPhone })
