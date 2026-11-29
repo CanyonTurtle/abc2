@@ -1,7 +1,7 @@
 import { addDays, format, parseISO, startOfDay } from 'date-fns'
 import { create } from 'zustand'
 import { useMemo } from 'react'
-import { DEFAULT_APPEARANCE, type Appearance } from './lib/theme'
+import { normalizeAppearance, type Appearance } from './lib/theme'
 import { allOccurrences, countBefore, dateKey, nextOccurrence, occurrenceId, shiftRule, splitOccurrenceId } from './lib/repeat'
 import { persist } from 'zustand/middleware'
 import type {
@@ -247,7 +247,7 @@ export const useStore = create<Store>()(
       upsertSession: (ps) =>
         set((s) => ({ sessions: s.sessions.some((x) => x.id === ps.id) ? s.sessions.map((x) => (x.id === ps.id ? ps : x)) : [...s.sessions, ps] })),
       setPlannerHours: (h) => rawSet({ plannerHours: h }),
-      setAppearance: (patch) => rawSet((s) => ({ appearance: { ...DEFAULT_APPEARANCE, ...s.appearance, ...patch } })),
+      setAppearance: (patch) => rawSet((s) => ({ appearance: normalizeAppearance({ ...s.appearance, ...patch }) })),
       upsertKind: (k) =>
         set((s) => ({
           eventKinds: s.eventKinds.some((x) => x.id === k.id) ? s.eventKinds.map((x) => (x.id === k.id ? k : x)) : [...s.eventKinds, k],
@@ -581,9 +581,12 @@ export const useStore = create<Store>()(
           spaces: p.spaces?.length ? p.spaces : [LOCAL_SPACE],
           defaultSpace: p.defaultSpace ?? 'local',
           deleted: pruneTombstones(p.deleted ?? {}),
+          // a theme, bezel or density since removed goes back to the default
+          ...(p.appearance ? { appearance: normalizeAppearance(p.appearance) } : {}),
         }
         const tagged = migrateChoicesToTags(merged)
         if (Object.keys(tagged).length) migratedOnLoad = true
+        if (p.appearance && JSON.stringify(merged.appearance) !== JSON.stringify(p.appearance)) migratedOnLoad = true
         const notes = migrateNotes({ ...merged, ...tagged })
         if (Object.keys(notes).length) migratedOnLoad = true
         return migrateSingleAccount({ ...merged, ...tagged, ...notes })

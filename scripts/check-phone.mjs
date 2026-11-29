@@ -234,8 +234,8 @@ async function main() {
     {
       const p = await page(browser, devices['iPhone SE'])
       const wide = []
-      for (const density of ['compact', 'comfortable', 'spacious'])
-        for (const bezel of ['soft', 'bevel']) {
+      for (const density of ['compact', 'comfortable'])
+        for (const bezel of ['sharp', 'bevel']) {
           await p.evaluate(
             ([density, bezel]) => {
               const x = JSON.parse(localStorage.getItem('casebook-v1'))
@@ -266,6 +266,16 @@ async function main() {
       check('appearance: nothing wider than an iPhone SE at any density', !wide.length, wide.slice(0, 3).join('; '))
       const accent = await p.evaluate(() => getComputedStyle(document.documentElement).getPropertyValue('--accent').trim())
       check('appearance: the chosen theme is applied', accent === '#5b9cf0', accent)
+      // a theme, bezel or density that was removed goes back to the default
+      await p.evaluate(() => {
+        const x = JSON.parse(localStorage.getItem('casebook-v1'))
+        x.state.appearance = { theme: 'sunset', mode: 'light', bezel: 'soft', density: 'spacious' }
+        localStorage.setItem('casebook-v1', JSON.stringify(x))
+      })
+      await p.reload()
+      await p.waitForTimeout(300)
+      const saved = await p.evaluate(() => ({ ...document.documentElement.dataset, theme: JSON.parse(localStorage.getItem('casebook-v1')).state.appearance?.theme }))
+      check('appearance: a removed theme, bezel or density falls back to the default', saved.bezel === 'rounded' && saved.density === 'comfortable' && saved.theme === 'casebook', JSON.stringify(saved))
       check('appearance: no page errors', !p.errors.length, p.errors.join('; '))
       await p.context().close()
     }

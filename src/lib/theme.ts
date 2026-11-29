@@ -4,12 +4,12 @@
  * properties set on <html>, so the stylesheet only ever refers to tokens (src/index.css :root holds
  * the defaults, which are the "Casebook" theme, "Rounded" bezel and "Comfortable" density).
  *
- * Kept per device (a phone may want Compact, a laptop Spacious), not synced.
+ * Kept per device (a phone may want Compact, a laptop Comfortable), not synced.
  */
 
 export type Mode = 'auto' | 'light' | 'dark'
-export type BezelId = 'rounded' | 'soft' | 'sharp' | 'outline' | 'bevel'
-export type DensityId = 'compact' | 'comfortable' | 'spacious'
+export type BezelId = 'rounded' | 'sharp' | 'bevel'
+export type DensityId = 'compact' | 'comfortable'
 
 export interface Appearance {
   theme: string
@@ -62,22 +62,10 @@ export const THEMES: Theme[] = [
     dark: { bg: '#161115', surface: '#1f181d', surface2: '#282027', border: '#3a2e37', text: '#efe5ec', muted: '#a8979f', accent: '#d48bc4', accentSoft: '#3d2437', danger: '#e26a6a', warn: '#e0a24f', onAccent: '#1d0f19' },
   },
   {
-    id: 'sunset',
-    name: 'Sunset',
-    light: { bg: '#faf4ef', surface: '#fffdfb', surface2: '#f4ebe3', border: '#eadccf', text: '#2b211b', muted: '#7a6a5f', accent: '#c2532d', accentSoft: '#f7e0d5', danger: '#b8322f', warn: '#a86d12' },
-    dark: { bg: '#17120f', surface: '#211a16', surface2: '#2a211c', border: '#3b2f28', text: '#f1e7df', muted: '#ab9b8f', accent: '#f08a5d', accentSoft: '#45291d', danger: '#ec6d6a', warn: '#e8aa55', onAccent: '#221007' },
-  },
-  {
     id: 'graphite',
     name: 'Graphite',
     light: { bg: '#f4f4f5', surface: '#ffffff', surface2: '#ececee', border: '#dcdce0', text: '#18181b', muted: '#6b6b74', accent: '#27272a', accentSoft: '#e4e4e7', danger: '#c23b3b', warn: '#b8741a' },
     dark: { bg: '#0e0e10', surface: '#18181b', surface2: '#212125', border: '#2e2e33', text: '#ececef', muted: '#9a9aa3', accent: '#e4e4e7', accentSoft: '#2a2a2f', danger: '#e26a6a', warn: '#e0a24f', onAccent: '#111113' },
-  },
-  {
-    id: 'meadow',
-    name: 'Meadow',
-    light: { bg: '#f6f7ef', surface: '#ffffff', surface2: '#eef0e3', border: '#dfe3cf', text: '#22261b', muted: '#6b7160', accent: '#5c7f1e', accentSoft: '#e6eed3', danger: '#c23b3b', warn: '#b8741a' },
-    dark: { bg: '#12140e', surface: '#1a1d15', surface2: '#22261c', border: '#323828', text: '#e8ecdf', muted: '#a0a792', accent: '#a5cc5a', accentSoft: '#2c3a17', danger: '#e26a6a', warn: '#e0a24f', onAccent: '#141a07' },
   },
 ]
 
@@ -107,22 +95,10 @@ export const bezelVars = (id: BezelId): Record<string, string> => ({ ...BEZEL_BA
 export const BEZELS: Bezel[] = [
   { id: 'rounded', name: 'Rounded', hint: 'Gently rounded corners', vars: {} },
   {
-    id: 'soft',
-    name: 'Soft',
-    hint: 'Big, friendly curves and soft shadows',
-    vars: { '--r-xs': '6px', '--r-sm': '12px', '--r-md': '16px', '--r-lg': '20px', '--r-xl': '26px', '--row-shadow': '0 2px 10px rgb(0 0 0 / 0.05)' },
-  },
-  {
     id: 'sharp',
     name: 'Sharp',
     hint: 'Crisp, square corners',
     vars: { '--r-xs': '0px', '--r-sm': '2px', '--r-md': '3px', '--r-lg': '4px', '--r-xl': '4px', '--r-pill': '4px' },
-  },
-  {
-    id: 'outline',
-    name: 'Outline',
-    hint: 'Flat, with stronger outlines',
-    vars: { '--bw': '1.5px', '--shadow': 'none', '--r-xl': '14px' },
   },
   {
     id: 'bevel',
@@ -143,7 +119,6 @@ export const BEZELS: Bezel[] = [
 export const DENSITIES: { id: DensityId; name: string; vars: Record<string, string> }[] = [
   { id: 'compact', name: 'Compact', vars: { '--d': '0.78', '--fs': '14px' } },
   { id: 'comfortable', name: 'Comfortable', vars: {} },
-  { id: 'spacious', name: 'Spacious', vars: { '--d': '1.18', '--fs': '16px' } },
 ]
 
 const paletteVars = (p: Palette): Record<string, string> => ({
@@ -164,9 +139,21 @@ const darkQuery = typeof matchMedia === 'function' ? matchMedia('(prefers-color-
 export const isDark = (mode: Mode) => mode === 'dark' || (mode === 'auto' && !!darkQuery?.matches)
 export const themeOf = (id: string) => THEMES.find((t) => t.id === id) ?? THEMES[0]
 
+/** A saved appearance with any choice that no longer exists (a removed theme, bezel or density) put back to the default. */
+export function normalizeAppearance(a?: Partial<Appearance>): Appearance {
+  const x = { ...DEFAULT_APPEARANCE, ...a }
+  return {
+    theme: THEMES.some((t) => t.id === x.theme) ? x.theme : DEFAULT_APPEARANCE.theme,
+    mode: (['auto', 'light', 'dark'] as const).includes(x.mode) ? x.mode : DEFAULT_APPEARANCE.mode,
+    bezel: BEZELS.some((b) => b.id === x.bezel) ? x.bezel : DEFAULT_APPEARANCE.bezel,
+    density: DENSITIES.some((d) => d.id === x.density) ? x.density : DEFAULT_APPEARANCE.density,
+  }
+}
+
 let applied: string[] = []
 /** Apply an appearance to the page (and the browser chrome's colour). */
-export function applyAppearance(a: Appearance = DEFAULT_APPEARANCE) {
+export function applyAppearance(a0: Appearance = DEFAULT_APPEARANCE) {
+  const a = normalizeAppearance(a0)
   const root = document.documentElement
   const dark = isDark(a.mode)
   const palette = (dark ? themeOf(a.theme).dark : themeOf(a.theme).light)
