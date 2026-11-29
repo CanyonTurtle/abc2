@@ -25,6 +25,7 @@ import { Link, useNavigate, useSearchParams } from 'react-router-dom'
 import { createPortal } from 'react-dom'
 import { CalendarIcon } from '../components/Icons'
 import { PeopleStack } from '../components/PeopleStack'
+import { isCheckin } from '../lib/checkins'
 import { stackSize } from '../lib/people'
 import { MonthGrid, StripToggle, WeekStrip, type StripMode } from '../components/DayStrip'
 import {
@@ -39,7 +40,7 @@ import {
 import { SpaceBadge, DeviceOnlyPrompt } from '../components/Spaces'
 import { NoteComposer, NoteList, NoteModal } from '../components/Notes'
 import { isNote, noteAt, noteLine } from '../lib/notes'
-import { DEFAULT_PLANNER_HOURS, linkedIds, lookOf, typeOf, useOccurrences, useStore } from '../store'
+import { DEFAULT_PLANNER_HOURS, linkedIds, lookOf, spaceOf, typeOf, useOccurrences, useStore } from '../store'
 import { eventStatus, kindOf, OUTCOME_LABEL, OUTCOME_MARK } from '../lib/outcomes'
 import { occurrences, routineState } from '../lib/routines'
 import { upcomingOccasions, yearsLabel } from '../lib/occasions'
@@ -164,6 +165,8 @@ export function Planner() {
   const items = useMemo(() => {
     const out: Item[] = []
     for (const ev of events) {
+      // check-ins stay off the schedule (they're tallied on the Plan tab)
+      if (isCheckin(ev, eventKinds)) continue
       const s = new Date(ev.start).getTime()
       const e = new Date(ev.end).getTime()
       if (s <= dayEndFull && e >= midnight)
@@ -192,7 +195,7 @@ export function Planner() {
         out.push({ key: 'p:' + t.id + d.getTime(), kind: 'task', id: t.id, title: t.title, start: d.getTime(), end: d.getTime() + dur, task: t, preview: true })
     }
     return out
-  }, [events, entities, routines, midnight, dayEndFull])
+  }, [events, entities, routines, midnight, dayEndFull, eventKinds])
 
   // The hours shown: your planner day (Settings), stretched to fit anything scheduled outside it.
   // Based on the saved items (not a drag in progress), so the timeline doesn't jump mid-drag.
@@ -707,6 +710,7 @@ export function Planner() {
 
         <aside className="planner-side">
           <DayNotes day={day} />
+          <DayCheckins day={day} />
           <DidItHappen now={now} onOpen={(ev) => setEditing(eventTarget(ev))} />
           <ComingUp day={day} />
         </aside>
@@ -742,7 +746,8 @@ export function Planner() {
  * then things for the whole day, then events of each kind (pre-filled).
  */
 function SlotMenu({ at, onClose, onPick }: { at: { start: Date; x: number; y: number }; onClose: () => void; onPick: (t: EditTarget) => void }) {
-  const kinds = useStore((s) => s.eventKinds)
+  // check-in kinds are logged, not scheduled
+  const kinds = useStore((s) => s.eventKinds).filter((k) => !k.checkin)
   const ref = useRef<HTMLDivElement>(null)
   useEffect(() => {
     const close = (e: PointerEvent) => !e.composedPath().includes(ref.current!) && onClose()
@@ -975,6 +980,53 @@ function DayNotes({ day }: { day: Date }) {
       <h3>Notes</h3>
       <NoteComposer key={day.getTime()} at={at} placeholder="Plan for the day, a thought, who to reach out to…" />
       {notes.length > 0 && <NoteList notes={notes} />}
+    </section>
+  )
+}
+
+/**
+ * The day's check-ins, one row per check-in kind: what you've logged and a ＋1. Logging for another
+ * day puts the check-in at noon that day.
+ */
+function DayCheckins({ day }: { day: Date }) {
+  const kinds = useStore((s) => s.eventKinds).filter((k) => k.checkin)
+  const events = useStore((s) => s.events)
+  const entities = useStore((s) => s.entities)
+  const checkIn = useStore((s) => s.checkIn)
+  if (!kinds.length) return null
+  const from = startOfDay(day).getTime()
+  const to = endOfDay(day).getTime()
+  return (
+    <section className="card day-checkins">
+      <h3>Check-ins</h3>
+      <ul className="plain-list">
+        {kinds.map((k) => {
+          const field = k.fields.find((f) => f.type === 'number')
+          const today = events.filter((e) => e.kind === k.id && Date.parse(e.start) >= from && Date.parse(e.start) <= to)
+          const total = field ? today.reduce((n, e) => n + (Number(e.fields?.[field.key]) || 0), 0) : today.length
+          // a goal's own kind goes in that goal's space
+          const goal = entities.find((g) => g.typeId === 'goal' && g.fields.kindId === k.id)
+          return (
+            <li key={k.id} className="checkin-row" style={{ '--c': k.color } as CSSProperties}>
+              <span className="checkin-icon" aria-hidden>
+                {k.icon}
+              </span>
+              <span className="checkin-name">{k.name}</span>
+              <span className="checkin-total">
+                {total}
+                {field ? <span className="muted small"> {field.label.toLowerCase()}</span> : <span className="muted small">×</span>}
+              </span>
+              <button
+                className="btn small"
+                aria-label={`Log 1 for ${k.name}`}
+                onClick={() => checkIn(k.id, { value: 1, field: field?.key, date: format(day, 'yyyy-MM-dd'), ...(goal ? { space: spaceOf(goal) } : {}) })}
+              >
+                ＋1
+              </button>
+            </li>
+          )
+        })}
+      </ul>
     </section>
   )
 }

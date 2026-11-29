@@ -29,6 +29,7 @@ import type {
 import { BUILTIN_TYPES, DEMO, STARTER_KINDS, demoData } from './seed'
 import { migrateChoicesToTags, normalizeEntity, normalizeType, normalizeTypes } from './lib/fields'
 import { NOTE, isNote, migrateNotes } from './lib/notes'
+import { goalKindId, migrateCheckins, newCheckin } from './lib/checkins'
 
 export const DEFAULT_PLANNER_HOURS = { start: 6, end: 22 }
 
@@ -151,8 +152,8 @@ interface Actions {
   /** delete an occurrence, it and every later one, or the whole series */
   deleteOccurrence: (occ: CalEvent, scope: 'this' | 'future' | 'all') => void
   // goals
-  logGoal: (goalId: string, date: string, value: number, note?: string) => void
-  deleteGoalLog: (id: string) => void
+  /** log a check-in of a check-in kind: now, or at noon on `date` (yyyy-MM-dd) */
+  checkIn: (kindId: string, opts?: { value?: number; field?: string; date?: string; note?: string; space?: string }) => void
   setDashboardOrder: (ids: string[]) => void
   // views & chip bar
   upsertView: (v: SavedView) => void
@@ -228,6 +229,9 @@ export const useStore = create<Store>()(
       const set: typeof rawSet = ((partial: Parameters<typeof rawSet>[0]) => {
         const prev = get()
         rawSet(partial)
+        // a goal set to "check-ins" gets its kind (stamped below like any other change)
+        const checkins = migrateCheckins(get())
+        if (checkins) rawSet(checkins)
         const patch = stampChanges(prev, get())
         if (patch) rawSet(patch)
       }) as typeof rawSet
@@ -379,9 +383,12 @@ export const useStore = create<Store>()(
           return { events: endSeriesBefore(s.events, series, occ.occurrence) }
         }),
 
-      logGoal: (goalId, date, value, note) =>
-        set((s) => ({ goalLogs: [...s.goalLogs, { id: uid(), goalId, date, value, note }] })),
-      deleteGoalLog: (id) => set((s) => ({ goalLogs: s.goalLogs.filter((l) => l.id !== id) })),
+      checkIn: (kindId, opts = {}) =>
+        set((s) => {
+          const kind = s.eventKinds.find((k) => k.id === kindId)
+          if (!kind) return s
+          return { events: [...s.events, newCheckin(kind, { ...opts, id: uid() })] }
+        }),
       setDashboardOrder: (ids) => set({ dashboardOrder: ids }),
 
       upsertView: (v) =>
@@ -476,6 +483,8 @@ export const useStore = create<Store>()(
         // change of our own (outside the remote block) so it's pushed back
         const migrated = migrateNotes(get())
         if (Object.keys(migrated).length) rawSet(migrated)
+        const checkins = migrateCheckins(get(), { stamp: true })
+        if (checkins) rawSet(checkins)
       },
 
       // Replacing data keeps this device's accounts and spaces. Because these go through the stamping
@@ -589,7 +598,9 @@ export const useStore = create<Store>()(
         if (p.appearance && JSON.stringify(merged.appearance) !== JSON.stringify(p.appearance)) migratedOnLoad = true
         const notes = migrateNotes({ ...merged, ...tagged })
         if (Object.keys(notes).length) migratedOnLoad = true
-        return migrateSingleAccount({ ...merged, ...tagged, ...notes })
+        const checkins = migrateCheckins({ ...merged, ...tagged, ...notes }, { stamp: true })
+        if (checkins) migratedOnLoad = true
+        return migrateSingleAccount({ ...merged, ...tagged, ...notes, ...checkins })
       },
       // a migration only lives in memory until the next save: save right away so it happens once
       onRehydrateStorage: () => (_state, error) => {
@@ -714,12 +725,15 @@ function purgeEntities(s: Data, doomed0: Set<string>, extra: Partial<Data> = {})
   for (const l of s.links)
     for (const [n, o] of [[l.a, l.b], [l.b, l.a]]) if (noteIds.has(n) && !doomed.has(n)) notesOn.set(n, [...(notesOn.get(n) ?? []), o])
   for (const [n, others] of notesOn) if (others.every((o) => doomed.has(o))) doomed.add(n)
+  // a goal's own check-in kind and its check-ins go with it, as its logs did
+  const goneKinds = new Set([...doomed].map(goalKindId))
   return {
     ...extra,
+    ...(s.eventKinds.some((k) => goneKinds.has(k.id)) ? { eventKinds: (extra.eventKinds ?? s.eventKinds).filter((k) => !goneKinds.has(k.id)) } : {}),
     entities: s.entities.filter((e) => !doomed.has(e.id)),
     links: s.links.filter((l) => !doomed.has(l.a) && !doomed.has(l.b)),
     goalLogs: s.goalLogs.filter((g) => !doomed.has(g.goalId)),
-    events: s.events.map((e) =>
+    events: s.events.filter((e) => !e.kind || !goneKinds.has(e.kind)).map((e) =>
       e.entityIds.some((id) => doomed.has(id))
         ? { ...e, entityIds: e.entityIds.filter((id) => !doomed.has(id)) }
         : e,
@@ -883,6 +897,7 @@ function withoutBatch(s: Data, id: string): Partial<Data> {
     events: keep(base.events!),
     views: keep(s.views),
     tags: keep(s.tags),
+    eventKinds: keep(s.eventKinds),
     types: s.types.filter((t) => t.batch !== id || used.has(t.id)),
     dayNotes: Object.fromEntries(Object.entries(s.dayNotes).filter(([, n]) => n.batch !== id)),
   }

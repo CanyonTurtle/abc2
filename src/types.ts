@@ -145,6 +145,11 @@ export interface EventKind {
   color: string
   fields: FieldDef[]
   outcome: OutcomeMode
+  /**
+   * Check-ins: quick logs of a habit (always happened, instant), kept off the schedule and the
+   * calendar; they show on goals and the Plan tab's tally. See src/lib/checkins.ts.
+   */
+  checkin?: boolean
   updatedAt?: string
 }
 

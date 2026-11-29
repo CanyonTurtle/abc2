@@ -7,6 +7,8 @@ import { GoalSettings } from '../components/GoalSettings'
 import { SpacePicker } from '../components/Spaces'
 import { NoteComposer, NoteList, NoteModal } from '../components/Notes'
 import { isNote, noteAt, noteLine, notesOf } from '../lib/notes'
+import { checkinValue, isCheckin, isCheckinKind } from '../lib/checkins'
+import { goalConfig } from '../lib/goals'
 import { GoalWidget } from '../components/GoalWidget'
 import { TaskRow } from '../components/TaskRow'
 import { DateButton, Empty, EntityChip, EntityPicker, FieldDisplay, FieldInput, TypeBadge } from '../components/ui'
@@ -300,7 +302,7 @@ function Timeline({ entity }: { entity: Entity }) {
   const links = useStore((s) => s.links)
   const notes = notesOf(entities, links, entity.id)
   const mine = events
-    .filter((e) => e.entityIds.includes(entity.id))
+    .filter((e) => e.entityIds.includes(entity.id) && !isCheckin(e, kinds))
     .sort((a, b) => b.start.localeCompare(a.start))
   // a repeating event would fill the list: the next few are enough
   const upcoming = mine.filter((e) => isFuture(new Date(e.end))).reverse().slice(0, 8)
@@ -396,15 +398,19 @@ function Timeline({ entity }: { entity: Entity }) {
   )
 }
 
+/** A check-in goal's history: every check-in of its kind, newest first; add one for any day. */
 function GoalLogList({ goal }: { goal: Entity }) {
-  const logs = useStore((s) => s.goalLogs)
-  const del = useStore((s) => s.deleteGoalLog)
-  const logGoal = useStore((s) => s.logGoal)
+  const events = useStore((s) => s.events)
+  const kinds = useStore((s) => s.eventKinds)
+  const del = useStore((s) => s.deleteEvent)
+  const checkIn = useStore((s) => s.checkIn)
   const [date, setDate] = useState(format(new Date(), 'yyyy-MM-dd'))
   const [val, setVal] = useState('')
   const [note, setNote] = useState('')
-  if (goal.fields.source && goal.fields.source !== 'manual') return null
-  const mine = logs.filter((l) => l.goalId === goal.id).sort((a, b) => b.date.localeCompare(a.date))
+  const cfg = goalConfig(goal)
+  if (cfg.source !== 'kind' || !isCheckinKind(kinds, cfg.kindId)) return null
+  const field = cfg.measure === 'count' ? undefined : cfg.measure
+  const mine = events.filter((e) => e.kind === cfg.kindId).sort((a, b) => b.start.localeCompare(a.start))
   return (
     <details className="goal-config">
       <summary>Check-in history ({mine.length})</summary>
@@ -412,24 +418,24 @@ function GoalLogList({ goal }: { goal: Entity }) {
         className="log-entry"
         onSubmit={(e) => {
           e.preventDefault()
-          if (!val) return
-          logGoal(goal.id, date, Number(val), note || undefined)
+          if (field && !val) return
+          checkIn(cfg.kindId, { value: field ? Number(val) : undefined, field, date, note: note || undefined, space: spaceOf(goal) })
           setVal('')
           setNote('')
         }}
       >
         <DateButton value={date} onChange={(v) => v && setDate(v)} label="Check-in date" />
-        <input type="number" step="any" placeholder="Amount" value={val} onChange={(e) => setVal(e.target.value)} />
+        {field ? <input type="number" step="any" placeholder="Amount" value={val} onChange={(e) => setVal(e.target.value)} /> : <span />}
         <input placeholder="Note (optional)" value={note} onChange={(e) => setNote(e.target.value)} />
         <button className="btn small primary">Add</button>
       </form>
       <ul className="plain-list log-list">
         {mine.slice(0, 50).map((l) => (
           <li key={l.id}>
-            <span>{format(new Date(l.date + 'T12:00:00'), 'EEE MMM d')}</span>
-            <strong>{l.value}</strong>
-            <span className="muted small">{l.note}</span>
-            <button className="link-btn small danger" onClick={() => del(l.id)}>
+            <span>{format(new Date(l.start), 'EEE MMM d')}</span>
+            <strong>{field ? checkinValue(l, field) : '✓'}</strong>
+            <span className="muted small">{l.description}</span>
+            <button className="link-btn small danger" onClick={() => del(l.id)} aria-label="Delete check-in">
               ✕
             </button>
           </li>

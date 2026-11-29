@@ -6,6 +6,7 @@ import { deepLink } from './deeplink'
 import { fieldText } from './fields'
 import { kindOf } from './outcomes'
 import { isNote, notesOf } from './notes'
+import { isCheckin } from './checkins'
 import { occurrences } from './routines'
 import { upcomingOccasions, yearsLabel } from './occasions'
 import { buildCalendar, hash, veventLines, type IcsAlarm, type IcsEvent } from './ics'
@@ -106,6 +107,8 @@ export function exportItems(s: Data, now = new Date(), space?: string): ExportIt
 
   for (const ev of allOccurrences(s.events)) {
     if (space && spaceOf(ev) !== space) continue
+    // check-ins never go to the calendar
+    if (isCheckin(ev, s.eventKinds)) continue
     const start = new Date(ev.start)
     const end = new Date(ev.end)
     if (end < from || start > to) continue

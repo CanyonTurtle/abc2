@@ -12,7 +12,10 @@ export const kindOf = (kinds: EventKind[], id?: string) => (id ? kinds.find((k) 
 
 export function eventStatus(ev: CalEvent, kinds: EventKind[], now = Date.now()): EventStatus {
   if (ev.outcome) return ev.outcome
-  const mode = kindOf(kinds, ev.kind)?.outcome ?? 'auto'
+  const kind = kindOf(kinds, ev.kind)
+  // a check-in is a record of something done
+  if (kind?.checkin) return 'happened'
+  const mode = kind?.outcome ?? 'auto'
   if (mode === 'required') return Date.parse(ev.end) <= now ? 'awaiting' : 'upcoming'
   return Date.parse(ev.start) <= now ? 'happened' : 'upcoming'
 }

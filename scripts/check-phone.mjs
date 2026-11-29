@@ -400,6 +400,53 @@ async function main() {
       await p.context().close()
     }
 
+    // 12. check-ins: a goal you log yourself counts a check-in kind; check-ins stay off the schedule
+    {
+      const ctx = await browser.newContext({ ...iPhone })
+      const today = new Date().toLocaleDateString('sv')
+      const made = new Date(Date.now() - 20 * 86400000).toISOString()
+      await ctx.addInitScript(
+        ([today, made]) => {
+          if (localStorage.getItem('casebook-v1')) return
+          const goal = { id: 'g1', typeId: 'goal', title: 'Drink water', fields: { source: 'manual', target: 8, unit: 'glasses', period: 'day', widget: 'progress', showOnDashboard: true }, tags: [], createdAt: made, updatedAt: made }
+          const state = { entities: [goal], dashboardOrder: ['g1'], goalLogs: [{ id: 'l1', goalId: 'g1', date: today, value: 3, updatedAt: made }, { id: 'l2', goalId: 'g1', date: '2026-01-05', value: 8, note: 'hot day', updatedAt: made }] }
+          localStorage.setItem('casebook-v1', JSON.stringify({ state, version: 1 }))
+        },
+        [today, made],
+      )
+      const p = await ctx.newPage()
+      p.errors = []
+      p.on('pageerror', (e) => p.errors.push(e.message))
+      await p.goto(U)
+      await p.waitForTimeout(400)
+      const state = () => p.evaluate(() => JSON.parse(localStorage.getItem('casebook-v1')).state)
+      let st = await state()
+      const kind = st.eventKinds.find((k) => k.id === 'ck-g1')
+      const goal = st.entities.find((e) => e.id === 'g1')
+      check('check-ins: a manual goal gets a check-in kind of its own', kind?.checkin === true && goal.fields.source === 'kind' && goal.fields.kindId === 'ck-g1' && goal.fields.measure === 'amount')
+      check('check-ins: old goal logs become check-ins, with tombstones', st.events.filter((e) => e.kind === 'ck-g1').length === 2 && !st.goalLogs.length && !!st.deleted['goalLogs:l1'])
+      check('check-ins: the Plan tab tallies the day', (await p.locator('.checkin-row', { hasText: 'Drink water' }).textContent()).includes('3'))
+      check('check-ins: never on the schedule', !(await p.locator('.event', { hasText: 'Drink water' }).count()) && !(await p.locator('.all-day-ev', { hasText: 'Drink water' }).count()))
+      await p.click('.planner-seg >> text=Plan')
+      await p.locator('.checkin-row', { hasText: 'Drink water' }).locator('button').click()
+      await p.waitForTimeout(200)
+      check('check-ins: ＋1 on the Plan tab logs one', (await p.locator('.checkin-row', { hasText: 'Drink water' }).textContent()).includes('4'))
+      await p.goto(U + '#/goals')
+      await p.waitForTimeout(300)
+      const tile = p.locator('.goal-tile', { hasText: 'Drink water' })
+      check('check-ins: the goal counts them', (await tile.locator('.gt-amount').textContent()).startsWith('4/8'), await tile.locator('.gt-amount').textContent())
+      await tile.locator('.gt-log').click()
+      await p.waitForTimeout(200)
+      check('check-ins: the goal tile ＋1 logs a check-in', (await tile.locator('.gt-amount').textContent()).startsWith('5/8'))
+      await p.goto(U + '#/entities/g1')
+      await p.waitForTimeout(300)
+      await p.locator('summary', { hasText: 'Check-in history' }).click()
+      check('check-ins: the goal page lists them (with the old note)', (await p.locator('.log-list li').count()) === 4 && (await p.locator('.log-list').textContent()).includes('hot day'))
+      st = await state()
+      check('check-ins: no page errors', !p.errors.length, p.errors.join('; '))
+      await ctx.close()
+    }
+
     // 8. notes: old-style notes and day notes become Note records; add, edit, see them on the planner
     {
       const ctx = await browser.newContext({ ...iPhone })

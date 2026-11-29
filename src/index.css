@@ -4647,3 +4647,24 @@ body:has(.bulk-bar) .sync-fab {
 .all-day-ev .people-stack {
   margin-left: 6px;
 }
+/* the Plan tab's check-ins: one row per check-in kind */
+.checkin-row {
+  display: flex;
+  align-items: center;
+  gap: calc(8px * var(--d));
+}
+.checkin-icon {
+  width: 22px;
+  text-align: center;
+}
+.checkin-name {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.checkin-total {
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}

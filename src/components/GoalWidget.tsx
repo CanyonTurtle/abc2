@@ -1,20 +1,19 @@
 import { TagList } from './Tags'
-import { format } from 'date-fns'
 import { useMemo, useState, useId } from 'react'
 import { Link } from 'react-router-dom'
 import { goalStats, periodLabel } from '../lib/goals'
-import { lookOf, useStore, typeOf } from '../store'
+import { lookOf, spaceOf, useStore, typeOf } from '../store'
+import { isCheckinKind } from '../lib/checkins'
 import type { Entity } from '../types'
 
 export function useGoalStats(goal: Entity) {
   const links = useStore((s) => s.links)
   const events = useStore((s) => s.events)
   const entities = useStore((s) => s.entities)
-  const goalLogs = useStore((s) => s.goalLogs)
   const eventKinds = useStore((s) => s.eventKinds)
   return useMemo(
-    () => goalStats(goal, { links, events, entities, goalLogs, eventKinds }),
-    [goal, links, events, entities, goalLogs, eventKinds],
+    () => goalStats(goal, { links, events, entities, eventKinds }),
+    [goal, links, events, entities, eventKinds],
   )
 }
 
@@ -74,7 +73,7 @@ function Bars({ history, target, color, planned = 0 }: { history: ReturnType<typ
 
 export function GoalWidget({ goal, hideHead }: { goal: Entity; hideHead?: boolean }) {
   const stats = useGoalStats(goal)
-  const logGoal = useStore((s) => s.logGoal)
+  const checkIn = useStore((s) => s.checkIn)
   const [amt, setAmt] = useState('')
   const { cfg } = stats
   const types = useStore((s) => s.types)
@@ -84,13 +83,14 @@ export function GoalWidget({ goal, hideHead }: { goal: Entity; hideHead?: boolea
   const kindLabel = k ? `${k.icon} ${k.name}${cfg.measure !== 'count' ? ` · ${k.fields.find((f) => f.key === cfg.measure)?.label.toLowerCase() ?? ''}` : ''}` : 'Events'
   const color = look.color
   const fmt = (n: number) => (Number.isInteger(n) ? n : n.toFixed(1))
-  const today = format(new Date(), 'yyyy-MM-dd')
   const met = stats.current >= cfg.target
   // scheduled events still ahead this period: shown dotted
   const plannedPct = Math.min(1, (stats.current + stats.scheduled) / cfg.target)
   const willMeet = !met && stats.scheduled > 0 && stats.current + stats.scheduled >= cfg.target
 
-  const quick = cfg.target <= 10 ? 1 : Math.max(1, Math.round(cfg.target / 10))
+  const ck = cfg.source === 'kind' && !!k?.checkin
+  const quick = cfg.measure === 'count' || cfg.target <= 10 ? 1 : Math.max(1, Math.round(cfg.target / 10))
+  const log = (v: number) => checkIn(cfg.kindId, { value: v, field: cfg.measure === 'count' ? undefined : cfg.measure, space: spaceOf(goal) })
 
   return (
     <div className={'goal-widget' + (met ? ' met' : '')} style={{ ['--gc' as string]: color }}>
@@ -154,17 +154,17 @@ export function GoalWidget({ goal, hideHead }: { goal: Entity; hideHead?: boolea
       )}
 
       <div className="gw-foot">
-        {cfg.source === 'manual' ? (
+        {ck ? (
           <form
             className="log-form"
             onSubmit={(e) => {
               e.preventDefault()
               const v = Number(amt || quick)
-              if (v) logGoal(goal.id, today, v)
+              if (v) log(v)
               setAmt('')
             }}
           >
-            <button type="button" className="btn small" onClick={() => logGoal(goal.id, today, quick)}>
+            <button type="button" className="btn small" onClick={() => log(quick)}>
               +{quick}
             </button>
             <input
@@ -200,16 +200,18 @@ export function GoalWidget({ goal, hideHead }: { goal: Entity; hideHead?: boolea
  */
 export function GoalTile({ goal }: { goal: Entity }) {
   const stats = useGoalStats(goal)
-  const logGoal = useStore((s) => s.logGoal)
+  const checkIn = useStore((s) => s.checkIn)
+  const kinds = useStore((s) => s.eventKinds)
   const types = useStore((s) => s.types)
   const { cfg } = stats
+  const ck = cfg.source === 'kind' && isCheckinKind(kinds, cfg.kindId)
   const look = lookOf(types, goal)
   const color = look.color
   const fmt = (n: number) => (Number.isInteger(n) ? n : n.toFixed(1))
   const met = stats.current >= cfg.target
   const plannedPct = Math.min(1, (stats.current + stats.scheduled) / cfg.target)
   const willMeet = !met && stats.scheduled > 0 && stats.current + stats.scheduled >= cfg.target
-  const quick = cfg.target <= 10 ? 1 : Math.max(1, Math.round(cfg.target / 10))
+  const quick = cfg.measure === 'count' || cfg.target <= 10 ? 1 : Math.max(1, Math.round(cfg.target / 10))
   const amount = (
     <span className="gt-amount">
       <strong>{fmt(stats.current)}</strong>/{fmt(cfg.target)}
@@ -253,10 +255,10 @@ export function GoalTile({ goal }: { goal: Entity }) {
           {stats.scheduled > 0 && <span className={'gw-planned' + (willMeet ? ' meets' : '')}> · +{fmt(stats.scheduled)} planned</span>}
         </span>
       </div>
-      {cfg.source === 'manual' && (
+      {ck && (
         <button
           className="btn small gt-log"
-          onClick={() => logGoal(goal.id, format(new Date(), 'yyyy-MM-dd'), quick)}
+          onClick={() => checkIn(cfg.kindId, { value: quick, field: cfg.measure === 'count' ? undefined : cfg.measure, space: spaceOf(goal) })}
           aria-label={`Log ${quick} ${cfg.unit || ''} for ${goal.title}`}
         >
           +{quick}

@@ -44,6 +44,11 @@ and note it's linked to.
 - **Event kinds** — e.g. 🏋️ Workout, ☕ Time together, 🍽️ Food log (Library → Types). A kind has a look, its own
   fields (distance, calories…) and an outcome mode: *mark each one* (counts only once marked happened), *counts
   unless cancelled*, or *just a log*.
+- **Check-ins** — a kind can be a *check-in* kind (💧 Water, 📖 Reading): its events are quick logs of a habit
+  ("+2 glasses"), instant and always counted, kept off the schedule, the week strip and Google Calendar. Log them
+  with ＋1 on the Plan tab's *Check-ins* card or on a goal tile; a goal's page lists its history. A goal you log
+  yourself is a goal counting its own check-in kind (made for it automatically); the old per-goal logs were moved
+  over as check-ins (`src/lib/checkins.ts`), and deleting such a goal deletes its kind and check-ins.
 - **Outcomes** — an event is planned, then happened ✅, cancelled (by me / by them, with a reason) or missed.
   The planner asks "Did these happen?" for past events that need an answer; cancelling offers *Reschedule*, which
   links the follow-up to the original. Timelines show each outcome and a summary ("3 happened · 1 cancelled");
@@ -76,7 +81,8 @@ and note it's linked to.
   timeline next to events; without one it's an "any time" task in its due day's all-day row, with a checkbox
   (today's row also holds open tasks from earlier days, marked overdue, and the ones ticked off today).
 - **Goals** measure progress per day / week / month / total from one of:
-  - *manual check-ins* (e.g. miles run),
+  - *check-ins you log* (e.g. glasses of water; the goal gets a check-in kind of its own),
+  - *events of a kind*, counted or a field added up (workouts, miles run),
   - *calendar events* linked to the goal **or to anything linked to the goal** (link "Connect with friends" to your friends and every hangout counts),
   - *completed tasks* linked to the goal.
 

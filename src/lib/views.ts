@@ -4,6 +4,7 @@ import { eventStatus } from './outcomes'
 import { addYears, differenceInCalendarDays, parseISO, setYear, startOfDay } from 'date-fns'
 import { linkedIds } from '../store'
 import { isNote } from './notes'
+import { isCheckin } from './checkins'
 import type {
   CalEvent,
   Condition,
@@ -51,6 +52,8 @@ export function buildCtx(s: { types: EntityType[]; links: Link[]; entities: Enti
   const lastContact = new Map<string, number>()
   const nextEvent = new Map<string, number>()
   for (const ev of allOccurrences(s.events)) {
+    // a check-in isn't time together
+    if (isCheckin(ev, s.eventKinds)) continue
     const t = new Date(ev.start).getTime()
     // "last contact" only counts what actually happened
     const st = eventStatus(ev, s.eventKinds ?? [], now)

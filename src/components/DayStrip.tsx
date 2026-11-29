@@ -3,6 +3,7 @@ import { addDays, endOfMonth, format, isSameDay, isSameMonth, isToday, startOfMo
 import { useMemo, useRef, useState, type CSSProperties, type TouchEvent } from 'react'
 import { WEEK_OPTS } from '../lib/goals'
 import { kindOf } from '../lib/outcomes'
+import { isCheckin } from '../lib/checkins'
 import { DEFAULT_PLANNER_HOURS, linkedIds, lookOf, typeOf, useOccurrences, useStore } from '../store'
 
 export type StripMode = 'week' | 'month'
@@ -52,7 +53,7 @@ function useMinis(days: Date[]): Map<string, DayMini> {
       return first ? lookOf(types, first).color : undefined
     }
     for (const ev of events) {
-      if (ev.outcome === 'cancelled' || ev.outcome === 'missed') continue
+      if (ev.outcome === 'cancelled' || ev.outcome === 'missed' || isCheckin(ev, kinds)) continue
       const color = kindOf(kinds, ev.kind)?.color || leadColor(ev.entityIds) || 'var(--accent)'
       const start = new Date(ev.start)
       const end = new Date(ev.end)

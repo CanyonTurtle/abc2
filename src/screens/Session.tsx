@@ -412,7 +412,7 @@ function GoalsStep({
   const goals = s.entities.filter((e) => e.typeId === 'goal' && !e.archived)
   const ev = useEventEditor(onCreated)
   const [taskFor, setTaskFor] = useState<string | null>(null)
-  const ctx = { links: s.links, events: s.events, entities: s.entities, goalLogs: s.goalLogs, eventKinds: s.eventKinds }
+  const ctx = { links: s.links, events: s.events, entities: s.entities, eventKinds: s.eventKinds }
   if (!goals.length)
     return (
       <Empty>

@@ -12,7 +12,8 @@ import {
   startOfWeek,
 } from 'date-fns'
 import { happened } from './outcomes'
-import type { CalEvent, Entity, GoalLog, GoalPeriod, GoalSource, GoalWidget, Link, EventKind } from '../types'
+import { isCheckinKind } from './checkins'
+import type { CalEvent, Entity, GoalPeriod, GoalSource, GoalWidget, Link, EventKind } from '../types'
 import { linkedIds } from '../store'
 
 export const WEEK_OPTS = { weekStartsOn: 1 as const }
@@ -76,7 +77,6 @@ interface Ctx {
   events: CalEvent[]
   eventKinds?: EventKind[]
   entities: Entity[]
-  goalLogs: GoalLog[]
 }
 
 /** Entities whose events/tasks count towards this goal: the goal itself plus anything linked to it. */
@@ -87,14 +87,8 @@ function relatedSet(goalId: string, links: Link[]) {
 export function valueInRange(g: Entity, ctx: Ctx, from: Date, to: Date): number {
   const cfg = goalConfig(g)
   const inRange = (d: Date) => d >= from && d <= to
-  if (cfg.source === 'manual') {
-    let sum = 0
-    for (const l of ctx.goalLogs) {
-      if (l.goalId !== g.id) continue
-      if (inRange(new Date(l.date + 'T12:00:00'))) sum += l.value
-    }
-    return sum
-  }
+  // "manual" goals get a check-in kind of their own (src/lib/checkins.ts), so they count like 'kind'
+  if (cfg.source === 'manual') return 0
   if (cfg.source === 'kind') {
     let sum = 0
     for (const e of allOccurrences(ctx.events)) {
@@ -188,7 +182,8 @@ export function goalStats(g: Entity, ctx: Ctx, today = new Date(), n = 0): GoalS
     i = 1
     for (; i < 400; i++) {
       const [f, t] = periodRange(cfg.period, shiftPeriod(cfg.period, today, -i))
-      if (t < new Date(g.createdAt) && cfg.source !== 'manual') break
+      // check-ins can be logged for days before the goal existed; events only count from then on
+      if (t < new Date(g.createdAt) && !isCheckinKind(ctx.eventKinds, cfg.kindId)) break
       if (valueInRange(g, ctx, f, t) >= cfg.target) streak++
       else break
     }

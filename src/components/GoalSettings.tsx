@@ -42,7 +42,7 @@ export function GoalSettings({ goal }: { goal: Entity }) {
               if (e.target.value === 'kind' && !cfg.kindId && kinds[0]) set('kindId', kinds[0].id)
             }}
           >
-            <option value="manual">Manual check-ins</option>
+            <option value="manual">Check-ins you log (its own check-in kind)</option>
             <option value="events">Calendar events linked to it</option>
             <option value="kind" disabled={!kinds.length}>
               Events of a kind (e.g. workouts)

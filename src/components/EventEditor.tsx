@@ -334,9 +334,9 @@ function ItemEditor({ target, onClose, onSwitch }: { target: EditTarget; onClose
             </button>
           </div>
         )}
-        {kind === 'event' && store.eventKinds.length > 0 && (
+        {kind === 'event' && store.eventKinds.some((k) => !k.checkin || k.id === evKind) && (
           <div className="kind-pick" role="radiogroup" aria-label="Kind">
-            {store.eventKinds.map((k) => (
+            {store.eventKinds.filter((k) => !k.checkin || k.id === evKind).map((k) => (
               <button
                 key={k.id}
                 type="button"

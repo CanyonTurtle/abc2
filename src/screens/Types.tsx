@@ -94,7 +94,7 @@ function EventKinds() {
               <span className="result-main">
                 <span className="result-title">{k.name}</span>
                 <span className="muted small">
-                  {MODES.find((m) => m.v === k.outcome)?.label}
+                  {k.checkin ? 'Check-ins' : MODES.find((m) => m.v === k.outcome)?.label}
                   {k.fields.length ? ' · ' + k.fields.map((f) => f.label).join(', ') : ''}
                 </span>
               </span>
@@ -172,8 +172,15 @@ function KindEditor({ initial, onClose }: { initial: EventKind; onClose: () => v
             />
           ))}
         </div>
-        <div className="label">Did it happen?</div>
-        <div className="mode-list">
+        <label className="check kind-checkin">
+          <input type="checkbox" checked={!!k.checkin} onChange={(e) => setK({ ...k, checkin: e.target.checked, ...(e.target.checked ? { outcome: 'log' } : {}) })} />
+          <span>
+            Check-ins
+            <span className="muted small"> · quick logs of a habit (a glass of water, a chapter read): tallied on the Plan tab and on goals, never on the schedule or the calendar</span>
+          </span>
+        </label>
+        {!k.checkin && <div className="label">Did it happen?</div>}
+        {!k.checkin && <div className="mode-list">
           {MODES.map((m) => (
             <label key={m.v} className="check">
               <input type="radio" name="mode" checked={k.outcome === m.v} onChange={() => setK({ ...k, outcome: m.v })} />
@@ -183,7 +190,7 @@ function KindEditor({ initial, onClose }: { initial: EventKind; onClose: () => v
               </span>
             </label>
           ))}
-        </div>
+        </div>}
         <div className="label">Fields</div>
         <FieldsEditor fields={k.fields} onChange={(fields) => setK({ ...k, fields })} />
       </div>
