@@ -1001,6 +1001,21 @@ label.check {
 .quick-add {
   margin-bottom: 8px;
 }
+/* a linked task: the title gets the whole row; space, due date and Add go underneath */
+.quick-add.stacked {
+  display: flex;
+  flex-direction: column;
+  gap: calc(6px * var(--d));
+}
+.quick-add.stacked > input {
+  width: 100%;
+}
+.quick-add-actions {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: calc(8px * var(--d));
+}
 .quick-add.row input[type='date'] {
   width: 140px;
   flex-shrink: 0;

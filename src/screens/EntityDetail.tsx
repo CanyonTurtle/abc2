@@ -263,7 +263,7 @@ function LinkedTasks({ entity }: { entity: Entity }) {
         Tasks <span className="muted small">{tasks.filter((t) => !t.fields.done).length} open</span>
       </h3>
       <form
-        className="quick-add row"
+        className="quick-add stacked"
         onSubmit={(e) => {
           e.preventDefault()
           if (!title.trim()) return
@@ -274,8 +274,14 @@ function LinkedTasks({ entity }: { entity: Entity }) {
         }}
       >
         <input placeholder="Add a linked task…" value={title} onChange={(e) => setTitle(e.target.value)} />
-        <SpacePicker value={taskSpace} onChange={setTaskSpace} label="Save task in" compact remember />
-        <DateButton value={due} onChange={setDue} placeholder="Due" label="Due date" clearable />
+        <div className="quick-add-actions">
+          <SpacePicker value={taskSpace} onChange={setTaskSpace} label="Save task in" compact remember />
+          <DateButton value={due} onChange={setDue} placeholder="Due" label="Due date" clearable />
+          <span className="spacer" />
+          <button className="btn primary small" disabled={!title.trim()}>
+            Add task
+          </button>
+        </div>
       </form>
       {tasks.length ? tasks.map((t) => <TaskRow key={t.id} task={t} hideLinked={entity.id} />) : <Empty>No tasks.</Empty>}
     </section>
