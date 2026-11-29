@@ -441,7 +441,7 @@ function GoalsStep({
                   </span>
                   {eventBased && cfg.period !== 'total' && (
                     <span className={'goal-gap small' + (short ? ' short' : ' ok')}>
-                      {short ? `Plan ${fmt(short)} more${kind && cfg.measure === 'count' ? ` ${kind.name.toLowerCase()}${short === 1 ? '' : 's'}` : ` ${cfg.unit}`}` : 'On track if the plan holds ✓'}
+                      {short ? `Plan ${fmt(short)} more${kind && cfg.measure === 'count' ? ` ${kind.name.toLowerCase()}${short === 1 ? '' : 's'}` : ` ${short === 1 ? cfg.unit.replace(/s$/, '') : cfg.unit}`}` : 'On track if the plan holds ✓'}
                     </span>
                   )}
                   <span className="goal-bar" style={{ '--c': look.color } as CSSProperties}>
