@@ -166,7 +166,7 @@ Setup (once):
    - *OAuth consent screen* → **Publish app** (to *In production*). In *Testing*, Google expires refresh tokens after
      7 days. Unverified is fine for personal use; you'll click through an "unverified app" notice once per account.
    - *Credentials* → your OAuth client (type *Web application*): make sure **Authorized redirect URIs** has
-     `https://canyonturtle.github.io/abc2/`, and copy the **client secret**.
+     `https://canyonturtle.org/abc2/` (the app's real address; GitHub Pages serves it from your custom domain), and copy the **client secret**.
 2. **Deploy**: for now the Worker is deployed from CanyonTurtle/mvpgc, whose `cloudflare` environment holds the
    Cloudflare credentials. Add the client secret there once as the secret `GOOGLE_CLIENT_SECRET`, then Actions →
    *Casebook sign-in helper* → *Run workflow* (with your client ID). It tests and deploys `server/auth` from this

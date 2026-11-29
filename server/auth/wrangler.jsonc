@@ -15,6 +15,7 @@
   "workers_dev": false,
   "routes": [{ "pattern": "casebook-auth.canyonturtle.org", "custom_domain": true }],
   "vars": {
-    "ALLOWED_ORIGINS": "https://canyonturtle.github.io,http://localhost:5173"
+    // the app's own sites: it's served at canyonturtle.org (the github.io address redirects there)
+    "ALLOWED_ORIGINS": "https://canyonturtle.org,https://www.canyonturtle.org,https://canyonturtle.github.io,http://localhost:5173"
   }
 }
