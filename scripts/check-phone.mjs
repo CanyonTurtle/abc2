@@ -243,7 +243,11 @@ async function main() {
               [...document.querySelectorAll('body *')]
                 .filter((el) => {
                   const b = el.getBoundingClientRect()
-                  return b.width && b.right > innerWidth + 1 && getComputedStyle(el).position !== 'fixed' && !el.closest('.timeline-scroll,.chip-bar,.picker-chips,.month-grid')
+                  if (!b.width || getComputedStyle(el).position === 'fixed' || el.closest('.timeline-scroll,.chip-bar,.picker-chips,.month-grid')) return false
+                  // what's visible: clipped by any ancestor that hides its overflow
+                  let right = b.right
+                  for (let a = el.parentElement; a; a = a.parentElement) if (getComputedStyle(a).overflowX !== 'visible') right = Math.min(right, a.getBoundingClientRect().right)
+                  return right > innerWidth + 1
                 })
                 .map((el) => String(el.className || el.tagName).slice(0, 24)),
             )
