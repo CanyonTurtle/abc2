@@ -569,6 +569,60 @@ async function main() {
       await p.context().close()
     }
 
+    // 14. three or more overdue tasks roll up into one chip on today's row (tap to show, drag to move all)
+    {
+      const p = await page(browser, {})
+      const today = await p.evaluate(() => new Date().toLocaleDateString('sv'))
+      await p.evaluate(() => {
+        const x = JSON.parse(localStorage.getItem('casebook-v1'))
+        const ago = (n) => new Date(Date.now() - n * 86400000).toLocaleDateString('sv')
+        // only these overdue: the demo's own open tasks move to today
+        const today = new Date().toLocaleDateString('sv')
+        for (const e of x.state.entities) if (e.typeId === 'task' && !e.fields.done && e.fields.due < today) e.fields.due = today
+        for (let i = 1; i <= 4; i++)
+          x.state.entities.push({ id: 'od' + i, typeId: 'task', title: 'Late ' + i, fields: { done: false, due: ago(i) }, tags: [], createdAt: new Date().toISOString(), updatedAt: new Date().toISOString(), space: 'local' })
+        localStorage.setItem('casebook-v1', JSON.stringify(x))
+      })
+      await p.goto(U + '#/planner')
+      await p.reload()
+      await p.waitForTimeout(400)
+      const roll = p.locator('.all-day-task.rollup')
+      check('overdue: four overdue tasks show as one chip', (await roll.count()) === 1 && (await roll.textContent()).includes('4 overdue') && !(await p.locator('.all-day-task', { hasText: 'Late 1' }).count()))
+      await roll.click()
+      await p.waitForTimeout(150)
+      check('overdue: tapping it shows them', (await p.locator('.all-day-task', { hasText: /^Late \d/ }).count()) === 4)
+      await roll.click()
+      await p.waitForTimeout(150)
+      check('overdue: and tapping again hides them', !(await p.locator('.all-day-task', { hasText: 'Late 1' }).count()))
+      const days = await p.locator('.week-strip [data-day]').evaluateAll((els) => els.map((e) => e.dataset.day))
+      const target = days.find((d) => d !== today)
+      const b1 = await roll.boundingBox()
+      const b2 = await p.locator(`.week-strip [data-day="${target}"]`).boundingBox()
+      await p.mouse.move(b1.x + b1.width / 2, b1.y + b1.height / 2)
+      await p.mouse.down()
+      await p.mouse.move(b1.x + b1.width / 2 + 10, b1.y + b1.height / 2, { steps: 3 })
+      await p.mouse.move(b2.x + b2.width / 2, b2.y + b2.height / 2, { steps: 8 })
+      const hint = await p.locator('.drop-hint').textContent().catch(() => '')
+      await p.mouse.up()
+      await p.waitForTimeout(200)
+      const st = await p.evaluate(() => JSON.parse(localStorage.getItem('casebook-v1')).state)
+      const dues = ['od1', 'od2', 'od3', 'od4'].map((id) => st.entities.find((e) => e.id === id).fields.due)
+      check('overdue: dragging the chip moves them all', dues.every((d) => d === target) && /^Move 4 tasks to /.test(hint), hint + ' · ' + dues.join(' '))
+      // two overdue: their own chips
+      await p.evaluate(() => {
+        const x = JSON.parse(localStorage.getItem('casebook-v1'))
+        const ago = (n) => new Date(Date.now() - n * 86400000).toLocaleDateString('sv')
+        for (const e of x.state.entities) if (e.id === 'od1' || e.id === 'od2') e.fields.due = ago(2)
+        for (const e of x.state.entities) if (e.id === 'od3' || e.id === 'od4') e.fields.due = new Date(Date.now() + 9 * 86400000).toLocaleDateString('sv')
+        localStorage.setItem('casebook-v1', JSON.stringify(x))
+      })
+      await p.reload()
+      await p.waitForTimeout(400)
+      check('overdue: two overdue stay as their own chips', !(await p.locator('.all-day-task.rollup').count()) && (await p.locator('.all-day-task', { hasText: /^Late [12]/ }).count()) === 2)
+      check('overdue: no page errors', !p.errors.length, p.errors.join('; '))
+      await p.context().close()
+    }
+
     // 8. notes: old-style notes and day notes become Note records; add, edit, see them on the planner
     {
       const ctx = await browser.newContext({ ...iPhone })

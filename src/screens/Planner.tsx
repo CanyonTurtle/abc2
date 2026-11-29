@@ -67,6 +67,8 @@ interface Item {
   /** a planning routine's occurrence (opens its session) */
   routine?: Routine
   period?: string
+  /** several tasks moved as one (today's overdue roll-up) */
+  group?: Entity[]
 }
 
 interface Placed {
@@ -146,6 +148,7 @@ export function Planner() {
   const links = useStore((s) => s.links)
   const upsertEvent = useStore((s) => s.upsertEvent)
   const updateEntity = useStore((s) => s.updateEntity)
+  const updateEntities = useStore((s) => s.updateEntities)
   const toggleTask = useStore((s) => s.toggleTask)
   const [editing, setEditing] = useState<EditTarget | null>(null)
   const [openNote, setOpenNote] = useState<string | null>(null)
@@ -232,7 +235,9 @@ export function Planner() {
   const suppressClickUntil = useRef(0)
   // a drag is under way (for the strip's drop targets), and the day it would land on
   const [dragActive, setDragActive] = useState(false)
-  const [dropHint, setDropHint] = useState<{ day: string; x: number; y: number } | null>(null)
+  const [dropHint, setDropHint] = useState<{ day: string; x: number; y: number; n?: number } | null>(null)
+  // today's overdue tasks, three or more: one chip that expands (and drags them all)
+  const [overdueOpen, setOverdueOpen] = useState(false)
   const bodyRef = useRef<HTMLDivElement>(null)
   // during a drag, the week or month the strip shows; holding the item over its ‹ › edges turns it
   const [stripAnchor, setStripAnchor] = useState<Date | null>(null)
@@ -384,7 +389,7 @@ export function Planner() {
     else stopFlip()
     const over = under?.closest<HTMLElement>('[data-day]')
     d.dropDay = over?.dataset.day ?? null
-    setDropHint(d.dropDay ? { day: d.dropDay, x: e.clientX, y: e.clientY } : null)
+    setDropHint(d.dropDay ? { day: d.dropDay, x: e.clientX, y: e.clientY, n: d.item.group?.length } : null)
     if (d.dropDay || flip || d.mode === 'day') {
       if (d.mode === 'move' && (d.start !== d.item.start || d.end !== d.item.end)) {
         d.start = d.item.start
@@ -436,6 +441,14 @@ export function Planner() {
    * repeating task moves just this one: the next is made when it's ticked off.
    */
   const rescheduleTo = (d: Drag, target: string) => {
+    if (d.item.group) {
+      // the overdue roll-up: every one of them takes that due date, in one change
+      const patches: Record<string, Partial<Entity>> = {}
+      for (const t of d.item.group) patches[t.id] = { fields: { ...t.fields, due: target } }
+      updateEntities(patches)
+      setOverdueOpen(false)
+      return
+    }
     const ev = d.item.event
     const t = d.item.task
     if (ev) {
@@ -555,6 +568,8 @@ export function Planner() {
   }
   // tasks without a time live in the all-day row: due this day (and, today, any still open from before)
   const dayTasks = tasksForDay(entities, day)
+  const overdueTasks = dayTasks.filter((t) => !t.fields.done && String(t.fields.due) < dayKey)
+  const rolledUp = overdueTasks.length >= 3
   const dayPreviews = entities.filter(
     (t) => t.typeId === 'task' && t.repeat && !t.repeat.time && !t.fields.start && !t.fields.done && taskPreviews(t, startOfDay(day), endOfDay(day)).length > 0,
   )
@@ -597,7 +612,7 @@ export function Planner() {
       )}
       {dropHint && (
         <div className="drop-hint" style={{ left: dropHint.x, top: dropHint.y }} aria-hidden>
-          Move to {format(parseISO(dropHint.day), 'EEE, MMM d')}
+          Move {dropHint.n ? `${dropHint.n} tasks ` : ''}to {format(parseISO(dropHint.day), 'EEE, MMM d')}
         </div>
       )}
 
@@ -622,8 +637,23 @@ export function Planner() {
                 {allDayPeople(it).length >= 2 && <PeopleStack people={allDayPeople(it)} />}
               </button>
             ))}
+            {rolledUp && (
+              <button
+                className={'all-day-task overdue rollup' + (overdueOpen ? ' open' : '')}
+                aria-expanded={overdueOpen}
+                aria-label={`${overdueTasks.length} overdue tasks: ${overdueOpen ? 'hide' : 'show'} them`}
+                onClick={() => Date.now() >= suppressClickUntil.current && setOverdueOpen((o) => !o)}
+                onPointerDown={(e) =>
+                  beginPointer(e, { key: 'overdue', kind: 'task', id: 'overdue', title: `${overdueTasks.length} overdue`, start: midnight, end: midnight, group: overdueTasks }, 'day')
+                }
+                onContextMenu={(e) => e.preventDefault()}
+              >
+                ⚠ {overdueTasks.length} overdue <span aria-hidden>{overdueOpen ? '▾' : '▸'}</span>
+              </button>
+            )}
             {dayTasks.map((t) => {
               const overdue = !t.fields.done && String(t.fields.due) < dayKey
+              if (overdue && rolledUp && !overdueOpen) return null
               return (
                 <span
                   key={t.id}

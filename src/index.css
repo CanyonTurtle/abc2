@@ -4726,3 +4726,13 @@ body:has(.bulk-bar) .sync-fab {
 .strip-flip.next {
   right: -14px;
 }
+/* three or more overdue tasks on today's row: one chip (tap to show them, drag to move them all) */
+.all-day-task.rollup {
+  font: inherit;
+  font-size: 0.85rem;
+  font-weight: 600;
+  color: var(--danger);
+  background: color-mix(in srgb, var(--danger) 8%, var(--surface));
+  cursor: pointer;
+  padding-left: calc(10px * var(--d));
+}
