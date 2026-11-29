@@ -3086,37 +3086,6 @@ textarea.reflect {
 .search-row {
   position: relative;
 }
-.views-btn {
-  flex-shrink: 0;
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  max-width: 42%;
-  border-radius: 10px;
-  padding: 0 10px;
-}
-.views-btn-label {
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-.views-btn.active {
-  background: color-mix(in srgb, var(--c) 14%, transparent);
-  border-color: color-mix(in srgb, var(--c) 45%, transparent);
-  font-weight: 600;
-}
-.views-btn.on {
-  border-color: var(--accent);
-}
-.views-btn .caret {
-  font-size: 0.7em;
-  opacity: 0.6;
-}
-@media (max-width: 480px) {
-  .views-btn-label {
-    max-width: 90px;
-  }
-}
 .dropdown {
   position: absolute;
   top: calc(100% + 6px);
@@ -3995,4 +3964,70 @@ body:has(.bulk-bar) .sync-fab {
   border-radius: 4px;
   opacity: 1;
   box-shadow: 0 0 0 2px var(--surface);
+}
+
+/* ---------- library: view chips (wrap so every visible chip shows) & views in the filter menu ---------- */
+.library .chip-bar {
+  flex-wrap: wrap;
+  overflow: visible;
+  gap: 5px;
+  margin: -4px 0 12px;
+  padding: 0;
+}
+.library .chip-bar .fchip {
+  min-height: 0;
+  padding: 3px 10px;
+  font-size: 0.8rem;
+}
+.chip-count {
+  font-size: 0.85em;
+}
+.menu-divider {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 8px 10px 4px;
+  color: var(--muted);
+  font-size: 0.72rem;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+}
+.menu-divider::before,
+.menu-divider::after {
+  content: '';
+  flex: 1;
+  height: 1px;
+  background: var(--border);
+}
+.menu-divider::before {
+  flex: 0 0 0;
+}
+.view-row {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+}
+.view-row .menu-item {
+  flex: 1;
+  min-width: 0;
+  padding-top: 9px;
+  padding-bottom: 9px;
+}
+.chip-toggle {
+  opacity: 0.45;
+}
+.chip-toggle.on {
+  opacity: 1;
+}
+.icon-btn.spacer {
+  display: inline-block;
+  visibility: hidden;
+  width: 36px;
+  flex: none;
+}
+.view-row .icon-btn {
+  flex: none;
+  width: 36px;
+  padding: 4px 0;
 }

@@ -50,7 +50,7 @@ export function Library() {
 
   const [creating, setCreating] = useState(false)
   const [importing, setImporting] = useState(false)
-  const [menu, setMenu] = useState<'filter' | 'views' | null>(null)
+  const [menu, setMenu] = useState<'filter' | null>(null)
   const [section, setSection] = useState<FilterSection | null>(null)
   const menuRef = useRef<HTMLDivElement>(null)
   // close the menus on a tap outside them
@@ -120,23 +120,23 @@ export function Library() {
     return () => window.removeEventListener('keydown', onKey)
   }, [sel, bulk])
 
+  // how many records each chip finds (shown on the chips and in the menu)
   const counts = useMemo(() => {
-    if (menu !== 'views') return {} as Record<string, number>
     const m: Record<string, number> = {}
     for (const c of chips) {
-      if (c.kind === 'type') continue
       const f = chipFilter(c.id, views)
       m[c.id] = entities.filter((e) => matchesFilter(e, f, ctx)).length
     }
     return m
-  }, [menu, chips, views, entities, ctx])
-  // views in your chosen order; hidden ones still listed last
-  const orderedViews = [
-    ...chips.filter((c) => c.kind === 'view' && !c.hidden),
-    ...chips.filter((c) => c.kind === 'view' && c.hidden),
-  ]
-    .map((c) => views.find((v) => 'view:' + v.id === c.id)!)
-    .filter(Boolean)
+  }, [chips, views, entities, ctx])
+  const setChips = useStore((s) => s.setChips)
+  const toggleChip = (id: string) =>
+    setChips(
+      chips.map((c) => c.id),
+      hiddenChips.includes(id) ? hiddenChips.filter((x) => x !== id) : [...hiddenChips, id],
+    )
+  const visibleChips = chips.filter((c) => !c.hidden)
+  const activeChip = chips.find((c) => c.id === chipId)
   const pickView = (id: string) => {
     selectChip(id)
     setMenu(null)
@@ -223,17 +223,6 @@ export function Library() {
           </svg>
           {activeConds > 0 && <span className="funnel-count">{activeConds}</span>}
         </button>
-        <button
-          className={'btn views-btn' + (menu === 'views' ? ' on' : '') + (activeView ? ' active' : '')}
-          style={{ '--c': activeView?.color ?? 'var(--accent)' } as CSSProperties}
-          onClick={() => setMenu(menu === 'views' ? null : 'views')}
-          aria-expanded={menu === 'views'}
-          title="Saved views"
-        >
-          <span aria-hidden>{activeView ? activeView.icon : '☰'}</span>
-          <span className="views-btn-label">{activeView ? activeView.name : 'Views'}</span>
-          <span aria-hidden className="caret">▾</span>
-        </button>
 
         {menu === 'filter' && (
           <div className="dropdown filter-menu" role="dialog" aria-label="Filter">
@@ -271,6 +260,61 @@ export function Library() {
                     </button>
                   </div>
                 )}
+                <div className="menu-divider" role="separator">
+                  <span>Views</span>
+                </div>
+                <ul className="menu-list view-list">
+                  {chips.map((c) => {
+                    const view = c.kind === 'view' ? views.find((v) => 'view:' + v.id === c.id) : undefined
+                    return (
+                      <li key={c.id} className="view-row" style={{ '--c': c.color } as CSSProperties}>
+                        <button className={'menu-item' + (chipId === c.id ? ' sel' : '')} onClick={() => pickView(c.id)}>
+                          <span>
+                            {c.kind === 'all' ? 'All records' : (
+                              <>
+                                <span aria-hidden className="view-dot">
+                                  {c.icon}
+                                </span>{' '}
+                                {c.label}
+                              </>
+                            )}
+                            {c.kind === 'system' && <span className="muted small"> · built-in</span>}
+                          </span>
+                          <span className="muted small">{counts[c.id] ?? 0}</span>
+                        </button>
+                        {/* keep the counts in one column: rows without a button get a blank one */}
+                        {!view && <span className="icon-btn spacer" aria-hidden />}
+                        {c.kind === 'all' && <span className="icon-btn spacer" aria-hidden />}
+                        {view && (
+                          <button className="icon-btn" aria-label={`Edit ${c.label}`} title="Edit view" onClick={() => (setMenu(null), setViewEditor(view))}>
+                            ✎
+                          </button>
+                        )}
+                        {c.kind !== 'all' && (
+                          <button
+                            className={'icon-btn chip-toggle' + (c.hidden ? '' : ' on')}
+                            aria-pressed={!c.hidden}
+                            aria-label={`Show ${c.label} as a chip`}
+                            title={c.hidden ? 'Show as a chip' : 'Hide its chip'}
+                            onClick={() => toggleChip(c.id)}
+                          >
+                            {c.hidden ? '🙈' : '👁'}
+                          </button>
+                        )}
+                      </li>
+                    )
+                  })}
+                </ul>
+                <div className="menu-actions">
+                  {(dirty || chipId === 'all') && (
+                    <button className="link-btn small" onClick={() => (setMenu(null), setViewEditor(newView(draft)))}>
+                      ＋ Save current filter as a view
+                    </button>
+                  )}
+                  <button className="link-btn small" onClick={() => (setMenu(null), setEditingChips(true))}>
+                    Reorder views…
+                  </button>
+                </div>
               </>
             ) : (
               <>
@@ -283,64 +327,44 @@ export function Library() {
           </div>
         )}
 
-        {menu === 'views' && (
-          <div className="dropdown views-menu" role="menu" aria-label="Saved views">
-            <ul className="menu-list">
-              <li>
-                <button className={'menu-item' + (!activeView ? ' sel' : '')} onClick={() => pickView('all')}>
-                  <span>All records</span>
-                  <span className="muted small">{counts.all ?? 0}</span>
-                </button>
-              </li>
-              {orderedViews.map((v) => (
-                <li key={v.id}>
-                  <button
-                    className={'menu-item' + (activeView?.id === v.id ? ' sel' : '')}
-                    style={{ '--c': v.color } as CSSProperties}
-                    onClick={() => pickView('view:' + v.id)}
-                  >
-                    <span>
-                      <span aria-hidden className="view-dot">{v.icon}</span> {v.name}
-                    </span>
-                    <span className="muted small">{counts['view:' + v.id] ?? 0}</span>
-                  </button>
-                </li>
-              ))}
-            </ul>
-            <div className="menu-actions">
-              {activeView && dirty && (
-                <button className="link-btn small" onClick={() => (upsertView({ ...activeView, filter: draft }), setMenu(null))}>
-                  Update “{activeView.name}” with this filter
-                </button>
-              )}
-              {(dirty || !activeView) && (
-                <button className="link-btn small" onClick={() => (setMenu(null), setViewEditor(newView(draft)))}>
-                  ＋ Save current filter as a view
-                </button>
-              )}
-              {activeView && (
-                <button className="link-btn small" onClick={() => (setMenu(null), setViewEditor(activeView))}>
-                  Edit “{activeView.name}”
-                </button>
-              )}
-              <button className="link-btn small" onClick={() => (setMenu(null), setEditingChips(true))}>
-                Reorder &amp; hide…
-              </button>
-            </div>
-          </div>
-        )}
       </div>
 
-      {(dirty || q) && (
+      {visibleChips.length > 1 && (
+        <div className="chip-bar" role="toolbar" aria-label="Views">
+          {visibleChips.map((c) => (
+            <button
+              key={c.id}
+              className={'fchip' + (chipId === c.id ? ' sel' : '')}
+              style={{ '--c': c.color } as CSSProperties}
+              onClick={() => selectChip(c.id)}
+              aria-pressed={chipId === c.id}
+            >
+              {c.kind !== 'all' && <span aria-hidden>{c.icon}</span>} {c.label} <span className="chip-count">{counts[c.id] ?? 0}</span>
+            </button>
+          ))}
+        </div>
+      )}
+
+      {(dirty || q || (activeChip?.hidden && chipId !== 'all')) && (
         <div className="result-meta-line muted small">
-          {results.length} {results.length === 1 ? 'result' : 'results'} · {summary.join(' · ')}
-          {dirty && (
+          {results.length} {results.length === 1 ? 'result' : 'results'} · {activeChip && chipId !== 'all' ? `${activeChip.icon} ${activeChip.label}${dirty ? ' (edited) · ' : ''}` : ''}
+          {(dirty || chipId === 'all') && summary.join(' · ')}
+          {dirty ? (
             <>
               {' · '}
               <button className="link-btn small" onClick={() => update({ f: null })}>
                 reset
               </button>
             </>
+          ) : (
+            chipId !== 'all' && (
+              <>
+                {' · '}
+                <button className="link-btn small" onClick={() => selectChip('all')}>
+                  show all
+                </button>
+              </>
+            )
           )}
         </div>
       )}
@@ -718,7 +742,7 @@ function ChipBarEditor({
 
   return (
     <Modal
-      title="Edit chips"
+      title="Views"
       onClose={onClose}
       footer={
         <>
@@ -733,7 +757,7 @@ function ChipBarEditor({
       }
     >
       <p className="muted small" style={{ marginTop: 0 }}>
-        Reorder, hide or edit the chips at the top of the Library. The order is also used when tagging events and tasks.
+        Reorder views, show or hide their chips under the Library search, or edit them. Built-in views can be hidden but not deleted. The order is also used when tagging events and tasks.
       </p>
       <ul className="chip-editor">
         {chips.map((c, i) => {
@@ -743,7 +767,7 @@ function ChipBarEditor({
               <span className="ce-icon">{c.kind === 'all' ? '✱' : c.icon}</span>
               <span className="ce-label">
                 {c.label}
-                <span className="muted small"> · {c.kind === 'view' ? 'view' : c.kind === 'type' ? 'type' : 'everything'}</span>
+                <span className="muted small"> · {c.kind === 'view' ? 'view' : c.kind === 'system' ? 'built-in view' : 'everything'}</span>
               </span>
               {view && (
                 <button className="icon-btn" aria-label={`Edit ${c.label}`} onClick={() => onEditView(view)}>

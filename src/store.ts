@@ -793,19 +793,25 @@ function insertAfterViews(order: string[], chip: string) {
 
 export interface Chip {
   id: string
-  kind: 'all' | 'type' | 'view'
+  /** system: a built-in view of one type (People, Projects): can be hidden or moved, not deleted */
+  kind: 'all' | 'system' | 'view'
   label: string
   icon: string
   color: string
   hidden: boolean
 }
 
+/** Built-in views, one per type: everyone and every project. */
+export const SYSTEM_VIEW_TYPES = ['person', 'project']
+
 /** The chip bar in display order: saved order first, then anything new, flagged if hidden. */
 export function chipList(s: Pick<Data, 'types' | 'views' | 'chipOrder' | 'hiddenChips'>): Chip[] {
   const all: Chip[] = [
     { id: 'all', kind: 'all', label: 'All', icon: '✱', color: 'var(--accent)', hidden: false },
+    ...SYSTEM_VIEW_TYPES.map((id) => s.types.find((t) => t.id === id))
+      .filter((t) => !!t)
+      .map((t) => ({ id: 'type:' + t.id, kind: 'system' as const, label: t.plural, icon: t.icon, color: t.color, hidden: false })),
     ...s.views.map((v) => ({ id: 'view:' + v.id, kind: 'view' as const, label: v.name, icon: v.icon, color: v.color, hidden: false })),
-    ...s.types.map((t) => ({ id: 'type:' + t.id, kind: 'type' as const, label: t.plural, icon: t.icon, color: t.color, hidden: false })),
   ]
   const byId = new Map(all.map((c) => [c.id, c]))
   const ordered = [...s.chipOrder.filter((id) => byId.has(id)), ...all.map((c) => c.id).filter((id) => !s.chipOrder.includes(id))]
