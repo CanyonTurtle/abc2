@@ -18,6 +18,12 @@
  * bar and made the layout flutter. There, the real height comes from the screen itself (portrait or
  * landscape), and everything that spans the screen is sized from --app-h.
  */
+/** Is a text field (one that brings up the on-screen keyboard) focused? */
+function typing() {
+  const el = document.activeElement
+  return !!el && el.matches('textarea, [contenteditable], input:not([type=checkbox]):not([type=radio]):not([type=button]):not([type=submit]):not([type=range]):not([type=color]):not([type=file])')
+}
+
 export function initViewport() {
   const root = document.documentElement
   const nav = navigator as Navigator & { standalone?: boolean }
@@ -40,8 +46,12 @@ export function initViewport() {
       }
       const vvH = vv ? vv.height : reported
       const vvTop = vv ? vv.offsetTop : 0
-      const kb = Math.max(0, reported - vvH - vvTop)
-      const kbOpen = kb > 80
+      let kb = Math.max(0, reported - vvH - vvTop)
+      // A Home Screen app sizes itself from the screen, so a keyboard that shrinks the whole page
+      // (rather than only the visible area) must be measured against the screen too. Only while
+      // typing, so iOS's short-viewport bug (a status bar's worth) is never taken for a keyboard.
+      if (iosStandalone && typing()) kb = Math.max(kb, appH - vvH - vvTop)
+      const kbOpen = kb > (iosStandalone ? 150 : 80)
       root.style.setProperty('--app-h', `${appH}px`)
       root.style.setProperty('--gap', `${appH - reported}px`)
       root.style.setProperty('--vv-top', `${vvTop}px`)
@@ -51,6 +61,13 @@ export function initViewport() {
       root.classList.toggle('kb-open', kbOpen)
     })
   }
+  // the keyboard comes and goes with focus; check again once it has finished moving
+  const later = () => {
+    update()
+    setTimeout(update, 350)
+  }
+  document.addEventListener('focusin', later)
+  document.addEventListener('focusout', later)
   vv?.addEventListener('resize', update)
   vv?.addEventListener('scroll', update)
   window.addEventListener('resize', update)
