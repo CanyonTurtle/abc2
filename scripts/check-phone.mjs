@@ -239,7 +239,7 @@ async function main() {
           await p.evaluate(
             ([density, bezel]) => {
               const x = JSON.parse(localStorage.getItem('casebook-v1'))
-              x.state.appearance = { theme: 'ocean', mode: 'dark', bezel, density }
+              x.state.appearance = { accent: '#2463b8', mode: 'dark', bezel, density }
               localStorage.setItem('casebook-v1', JSON.stringify(x))
             },
             [density, bezel],
@@ -265,17 +265,27 @@ async function main() {
         }
       check('appearance: nothing wider than an iPhone SE at any density', !wide.length, wide.slice(0, 3).join('; '))
       const accent = await p.evaluate(() => getComputedStyle(document.documentElement).getPropertyValue('--accent').trim())
-      check('appearance: the chosen theme is applied', accent === '#5b9cf0', accent)
+      // a dark blue accent is lightened for dark mode, staying blue
+      const [r, g, b] = [1, 3, 5].map((i) => parseInt(accent.slice(i, i + 2), 16))
+      check('appearance: the accent colour is applied (lightened in dark mode)', b > r && b > g && b > 200, accent)
       // a theme, bezel or density that was removed goes back to the default
       await p.evaluate(() => {
         const x = JSON.parse(localStorage.getItem('casebook-v1'))
-        x.state.appearance = { theme: 'sunset', mode: 'light', bezel: 'soft', density: 'spacious' }
+        x.state.appearance = { theme: 'ocean', mode: 'light', bezel: 'soft', density: 'spacious' }
         localStorage.setItem('casebook-v1', JSON.stringify(x))
       })
       await p.reload()
       await p.waitForTimeout(300)
-      const saved = await p.evaluate(() => ({ ...document.documentElement.dataset, theme: JSON.parse(localStorage.getItem('casebook-v1')).state.appearance?.theme }))
-      check('appearance: a removed theme, bezel or density falls back to the default', saved.bezel === 'rounded' && saved.density === 'comfortable' && saved.theme === 'casebook', JSON.stringify(saved))
+      const saved = await p.evaluate(() => ({ ...document.documentElement.dataset, accent: JSON.parse(localStorage.getItem('casebook-v1')).state.appearance?.accent, css: getComputedStyle(document.documentElement).getPropertyValue('--accent').trim() }))
+      check('appearance: a removed bezel or density falls back to the default', saved.bezel === 'rounded' && saved.density === 'comfortable', JSON.stringify(saved))
+      check('appearance: an old colour theme becomes its accent', saved.accent === '#2463b8' && saved.css === '#2463b8', JSON.stringify(saved))
+      // picking an accent from the colour grid in Settings
+      await p.goto(U + '#/settings/appearance')
+      await p.waitForTimeout(300)
+      await p.locator('.color-grid .cg-swatch[title="Red"]').click()
+      await p.waitForTimeout(200)
+      const red = await p.evaluate(() => getComputedStyle(document.documentElement).getPropertyValue('--accent').trim())
+      check('appearance: picking an accent in Settings applies it', red === '#d14545', red)
       check('appearance: no page errors', !p.errors.length, p.errors.join('; '))
       await p.context().close()
     }

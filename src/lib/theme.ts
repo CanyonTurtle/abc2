@@ -1,8 +1,11 @@
+import { parseHex } from './palette'
+
 /**
- * Appearance: a colour theme (each with a light and a dark palette), light/dark/auto, a bezel style
- * (corner radii, borders, how raised buttons and rows look) and a density. Everything is CSS custom
- * properties set on <html>, so the stylesheet only ever refers to tokens (src/index.css :root holds
- * the defaults, which are the "Casebook" theme, "Rounded" bezel and "Comfortable" density).
+ * Appearance: an accent colour (the rest of the palette, light and dark, is drawn from it),
+ * light/dark/auto, a theme (corner radii, borders, how raised buttons and rows look; Liquid Glass
+ * also makes surfaces see-through: called "bezels" in the code) and a density. Everything is CSS
+ * custom properties set on <html>, so the stylesheet only ever refers to tokens (src/index.css :root
+ * holds the defaults: the default accent, "Rounded" and "Comfortable").
  *
  * Kept per device (a phone may want Compact, a laptop Comfortable), not synced.
  */
@@ -12,13 +15,20 @@ export type BezelId = 'rounded' | 'sharp' | 'bevel' | 'glass'
 export type DensityId = 'compact' | 'comfortable'
 
 export interface Appearance {
-  theme: string
+  /** the accent colour (hex) */
+  accent: string
   mode: Mode
   bezel: BezelId
   density: DensityId
+  /** older versions: a named colour theme, now its accent */
+  theme?: string
 }
 
-export const DEFAULT_APPEARANCE: Appearance = { theme: 'casebook', mode: 'auto', bezel: 'rounded', density: 'comfortable' }
+export const DEFAULT_ACCENT = '#1f6f5c'
+export const DEFAULT_APPEARANCE: Appearance = { accent: DEFAULT_ACCENT, mode: 'auto', bezel: 'rounded', density: 'comfortable' }
+
+/** The colour themes there used to be, as the accent each one had. */
+const LEGACY_ACCENTS: Record<string, string> = { casebook: '#1f6f5c', ocean: '#2463b8', plum: '#8a3f7a', graphite: '#27272a' }
 
 type Palette = {
   bg: string
@@ -32,42 +42,67 @@ type Palette = {
   danger: string
   warn: string
   /** text on the accent colour */
-  onAccent?: string
+  onAccent: string
 }
 
-export interface Theme {
-  id: string
-  name: string
-  light: Palette
-  dark: Palette
+const rgb = (hex: string) => {
+  const n = parseInt(hex.slice(1), 16)
+  return [(n >> 16) & 255, (n >> 8) & 255, n & 255]
+}
+const toHex = (c: number[]) => '#' + c.map((x) => Math.round(Math.min(255, Math.max(0, x))).toString(16).padStart(2, '0')).join('')
+/** `a` mixed toward `b` by t (0 = a, 1 = b). */
+const mix = (a: string, b: string, t: number) => {
+  const x = rgb(a)
+  const y = rgb(b)
+  return toHex(x.map((v, i) => v + (y[i] - v) * t))
+}
+/** Relative luminance (WCAG), 0 black … 1 white. */
+export function luminance(hex: string) {
+  const [r, g, b] = rgb(hex).map((v) => {
+    const c = v / 255
+    return c <= 0.03928 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4
+  })
+  return 0.2126 * r + 0.7152 * g + 0.0722 * b
 }
 
-export const THEMES: Theme[] = [
-  {
-    id: 'casebook',
-    name: 'Casebook',
-    light: { bg: '#f5f4f0', surface: '#ffffff', surface2: '#f0efea', border: '#e2e0d8', text: '#1f2421', muted: '#6c716d', accent: '#1f6f5c', accentSoft: '#dcebe5', danger: '#c23b3b', warn: '#b8741a' },
-    dark: { bg: '#141716', surface: '#1c201e', surface2: '#242927', border: '#313735', text: '#e6e9e7', muted: '#9aa19d', accent: '#4fb89a', accentSoft: '#1f3a32', danger: '#e26a6a', warn: '#e0a24f', onAccent: '#0e1a16' },
-  },
-  {
-    id: 'ocean',
-    name: 'Ocean',
-    light: { bg: '#f2f5f8', surface: '#ffffff', surface2: '#e9eef3', border: '#d8e0e8', text: '#1a2430', muted: '#62707f', accent: '#2463b8', accentSoft: '#dbe7f6', danger: '#c23b3b', warn: '#b8741a' },
-    dark: { bg: '#0f141a', surface: '#161d26', surface2: '#1e2731', border: '#2b3642', text: '#e3e9f0', muted: '#93a1b0', accent: '#5b9cf0', accentSoft: '#1b2f4a', danger: '#e26a6a', warn: '#e0a24f', onAccent: '#0b1420' },
-  },
-  {
-    id: 'plum',
-    name: 'Plum',
-    light: { bg: '#f7f3f6', surface: '#ffffff', surface2: '#f1eaef', border: '#e5dae2', text: '#2a1f27', muted: '#756771', accent: '#8a3f7a', accentSoft: '#f1dfec', danger: '#c23b3b', warn: '#b8741a' },
-    dark: { bg: '#161115', surface: '#1f181d', surface2: '#282027', border: '#3a2e37', text: '#efe5ec', muted: '#a8979f', accent: '#d48bc4', accentSoft: '#3d2437', danger: '#e26a6a', warn: '#e0a24f', onAccent: '#1d0f19' },
-  },
-  {
-    id: 'graphite',
-    name: 'Graphite',
-    light: { bg: '#f4f4f5', surface: '#ffffff', surface2: '#ececee', border: '#dcdce0', text: '#18181b', muted: '#6b6b74', accent: '#27272a', accentSoft: '#e4e4e7', danger: '#c23b3b', warn: '#b8741a' },
-    dark: { bg: '#0e0e10', surface: '#18181b', surface2: '#212125', border: '#2e2e33', text: '#ececef', muted: '#9a9aa3', accent: '#e4e4e7', accentSoft: '#2a2a2f', danger: '#e26a6a', warn: '#e0a24f', onAccent: '#111113' },
-  },
-]
+/** The palette for an accent: neutrals faintly tinted toward it, the accent made readable for the mode. */
+export function paletteFor(accent0: string, dark: boolean): Palette {
+  const accent = parseHex(accent0) ?? DEFAULT_ACCENT
+  if (!dark) {
+    // a very pale accent would vanish on white: darken it until it reads
+    let a = accent
+    for (let i = 0; i < 8 && luminance(a) > 0.4; i++) a = mix(a, '#000000', 0.15)
+    return {
+      bg: mix('#f5f4f0', a, 0.03),
+      surface: '#ffffff',
+      surface2: mix('#f0efea', a, 0.04),
+      border: mix('#e2e0d8', a, 0.05),
+      text: '#1f2421',
+      muted: '#6c716d',
+      accent: a,
+      accentSoft: mix(a, '#ffffff', 0.85),
+      danger: '#c23b3b',
+      warn: '#b8741a',
+      onAccent: luminance(a) > 0.35 ? '#111413' : '#ffffff',
+    }
+  }
+  // dark mode: lighten until it stands out on the dark surfaces
+  let a = accent
+  for (let i = 0; i < 10 && luminance(a) < 0.28; i++) a = mix(a, '#ffffff', 0.15)
+  return {
+    bg: mix('#141716', a, 0.03),
+    surface: mix('#1c201e', a, 0.03),
+    surface2: mix('#242927', a, 0.04),
+    border: mix('#313735', a, 0.06),
+    text: '#e6e9e7',
+    muted: '#9aa19d',
+    accent: a,
+    accentSoft: mix('#1c201e', a, 0.22),
+    danger: '#e26a6a',
+    warn: '#e0a24f',
+    onAccent: luminance(a) > 0.35 ? '#0e1412' : '#ffffff',
+  }
+}
 
 interface Bezel {
   id: BezelId
@@ -144,18 +179,18 @@ const paletteVars = (p: Palette): Record<string, string> => ({
   '--accent-soft': p.accentSoft,
   '--danger': p.danger,
   '--warn': p.warn,
-  '--on-accent': p.onAccent ?? '#fff',
+  '--on-accent': p.onAccent,
 })
 
 const darkQuery = typeof matchMedia === 'function' ? matchMedia('(prefers-color-scheme: dark)') : null
 export const isDark = (mode: Mode) => mode === 'dark' || (mode === 'auto' && !!darkQuery?.matches)
-export const themeOf = (id: string) => THEMES.find((t) => t.id === id) ?? THEMES[0]
 
-/** A saved appearance with any choice that no longer exists (a removed theme, bezel or density) put back to the default. */
+/** A saved appearance with any choice that no longer exists (a removed bezel or density) put back to the default; an old colour theme becomes its accent. */
 export function normalizeAppearance(a?: Partial<Appearance>): Appearance {
   const x = { ...DEFAULT_APPEARANCE, ...a }
+  const legacy = !a?.accent && a?.theme ? LEGACY_ACCENTS[a.theme] : undefined
   return {
-    theme: THEMES.some((t) => t.id === x.theme) ? x.theme : DEFAULT_APPEARANCE.theme,
+    accent: parseHex(legacy ?? x.accent) ?? DEFAULT_ACCENT,
     mode: (['auto', 'light', 'dark'] as const).includes(x.mode) ? x.mode : DEFAULT_APPEARANCE.mode,
     bezel: BEZELS.some((b) => b.id === x.bezel) ? x.bezel : DEFAULT_APPEARANCE.bezel,
     density: DENSITIES.some((d) => d.id === x.density) ? x.density : DEFAULT_APPEARANCE.density,
@@ -168,7 +203,7 @@ export function applyAppearance(a0: Appearance = DEFAULT_APPEARANCE) {
   const a = normalizeAppearance(a0)
   const root = document.documentElement
   const dark = isDark(a.mode)
-  const palette = (dark ? themeOf(a.theme).dark : themeOf(a.theme).light)
+  const palette = paletteFor(a.accent, dark)
   const vars: Record<string, string> = {
     ...paletteVars(palette),
     ...(dark ? { '--shadow': 'none' } : {}),

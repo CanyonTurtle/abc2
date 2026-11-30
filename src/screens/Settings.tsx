@@ -1,6 +1,6 @@
 import { DeviceOnlyPrompt, pairOf } from '../components/Spaces'
 import { AppearanceSettings } from '../components/AppearanceSettings'
-import { BEZELS, DEFAULT_APPEARANCE, DENSITIES, themeOf } from '../lib/theme'
+import { BEZELS, DEFAULT_APPEARANCE, DENSITIES } from '../lib/theme'
 import { DEBUG_KEY } from '../lib/viewport'
 import { format, formatDistanceToNow } from 'date-fns'
 import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react'
@@ -46,7 +46,7 @@ export function Settings() {
   const status = useSyncStatus((s) => s.spaces)
   const google = spaces.filter((x) => x.kind === 'google')
   const appearance = useStore((s) => s.appearance) ?? DEFAULT_APPEARANCE
-  const appearanceSub = [themeOf(appearance.theme).name, BEZELS.find((b) => b.id === appearance.bezel)?.name, DENSITIES.find((d) => d.id === appearance.density)?.name].join(' · ')
+  const appearanceSub = [BEZELS.find((b) => b.id === appearance.bezel)?.name, DENSITIES.find((d) => d.id === appearance.density)?.name].join(' · ')
   const needsAttention = google.some((x) => status[x.id]?.state === 'error' || status[x.id]?.state === 'needs-auth')
 
   const sections: { key: SectionKey; icon: string; title: string; sub: string; alert?: boolean }[] = [
