@@ -120,12 +120,8 @@ export const BEZELS: Bezel[] = [
     id: 'glass',
     name: 'Liquid Glass',
     hint: 'See-through, frosted surfaces with a bright rim, and a floating tab bar',
+    // Rounded's corners; only the floating tab bar is rounder (its own radius in the CSS)
     vars: {
-      '--r-xs': '6px',
-      '--r-sm': '14px',
-      '--r-md': '18px',
-      '--r-lg': '22px',
-      '--r-xl': '28px',
       '--btn-shadow': 'inset 0 1px 0.5px rgb(255 255 255 / 0.55), inset 0 -1px 1px rgb(255 255 255 / 0.12), 0 2px 8px rgb(0 0 0 / 0.08)',
       '--row-shadow': 'inset 0 1px 0.5px rgb(255 255 255 / 0.5), 0 2px 10px rgb(0 0 0 / 0.05)',
     },
