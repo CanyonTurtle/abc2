@@ -1075,6 +1075,34 @@ async function main() {
       await p.context().close()
     }
 
+    // 23. tapping a tag opens its collection: the Library with everything reset but "Tagged includes" it
+    {
+      const p = await page(browser, {})
+      const st = await p.evaluate(() => JSON.parse(localStorage.getItem('casebook-v1')).state)
+      const tag = st.tags.find((t) => t.name === 'Close friend') ?? st.tags[0]
+      const tagged = st.entities.filter((e) => !e.archived && Object.values(e.fields).some((v) => Array.isArray(v) && v.includes(tag.id)))
+      // leave the Library somewhere else first: a type chip, a search and a condition
+      const f = { types: ['project'], conditions: [{ id: 'x', field: '_title', op: 'contains', value: 'web' }], match: 'all', linkedTo: [] }
+      await p.goto(U + '#/library?chip=type:project&q=web&f=' + encodeURIComponent(JSON.stringify(f)))
+      await p.waitForTimeout(300)
+      const sam = st.entities.find((e) => e.title.startsWith('Sam'))
+      await p.goto(U + '#/entities/' + sam.id)
+      await p.waitForTimeout(300)
+      await p.locator('.fields .tag-chip', { hasText: tag.name }).first().click()
+      await p.waitForTimeout(400)
+      const url = decodeURIComponent(p.url())
+      check('tags: tapping one opens the Library', url.includes('#/library') && url.includes('chip=all') && !url.includes('q='), url)
+      const titles = await p.locator('.result-list:not(.events) .result-title').allTextContents()
+      check('tags: it lists everything with the tag, nothing else', titles.length === tagged.length && tagged.every((e) => titles.some((t) => t.includes(e.title))), `${titles.length} vs ${tagged.length}`)
+      check('tags: the filter reads as the tag', (await p.locator('.library').textContent()).includes('Tagged includes ' + tag.name))
+      // a tag inside a Library row opens its collection too, not the row
+      await p.locator('.result .tag-chip', { hasText: tag.name }).first().click()
+      await p.waitForTimeout(300)
+      check('tags: a tag in a row opens the collection, not the record', p.url().includes('#/library'))
+      check('tags: no page errors', !p.errors.length, p.errors.join('; '))
+      await p.context().close()
+    }
+
     // 8. notes: old-style notes and day notes become Note records; add, edit, see them on the planner
     {
       const ctx = await browser.newContext({ ...iPhone })

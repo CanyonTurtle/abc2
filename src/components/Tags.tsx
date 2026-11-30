@@ -1,4 +1,6 @@
 import { useState, type CSSProperties } from 'react'
+import { useNavigate } from 'react-router-dom'
+import { tagHref } from '../lib/views'
 import { asTagIds, tagsOf } from '../lib/fields'
 import { COLORS } from '../lib/palette'
 import { uid, useStore } from '../store'
@@ -8,10 +10,27 @@ import { Modal } from './ui'
 
 export const newTag = (name = ''): Tag => ({ id: 'tag-' + uid(), name, color: COLORS[Math.floor(Math.random() * COLORS.length)] })
 
-/** One tag as a small colored pill. */
-export function TagChip({ tag, onRemove, small }: { tag: Tag; onRemove?: () => void; small?: boolean }) {
+/** One tag as a small colored pill. `onOpen`: tapping it opens something (its collection). */
+export function TagChip({ tag, onRemove, small, onOpen }: { tag: Tag; onRemove?: () => void; small?: boolean; onOpen?: () => void }) {
+  // a span, not a link: tags sit inside rows that are links themselves
+  const open = onOpen && {
+    role: 'link',
+    tabIndex: 0,
+    title: `Everything tagged ${tag.name}`,
+    onClick: (e: React.MouseEvent) => {
+      e.preventDefault()
+      e.stopPropagation()
+      onOpen()
+    },
+    onKeyDown: (e: React.KeyboardEvent) => {
+      if (e.key !== 'Enter') return
+      e.preventDefault()
+      e.stopPropagation()
+      onOpen()
+    },
+  }
   return (
-    <span className={'tag-chip' + (small ? ' small' : '')} style={{ '--c': tag.color } as CSSProperties}>
+    <span className={'tag-chip' + (small ? ' small' : '') + (onOpen ? ' tag-link' : '')} style={{ '--c': tag.color } as CSSProperties} {...open}>
       {tag.icon ? <span aria-hidden>{tag.icon}</span> : <span className="tag-dot" aria-hidden />}
       <span className="tag-name">{tag.name}</span>
       {onRemove && (
@@ -23,16 +42,17 @@ export function TagChip({ tag, onRemove, small }: { tag: Tag; onRemove?: () => v
   )
 }
 
-/** A Tags field's value, read-only. */
+/** A Tags field's value, read-only; tapping a tag opens everything tagged with it in the Library. */
 export function TagList({ value, small, max }: { value: unknown; small?: boolean; max?: number }) {
   const all = useStore((s) => s.tags)
+  const nav = useNavigate()
   const tags = tagsOf(value, all)
   if (!tags.length) return null
   const shown = max ? tags.slice(0, max) : tags
   return (
     <span className="tag-list">
       {shown.map((t) => (
-        <TagChip key={t.id} tag={t} small={small} />
+        <TagChip key={t.id} tag={t} small={small} onOpen={() => nav(tagHref(t.id))} />
       ))}
       {tags.length > shown.length && <span className="muted small">+{tags.length - shown.length}</span>}
     </span>

@@ -5202,3 +5202,11 @@ button.result {
   flex-direction: column;
   gap: 4px;
 }
+
+/* a tag that opens its collection */
+.tag-chip.tag-link {
+  cursor: pointer;
+}
+.tag-chip.tag-link:hover {
+  filter: brightness(0.95);
+}

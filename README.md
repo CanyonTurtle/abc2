@@ -33,7 +33,7 @@ and note it's linked to.
   optional; when known it counts ("11 years", "turns 36").
 - **Tags** — a *Tags* field holds a set of tag ids. Tags are shared definitions (name, optional emoji, color), managed
   in Library → *Types* → Tags or created on the spot from any Tags field. Person and Project have a 🔒 Tags field built
-  in (Task starts with one you can remove); add one to any type or event kind. Filter with *Tags includes / doesn't include*. Deleting a tag just stops
+  in (Task starts with one you can remove); add one to any type or event kind. Filter with *Tags includes / doesn't include*, or *Tagged* (any of a record's Tags fields). Tapping a tag anywhere opens its collection: the Library with every filter reset but *Tagged includes* that tag. Deleting a tag just stops
   records showing it.
 - **List fields** — ordered, labeled entries (`[{ label: 'mobile', value: '…' }]`): phones, emails, or any labeled
   list. The first entry is the preferred one; a person's page offers Call / Text / Email for it.

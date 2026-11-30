@@ -82,6 +82,8 @@ const PSEUDO: FilterField[] = [
   { key: '_title', label: 'Name / title', type: 'text' },
   { key: '_notes', label: 'Notes', type: 'longtext' },
   { key: '_lastContact', label: 'Last event together', type: 'lastContact' },
+  // every Tags field the record's type has (types can name theirs differently)
+  { key: '_tags', label: 'Tagged', type: 'tags' },
 ]
 
 /** Fields available for the selected types (all types when none selected), merged by key. */
@@ -179,6 +181,10 @@ export const OPS: Record<FilterField['type'], { op: CondOp; label: string; needs
 function fieldValue(e: Entity, field: string, ctx: FilterCtx): unknown {
   if (field === '_title') return e.title
   if (field === '_notes') return (ctx.notesBy.get(e.id) ?? []).join('\n')
+  if (field === '_tags') {
+    const keys = ctx.types.find((t) => t.id === e.typeId)?.fields.filter((f) => f.type === 'tags').map((f) => f.key) ?? []
+    return [...new Set([...(keys.includes('tags') ? [] : ['tags']), ...keys].flatMap((k) => asTagIds(e.fields[k])))]
+  }
   return e.fields[field]
 }
 
@@ -411,3 +417,7 @@ export function sortEvents(list: CalEvent[], sort: SortKey | undefined, now: num
     })
   return out.sort((a, b) => t(b) - t(a))
 }
+
+/** The collection a tag defines: everything tagged with it, every other filter at its default. */
+export const tagFilter = (tagId: string): ViewFilter => ({ ...emptyFilter(), conditions: [{ id: 'tag', field: '_tags', op: 'has', value: tagId }] })
+export const tagHref = (tagId: string) => `/library?chip=all&f=${encodeURIComponent(JSON.stringify(tagFilter(tagId)))}`
