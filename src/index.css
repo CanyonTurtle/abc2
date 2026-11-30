@@ -4993,7 +4993,6 @@ button.result {
   --glass-strong: color-mix(in srgb, var(--surface) 82%, transparent);
   --glass-rim: rgb(255 255 255 / 0.65);
   --glass-edge: color-mix(in srgb, var(--text) 10%, transparent);
-  --glass-blur: blur(22px) saturate(1.8);
   --border: color-mix(in srgb, var(--text) 9%, transparent);
 }
 :root[data-bezel='glass'][data-mode='dark'] {
@@ -5002,6 +5001,8 @@ button.result {
   --glass-rim: rgb(255 255 255 / 0.16);
   --glass-edge: rgb(255 255 255 / 0.08);
 }
+/* the blur is written out wherever it's used, never as a custom property: Safari 18 ignores
+   -webkit-backdrop-filter when its value comes from var() (WebKit bugs 289149, 297620) */
 /* the colour the glass sits on: soft pools of the accent over the background */
 :root[data-bezel='glass'] body {
   background: transparent;
@@ -5027,8 +5028,8 @@ button.result {
   box-shadow: inset 0 1px 0.5px var(--glass-rim), 0 2px 12px rgb(0 0 0 / 0.05);
 }
 :root[data-bezel='glass'] .card {
-  backdrop-filter: var(--glass-blur);
-  -webkit-backdrop-filter: var(--glass-blur);
+  backdrop-filter: blur(22px) saturate(1.8);
+  -webkit-backdrop-filter: blur(22px) saturate(1.8);
 }
 :root[data-bezel='glass'] .btn.danger:not(.ghost) {
   background: var(--glass);
@@ -5050,8 +5051,8 @@ button.result {
 }
 /* floating chrome: frosted */
 :root[data-bezel='glass'] :is(.modal, .toast, .bulk-bar, .sync-fab, .menu-pop, .picker-menu) {
-  backdrop-filter: var(--glass-blur);
-  -webkit-backdrop-filter: var(--glass-blur);
+  backdrop-filter: blur(22px) saturate(1.8);
+  -webkit-backdrop-filter: blur(22px) saturate(1.8);
 }
 :root[data-bezel='glass'] .modal {
   background: var(--glass-strong);
@@ -5074,8 +5075,8 @@ button.result {
     border: var(--bw) solid var(--glass-edge);
     border-radius: 30px;
     background: var(--glass);
-    backdrop-filter: var(--glass-blur);
-    -webkit-backdrop-filter: var(--glass-blur);
+    backdrop-filter: blur(22px) saturate(1.8);
+    -webkit-backdrop-filter: blur(22px) saturate(1.8);
     box-shadow: inset 0 1px 0.5px var(--glass-rim), 0 8px 30px rgb(0 0 0 / 0.14);
   }
   :root[data-bezel='glass'] .nav-item {
@@ -5091,8 +5092,8 @@ button.result {
     border: var(--bw) solid var(--glass-edge);
     border-radius: var(--r-xl);
     background: var(--glass);
-    backdrop-filter: var(--glass-blur);
-    -webkit-backdrop-filter: var(--glass-blur);
+    backdrop-filter: blur(22px) saturate(1.8);
+    -webkit-backdrop-filter: blur(22px) saturate(1.8);
     box-shadow: inset 0 1px 0.5px var(--glass-rim), 0 8px 30px rgb(0 0 0 / 0.1);
   }
 }
@@ -5117,7 +5118,7 @@ button.result {
     backdrop-filter: saturate(1.4) blur(12px);
   }
   :root[data-bezel='glass'] :is(.card, .nav, .modal, .toast, .bulk-bar, .sync-fab, .picker-menu) {
-    backdrop-filter: var(--glass-blur);
+    backdrop-filter: blur(22px) saturate(1.8);
   }
 }
 @media (min-width: 768px) {
