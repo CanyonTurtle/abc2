@@ -3,6 +3,8 @@ import { Link } from 'react-router-dom'
 import { linkedIds, useStore } from '../store'
 import type { Entity } from '../types'
 import { EntityChip } from './ui'
+import { PeopleStack } from './PeopleStack'
+import { personOf } from '../lib/people'
 
 export function dueLabel(due: string | undefined | null) {
   if (!due) return null
@@ -35,8 +37,9 @@ export function TaskRow({
   const done = !!task.fields.done
   const due = dueLabel(task.fields.due as string)
   const time = task.fields.start ? format(new Date(String(task.fields.start)), 'h:mm a') : null
+  const assignee = personOf(entities, task.fields.assignee)
   const linked = linkedIds(links, task.id)
-    .filter((id) => id !== hideLinked)
+    .filter((id) => id !== hideLinked && id !== assignee?.id)
     .map((id) => entities.find((e) => e.id === id))
     .filter((e): e is Entity => !!e && e.typeId !== 'task' && e.typeId !== 'note')
 
@@ -59,11 +62,12 @@ export function TaskRow({
             {task.title}
           </Link>
         )}
-        {(linked.length > 0 || due || time || task.fields.priority === 'High') && (
+        {(linked.length > 0 || assignee || due || time || task.fields.priority === 'High') && (
           <div className="task-meta">
             {time && !done && <span className="pill time">🕒 {time}</span>}
             {task.fields.priority === 'High' && !done && <span className="pill high">High</span>}
             {due && !done && <span className={'pill ' + due.cls}>{due.text}</span>}
+            {assignee && <PeopleStack people={[assignee]} className="assignee" />}
             {linked.slice(0, 3).map((e) => (
               <EntityChip key={e.id} entity={e} />
             ))}

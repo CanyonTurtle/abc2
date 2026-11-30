@@ -8,7 +8,7 @@ import { RepeatPicker, ScopeChoice, type Scope } from './Repeat'
 import { kindOf } from '../lib/outcomes'
 import { ReminderPicker } from './Reminders'
 import { SpacePicker } from './Spaces'
-import { EntityChip, EntityPicker, FieldInput, Modal } from './ui'
+import { EntityChip, EntityPicker, FieldInput, Modal, PersonSelect } from './ui'
 
 export type ItemKind = 'event' | 'task'
 
@@ -106,6 +106,7 @@ function ItemEditor({ target, onClose, onSwitch }: { target: EditTarget; onClose
   const [location, setLocation] = useState(existingEvent?.location ?? '')
   const [description, setDescription] = useState(existingEvent?.description ?? '')
   const [priority, setPriority] = useState(String(existingTask?.fields.priority ?? 'Normal'))
+  const [assignee, setAssignee] = useState(String(existingTask?.fields.assignee ?? ''))
   const [done, setDone] = useState(!!existingTask?.fields.done)
   const [entityIds, setEntityIds] = useState<string[]>(initialLinks)
   const [reminders, setReminders] = useState<number[] | undefined>(existingEvent ? existingEvent.reminders : existingTask?.reminders)
@@ -190,13 +191,14 @@ function ItemEditor({ target, onClose, onSwitch }: { target: EditTarget; onClose
             ...timeFields,
             due: date,
             priority,
+            assignee: assignee || null,
             done: existingTask.fields.done,
           },
         })
         // ticking it off here works like the checkbox (a repeating task makes its next one)
         if (becameDone || (!done && existingTask.fields.done)) store.toggleTask(taskId)
       } else {
-        taskId = store.createEntity('task', t, { done: false, due: date, priority, ...timeFields }, { space }).id
+        taskId = store.createEntity('task', t, { done: false, due: date, priority, ...(assignee ? { assignee } : {}), ...timeFields }, { space }).id
         if (reminders !== undefined || repeat) store.updateEntity(taskId, { reminders, repeat: taskRule() })
       }
       // sync links to match the chips
@@ -456,14 +458,20 @@ function ItemEditor({ target, onClose, onSwitch }: { target: EditTarget; onClose
             </label>
           </>
         ) : (
-          <label>
-            Priority
-            <select value={priority} onChange={(e) => setPriority(e.target.value)}>
-              <option>Low</option>
-              <option>Normal</option>
-              <option>High</option>
-            </select>
-          </label>
+          <div className="row task-who">
+            <label>
+              Priority
+              <select value={priority} onChange={(e) => setPriority(e.target.value)}>
+                <option>Low</option>
+                <option>Normal</option>
+                <option>High</option>
+              </select>
+            </label>
+            <label>
+              Assignee
+              <PersonSelect label="Assignee" value={assignee} onChange={setAssignee} none="Nobody" />
+            </label>
+          </div>
         )}
         {!(kind === 'task' && done) && (
           <ReminderPicker

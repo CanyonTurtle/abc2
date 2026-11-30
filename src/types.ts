@@ -16,6 +16,8 @@ export type FieldType =
   | 'dates'
   /** a set of tags (ids of Tag records) */
   | 'tags'
+  /** one person (the id of a Person record), e.g. a task's assignee */
+  | 'person'
 
 export interface FieldDef {
   key: string

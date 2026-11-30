@@ -70,6 +70,7 @@ export function BulkEdit({ selected, onClose, onDone }: { selected: Entity[]; on
   const types = useStore((s) => s.types)
   const tags = useStore((s) => s.tags)
   const spaces = useStore((s) => s.spaces)
+  const entities = useStore((s) => s.entities)
   const updateEntities = useStore((s) => s.updateEntities)
   const fields = useMemo(() => coveringFields(selected, types, spaces.length > 1), [selected, types, spaces.length])
 
@@ -142,6 +143,7 @@ export function BulkEdit({ selected, onClose, onDone }: { selected: Entity[]; on
     if (mode === 'clear') return 'cleared'
     if (isTags) return listWords(tagsOf(value, tags).map((t) => `“${tagLabel(t)}”`))
     if (field.def.type === 'checkbox') return value ? 'checked' : 'unchecked'
+    if (field.def.type === 'person') return entities.find((e) => e.id === value)?.title ?? '?'
     if (field.def.type === 'date' && typeof value === 'string' && value) return format(new Date(value + 'T12:00:00'), 'MMM d, yyyy')
     return `“${fieldText(value, tags)}”`
   })()

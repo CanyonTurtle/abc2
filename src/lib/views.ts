@@ -1,4 +1,5 @@
 import { allOccurrences } from './repeat'
+import { EVENTS, EVENTS_LOOK } from './eventsType'
 import { asTagIds, fieldText, isBlankValue, normPhone } from './fields'
 import { eventStatus } from './outcomes'
 import { addYears, differenceInCalendarDays, parseISO, setYear, startOfDay } from 'date-fns'
@@ -103,7 +104,7 @@ export function filterFields(types: EntityType[], typeIds: string[]): FilterFiel
   return [...PSEUDO, ...fields]
 }
 
-export const OPS: Record<FilterField['type'], { op: CondOp; label: string; needs?: 'text' | 'number' | 'days' | 'option' | 'date' | 'tag' }[]> = (() => {
+export const OPS: Record<FilterField['type'], { op: CondOp; label: string; needs?: 'text' | 'number' | 'days' | 'option' | 'date' | 'tag' | 'person' }[]> = (() => {
   const text = [
     { op: 'contains' as const, label: 'contains', needs: 'text' as const },
     { op: 'is' as const, label: 'is exactly', needs: 'text' as const },
@@ -124,6 +125,12 @@ export const OPS: Record<FilterField['type'], { op: CondOp; label: string; needs
       { op: 'lacks', label: 'doesn’t include', needs: 'tag' },
       { op: 'notEmpty', label: 'has any tag' },
       { op: 'empty', label: 'has no tags' },
+    ],
+    person: [
+      { op: 'is', label: 'is', needs: 'person' },
+      { op: 'isNot', label: 'is not', needs: 'person' },
+      { op: 'notEmpty', label: 'is set' },
+      { op: 'empty', label: 'is not set' },
     ],
     select: [
       { op: 'is', label: 'is', needs: 'option' },
@@ -301,12 +308,13 @@ export function sortEntities(list: Entity[], sort: SortKey | undefined, ctx: Fil
 
 /* ---------- describing a filter in words ---------- */
 
-export function describeCondition(c: Condition, fields: FilterField[], tags: Tag[] = []): string {
+export function describeCondition(c: Condition, fields: FilterField[], tags: Tag[] = [], entities: Entity[] = []): string {
   const f = fields.find((x) => x.key === c.field)
   const spec = f && OPS[f.type].find((o) => o.op === c.op)
   if (!f || !spec) return ''
   const label = f.label.replace(/ \(.*\)$/, '')
   if (!spec.needs) return `${label} ${spec.label}`
+  if (spec.needs === 'person') return `${label} ${spec.label} ${entities.find((e) => e.id === c.value)?.title ?? '?'}`
   if (spec.needs === 'tag') return `${label} ${spec.label} ${tags.find((t) => t.id === c.value)?.name ?? '?'}`
   if (spec.label.includes('…')) return `${label} ${spec.label.replace('…', c.value ?? '…')}`
   return `${label} ${spec.label} ${c.value ?? ''}`
@@ -350,3 +358,56 @@ export function sameFilter(a: ViewFilter, b: ViewFilter) {
   return norm(a) === norm(b)
 }
 
+
+/* ---------- events in the Library ---------- */
+
+/**
+ * Events can be searched in the Library too, as a pseudo type in a filter's `types`. "Everything"
+ * (no types) leaves them out: there are a lot of them, so you ask for them when looking for one.
+ */
+export { EVENTS, EVENTS_LOOK }
+
+/** A filter's types in words: "People + Events". */
+export const typeWords = (types: EntityType[], ids: string[]) =>
+  ids.map((t) => (t === EVENTS ? EVENTS_LOOK.plural : (types.find((x) => x.id === t)?.plural ?? 'Unknown')))
+
+/**
+ * The events a filter finds (series once, not each occurrence; no check-ins or deleted
+ * occurrences). Conditions test the title, the notes (description, location) and the kind's fields
+ * of the same name; a condition on anything else doesn't match an event.
+ */
+export function matchingEvents(events: CalEvent[], f: ViewFilter, kinds: EventKind[] | undefined, ctx: FilterCtx): CalEvent[] {
+  if (!f.types.includes(EVENTS)) return []
+  const conds = f.conditions.filter(isComplete)
+  return events.filter((ev) => {
+    if (ev.skipped || isCheckin(ev, kinds)) return false
+    if (f.spaces?.length && !f.spaces.includes(ev.space ?? 'local')) return false
+    if (f.linkedTo.length && !f.linkedTo.some((id) => ev.entityIds.includes(id))) return false
+    if (!conds.length) return true
+    const test = (c: Condition) => {
+      if (c.field === '_lastContact') return false
+      if (c.field === '_title') return testValue(ev.title, c, ctx)
+      if (c.field === '_notes') return testValue([ev.description, ev.location, ev.outcomeNote].filter(Boolean).join('\n'), c, ctx)
+      if (!ev.fields || !(c.field in ev.fields)) return c.op === 'empty' || c.op === 'unchecked' || c.op === 'lacks' || c.op === 'isNot'
+      const v = ev.fields[c.field]
+      if (c.op === 'has') return asTagIds(v).includes(c.value ?? '')
+      if (c.op === 'lacks') return !asTagIds(v).includes(c.value ?? '')
+      return testValue(v, c, ctx)
+    }
+    return f.match === 'any' ? conds.some(test) : conds.every(test)
+  })
+}
+
+/** Events in a view's order: A → Z, the next ones first, or (otherwise) newest first. */
+export function sortEvents(list: CalEvent[], sort: SortKey | undefined, now: number): CalEvent[] {
+  const out = [...list]
+  const t = (e: CalEvent) => new Date(e.start).getTime()
+  if (sort === 'title') return out.sort((a, b) => a.title.localeCompare(b.title))
+  if (sort === 'nextEvent')
+    return out.sort((a, b) => {
+      const fa = t(a) >= now, fb = t(b) >= now
+      if (fa !== fb) return fa ? -1 : 1
+      return fa ? t(a) - t(b) : t(b) - t(a)
+    })
+  return out.sort((a, b) => t(b) - t(a))
+}

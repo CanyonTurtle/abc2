@@ -1,8 +1,8 @@
 import { type CSSProperties } from 'react'
-import { OPS, SORTS, filterFields } from '../lib/views'
+import { EVENTS, EVENTS_LOOK, OPS, SORTS, filterFields } from '../lib/views'
 import { uid, useStore } from '../store'
 import type { Condition, Entity, SortKey, ViewFilter } from '../types'
-import { EntityChip, EntityPicker } from './ui'
+import { EntityChip, EntityPicker, PersonSelect } from './ui'
 
 export type FilterSection = 'type' | 'space' | 'where' | 'linked' | 'sort'
 
@@ -54,7 +54,17 @@ export function FilterEditor({ filter, onChange, section }: { filter: ViewFilter
               </button>
             )
           })}
+          <button
+            type="button"
+            className={'fchip' + (filter.types.includes(EVENTS) ? ' sel' : '')}
+            style={{ '--c': EVENTS_LOOK.color } as CSSProperties}
+            aria-pressed={filter.types.includes(EVENTS)}
+            onClick={() => set({ types: filter.types.includes(EVENTS) ? filter.types.filter((x) => x !== EVENTS) : [...filter.types, EVENTS] })}
+          >
+            {EVENTS_LOOK.icon} {EVENTS_LOOK.plural}
+          </button>
         </div>
+        {!filter.types.includes(EVENTS) && <div className="muted small">Events only show when you pick them.</div>}
       </div>
       )}
 
@@ -134,6 +144,8 @@ export function FilterEditor({ filter, onChange, section }: { filter: ViewFilter
                     </option>
                   ))}
                 </select>
+              ) : spec.needs === 'person' ? (
+                <PersonSelect label="Value" value={c.value ?? ''} onChange={(id) => setCond(c.id, { value: id })} />
               ) : spec.needs === 'option' ? (
                 <select aria-label="Value" value={c.value ?? ''} onChange={(e) => setCond(c.id, { value: e.target.value })}>
                   <option value="">—</option>

@@ -4952,3 +4952,31 @@ body:has(.bulk-bar) .sync-fab {
   width: 100%;
   justify-content: flex-end;
 }
+
+/* task editor: priority and assignee side by side */
+.task-who {
+  gap: 12px;
+  align-items: flex-end;
+}
+.task-who > label {
+  flex: 1;
+  min-width: 0;
+}
+.task-who select {
+  width: 100%;
+}
+.task-meta .people-stack.assignee {
+  margin-left: 2px;
+}
+
+/* Library: events found by a filter, below the records */
+button.result {
+  font: inherit;
+}
+.result-section {
+  margin: 18px 0 8px;
+  font-size: 0.95rem;
+}
+.result-list + .result-list.events {
+  margin-top: 0;
+}

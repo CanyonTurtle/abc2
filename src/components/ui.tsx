@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from "react"
 import { Link as RouterLink } from 'react-router-dom'
 import { CalendarIcon } from './Icons'
-import { buildCtx, emptyFilter, matchesFilter, sortEntities } from '../lib/views'
+import { EVENTS, buildCtx, emptyFilter, matchesFilter, sortEntities } from '../lib/views'
 import { isBlankValue, isListType, NO_YEAR } from '../lib/fields'
 import { ListDisplay, ListInput } from './ListField'
 import { TagInput, TagList } from './Tags'
@@ -153,7 +153,7 @@ export function EntityPicker({
   }, [open])
 
   const chips = useMemo(
-    () => (typeFilter ? [] : chipList({ types, views, chipOrder, hiddenChips }).filter((c) => c.kind !== 'all' && !c.hidden && c.id !== 'type:task' && c.id !== 'type:note')),
+    () => (typeFilter ? [] : chipList({ types, views, chipOrder, hiddenChips }).filter((c) => c.kind !== 'all' && !c.hidden && c.id !== 'type:task' && c.id !== 'type:note' && c.id !== 'type:' + EVENTS)),
     [types, views, chipOrder, hiddenChips, typeFilter],
   )
   const eventKinds = useStore((st) => st.eventKinds)
@@ -312,6 +312,7 @@ export function FieldInput({
 }) {
   if (def.type === 'tags') return <TagInput value={value} onChange={onChange} label={def.label} />
   if (isListType(def.type)) return <ListInput def={def} value={value} onChange={onChange} />
+  if (def.type === 'person') return <PersonSelect value={typeof value === 'string' ? value : ''} onChange={(id) => onChange(id || null)} label={def.label} />
   const v = Array.isArray(value) ? '' : (value ?? '')
   switch (def.type) {
     case 'longtext':
@@ -354,6 +355,7 @@ export function FieldDisplay({ def, value }: { def: FieldDef; value: FieldValue 
   if (value === null || value === undefined || value === '') return <span className="muted">—</span>
   if (def.type === 'tags') return isBlankValue(value) ? <span className="muted">—</span> : <TagList value={value} />
   if (isListType(def.type) || Array.isArray(value)) return <ListDisplay def={def} value={value} />
+  if (def.type === 'person') return <PersonDisplay id={String(value)} />
   switch (def.type) {
     case 'checkbox':
       return <>{value ? 'Yes' : 'No'}</>
@@ -375,6 +377,30 @@ export function FieldDisplay({ def, value }: { def: FieldDef; value: FieldValue 
     default:
       return <span className="pre">{String(value)}</span>
   }
+}
+
+/** Pick one person (or nobody): everyone in People, A → Z. */
+export function PersonSelect({ value, onChange, label, none = '—' }: { value: string; onChange: (id: string) => void; label: string; none?: string }) {
+  const entities = useStore((s) => s.entities)
+  const people = useMemo(
+    () => entities.filter((e) => e.typeId === 'person' && (!e.archived || e.id === value)).sort((a, b) => a.title.localeCompare(b.title)),
+    [entities, value],
+  )
+  return (
+    <select aria-label={label} value={value} onChange={(e) => onChange(e.target.value)}>
+      <option value="">{none}</option>
+      {people.map((p) => (
+        <option key={p.id} value={p.id}>
+          {p.icon ? `${p.icon} ${p.title}` : p.title}
+        </option>
+      ))}
+    </select>
+  )
+}
+
+function PersonDisplay({ id }: { id: string }) {
+  const p = useStore((s) => s.entities.find((e) => e.id === id))
+  return p ? <EntityChip entity={p} /> : <span className="muted">(removed)</span>
 }
 
 export function Empty({ children }: { children: ReactNode }) {

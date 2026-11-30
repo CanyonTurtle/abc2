@@ -959,6 +959,59 @@ async function main() {
       await p.context().close()
     }
 
+    // 21. a task's assignee (a person) shows on it and filters it; the Library finds events only when asked
+    {
+      const p = await page(browser, {})
+      const state = () => p.evaluate(() => JSON.parse(localStorage.getItem('casebook-v1')).state)
+      let st = await state()
+      const sam = st.entities.find((e) => e.title.startsWith('Sam'))
+      const task = st.entities.find((e) => e.typeId === 'task' && e.title === 'Groceries')
+      await p.goto(U + '#/entities/' + task.id)
+      await p.waitForTimeout(300)
+      await p.click('.card h3 >> text=Edit')
+      await p.locator('.field-row', { hasText: 'Assignee' }).locator('select').selectOption(sam.id)
+      await p.waitForTimeout(150)
+      st = await state()
+      check('assignee: set on the task page', st.entities.find((e) => e.id === task.id).fields.assignee === sam.id)
+      await p.goto(U + '#/')
+      await p.waitForTimeout(300)
+      check('assignee: their face on the task row', (await p.locator('.task-row', { hasText: 'Groceries' }).locator('.people-stack.assignee').getAttribute('title')) === sam.title)
+      // filter: Assignee is Sam
+      const f = { types: ['task'], conditions: [{ id: 'c1', field: 'assignee', op: 'is', value: sam.id }], match: 'all', linkedTo: [] }
+      await p.goto(U + '#/library?chip=all&f=' + encodeURIComponent(JSON.stringify(f)))
+      await p.waitForTimeout(300)
+      const titles = await p.locator('.result-list .result-title').allTextContents()
+      check('assignee: the Library filters by it', titles.length === 1 && titles[0].includes('Groceries'), titles.join(' | '))
+      check('assignee: the filter reads as words', (await p.locator('.library').textContent()).includes('Assignee is Sam'))
+      // events: not in All, found under the Events chip or by picking them in a filter
+      await p.goto(U + '#/library?chip=all&q=Coffee')
+      await p.waitForTimeout(300)
+      check('events: not in All by default', (await p.locator('.result-list.events').count()) === 0)
+      await p.goto(U + '#/library?chip=type:_events&q=Coffee')
+      await p.waitForTimeout(300)
+      const evTitles = await p.locator('.result-list.events .result-title').allTextContents()
+      check('events: the Events chip finds them', evTitles.some((t) => t.includes('Coffee with Sam')), evTitles.join(' | '))
+      await p.goto(U + '#/library?chip=type:_events&q=Blue Door')
+      await p.waitForTimeout(300)
+      check('events: search reaches the place', (await p.locator('.result-list.events .result-title').allTextContents()).some((t) => t.includes('Coffee with Sam')))
+      await p.locator('.result-list.events .result', { hasText: 'Coffee with Sam' }).click()
+      await p.waitForTimeout(300)
+      check('events: tapping one opens it', (await p.locator('.modal', { hasText: 'Edit event' }).count()) === 1)
+      await p.keyboard.press('Escape')
+      const g = { types: ['task', '_events'], conditions: [], match: 'all', linkedTo: [] }
+      await p.goto(U + '#/library?chip=all&f=' + encodeURIComponent(JSON.stringify(g)))
+      await p.waitForTimeout(300)
+      check('events: mixed with records, under their own heading', (await p.locator('.result-section').count()) === 1 && (await p.locator('.result-list.events .result').count()) >= 5)
+      const h = { types: ['_events'], conditions: [], match: 'all', linkedTo: [sam.id] }
+      await p.goto(U + '#/library?chip=all&f=' + encodeURIComponent(JSON.stringify(h)))
+      await p.waitForTimeout(300)
+      const withSam = await p.locator('.result-list.events .result-title').allTextContents()
+      check('events: linked to Sam', withSam.length >= 2 && withSam.every((t) => /Sam/.test(t)), withSam.join(' | '))
+      check('events: a chip for every type', (await p.locator('.chip-bar .fchip').allTextContents()).join(' ').includes('Tasks'))
+      check('assignee/events: no page errors', !p.errors.length, p.errors.join('; '))
+      await p.context().close()
+    }
+
     // 8. notes: old-style notes and day notes become Note records; add, edit, see them on the planner
     {
       const ctx = await browser.newContext({ ...iPhone })

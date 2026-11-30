@@ -22,10 +22,17 @@ import {
   filterChanges,
   sortEntities,
   SORTS,
+  EVENTS,
+  EVENTS_LOOK,
+  matchingEvents,
+  sortEvents,
+  typeWords,
   type FilterCtx,
 } from '../lib/views'
+import { PlanItemEditor, eventTarget } from '../components/EventEditor'
+import { personOf } from '../lib/people'
 import { chipList, linkedIds, lookOf, typeOf, uid, useStore, type Chip } from '../store'
-import type { Entity, SavedView, Tag, ViewFilter } from '../types'
+import type { CalEvent, Entity, EventKind, SavedView, Tag, ViewFilter } from '../types'
 
 /**
  * The Library: everything you track, organized by the chips at the top
@@ -148,6 +155,9 @@ function LibraryScreen() {
   const eventKinds = useStore((st) => st.eventKinds)
   const ctx = useMemo(() => buildCtx({ types, links, entities, events, eventKinds }), [types, links, entities, events, eventKinds])
   const results = useMemo(() => search(entities, draft, q, ctx, tags), [entities, draft, q, ctx, tags])
+  const evResults = useMemo(() => searchEvents(events, draft, q, ctx, eventKinds), [events, draft, q, ctx, eventKinds])
+  const [openEvent, setOpenEvent] = useState<CalEvent | null>(null)
+  const total = results.length + evResults.length
   // only what's on screen counts as selected (a search can hide selected records)
   const selected = useMemo(() => (sel ? results.map((r) => r.e).filter((e) => sel.has(e.id)) : []), [sel, results])
   const toggleSel = (id: string) =>
@@ -170,10 +180,10 @@ function LibraryScreen() {
     const m: Record<string, number> = {}
     for (const c of chips) {
       const f = chipFilter(c.id, views)
-      m[c.id] = entities.filter((e) => matchesFilter(e, f, ctx)).length
+      m[c.id] = entities.filter((e) => matchesFilter(e, f, ctx)).length + matchingEvents(events, f, eventKinds, ctx).length
     }
     return m
-  }, [chips, views, entities, ctx])
+  }, [chips, views, entities, ctx, events, eventKinds])
   const setChips = useStore((s) => s.setChips)
   const toggleChip = (id: string) =>
     setChips(
@@ -187,7 +197,7 @@ function LibraryScreen() {
     setMenu(null)
   }
   const sections: { key: FilterSection; label: string; value: string }[] = [
-    { key: 'type', label: 'Type', value: draft.types.length ? draft.types.map((t) => typeOf(types, t).plural).join(', ') : 'Everything' },
+    { key: 'type', label: 'Type', value: draft.types.length ? typeWords(types, draft.types).join(', ') : 'Everything' },
     ...(spaces.length > 1
       ? [{ key: 'space' as const, label: 'Space', value: draft.spaces?.length ? draft.spaces.map((id) => spaces.find((x) => x.id === id)?.name ?? '?').join(', ') : 'Any' }]
       : []),
@@ -198,8 +208,8 @@ function LibraryScreen() {
 
   const fields = filterFields(types, draft.types)
   const summary = [
-    draft.types.length ? draft.types.map((t) => typeOf(types, t).plural).join(' + ') : 'Everything',
-    ...draft.conditions.filter(isComplete).map((c) => describeCondition(c, fields, tags)),
+    draft.types.length ? typeWords(types, draft.types).join(' + ') : 'Everything',
+    ...draft.conditions.filter(isComplete).map((c) => describeCondition(c, fields, tags, entities)),
     ...(draft.linkedTo.length
       ? ['linked to ' + draft.linkedTo.map((id) => entities.find((e) => e.id === id)?.title ?? '?').join(' or ')]
       : []),
@@ -208,7 +218,7 @@ function LibraryScreen() {
   const changes = filterChanges(draft, base)
   const activeConds = changes.count
 
-  const newDefaultType = draft.types.length === 1 ? draft.types[0] : 'person'
+  const newDefaultType = draft.types.length === 1 && draft.types[0] !== EVENTS ? draft.types[0] : 'person'
 
   return (
     <div className="screen library">
@@ -389,7 +399,7 @@ function LibraryScreen() {
 
       {(dirty || q || (activeChip?.hidden && chipId !== 'all')) && (
         <div className="result-meta-line muted small">
-          {results.length} {results.length === 1 ? 'result' : 'results'} · {activeChip && chipId !== 'all' ? `${activeChip.icon} ${activeChip.label}${dirty ? ' (edited) · ' : ''}` : ''}
+          {total} {total === 1 ? 'result' : 'results'} · {activeChip && chipId !== 'all' ? `${activeChip.icon} ${activeChip.label}${dirty ? ' (edited) · ' : ''}` : ''}
           {(dirty || chipId === 'all') && summary.join(' · ')}
           {dirty ? (
             <>
@@ -411,7 +421,7 @@ function LibraryScreen() {
         </div>
       )}
 
-      {results.length === 0 ? (
+      {total === 0 ? (
         <Empty>
           {q ? `Nothing matches “${q}”.` : 'Nothing here yet.'}{' '}
           <button className="link-btn" onClick={() => setCreating(true)}>
@@ -435,6 +445,17 @@ function LibraryScreen() {
           ))}
         </ul>
       )}
+      {evResults.length > 0 && (
+        <>
+          {results.length > 0 && <h3 className="result-section">🗓 Events</h3>}
+          <ul className="result-list events">
+            {evResults.map(({ ev, hit }) => (
+              <EventResultRow key={ev.id} ev={ev} hit={hit} q={q} onOpen={() => setOpenEvent(ev)} />
+            ))}
+          </ul>
+        </>
+      )}
+      {openEvent && <PlanItemEditor target={eventTarget(openEvent)} onClose={() => setOpenEvent(null)} />}
 
       {sel && (
         <div className="bulk-bar" role="toolbar" aria-label="Selected records">
@@ -533,6 +554,7 @@ function search(entities: Entity[], filter: ViewFilter, q: string, ctx: FilterCt
   )
   if (!ql) return matching.map((e) => ({ e, hit: '' }))
   const scored: { e: Entity; hit: string; score: number }[] = []
+  const personName = new Map(entities.filter((e) => e.typeId === 'person').map((e) => [e.id, e.title]))
   for (const e of matching) {
     const t = e.title.toLowerCase()
     if (t.includes(ql)) {
@@ -540,7 +562,7 @@ function search(entities: Entity[], filter: ViewFilter, q: string, ctx: FilterCt
       continue
     }
     const fieldHit = Object.values(e.fields)
-      .flatMap((v) => (Array.isArray(v) ? [...asList(v).map((x) => x.value), ...tagsOf(v, tags).map((t) => t.name)] : typeof v === 'string' ? [v] : []))
+      .flatMap((v) => (Array.isArray(v) ? [...asList(v).map((x) => x.value), ...tagsOf(v, tags).map((t) => t.name)] : typeof v === 'string' ? [personName.get(v) ?? v] : []))
       .find((v) => v.toLowerCase().includes(ql) || (/\d{3}/.test(ql) && normPhone(v).includes(normPhone(ql))))
     if (fieldHit) {
       scored.push({ e, hit: fieldHit, score: 1 })
@@ -551,6 +573,51 @@ function search(entities: Entity[], filter: ViewFilter, q: string, ctx: FilterCt
   }
   // keep the view's sort within each relevance tier (Array.sort is stable)
   return scored.sort((a, b) => b.score - a.score)
+}
+
+/** Events matching the filter and the search text (title first, then place, notes and kind). */
+function searchEvents(events: CalEvent[], filter: ViewFilter, q: string, ctx: FilterCtx, kinds: EventKind[]) {
+  const list = sortEvents(matchingEvents(events, filter, kinds, ctx), filter.sort, ctx.now)
+  const ql = q.trim().toLowerCase()
+  if (!ql) return list.map((ev) => ({ ev, hit: '' }))
+  const scored: { ev: CalEvent; hit: string; score: number }[] = []
+  for (const ev of list) {
+    const t = ev.title.toLowerCase()
+    if (t.includes(ql)) {
+      scored.push({ ev, hit: '', score: t.startsWith(ql) ? 3 : 2 })
+      continue
+    }
+    const kind = kinds.find((k) => k.id === ev.kind)?.name
+    const other = [ev.location, ev.description, ev.outcomeNote, kind].find((v) => v && v.toLowerCase().includes(ql))
+    if (other) scored.push({ ev, hit: other, score: 1 })
+  }
+  return scored.sort((a, b) => b.score - a.score)
+}
+
+function EventResultRow({ ev, hit, q, onOpen }: { ev: CalEvent; hit: string; q: string; onOpen: () => void }) {
+  const types = useStore((s) => s.types)
+  const entities = useStore((s) => s.entities)
+  const kinds = useStore((s) => s.eventKinds)
+  const kind = kinds.find((k) => k.id === ev.kind)
+  const people = ev.entityIds.map((id) => entities.find((e) => e.id === id)).filter((e): e is Entity => !!e)
+  const lead = people[0] ? lookOf(types, people[0]) : null
+  const color = kind?.color ?? lead?.color ?? EVENTS_LOOK.color
+  const start = new Date(ev.start)
+  const when = ev.allDay ? format(start, 'EEE, MMM d, yyyy') : format(start, 'EEE, MMM d, yyyy · h:mm a')
+  const sub = [when + (ev.repeat ? ' · repeats' : ''), people.map((p) => p.title).join(', ')].filter(Boolean).join(' · ')
+  return (
+    <li>
+      <button type="button" className="result" style={{ '--c': color } as CSSProperties} onClick={onOpen}>
+        <span className="result-icon">{kind?.icon ?? EVENTS_LOOK.icon}</span>
+        <span className="result-main">
+          <span className="result-title">
+            {ev.title} <SpaceBadge record={ev} />
+          </span>
+          <span className="muted small">{hit ? `“…${snippet(hit, q)}…”` : sub}</span>
+        </span>
+      </button>
+    </li>
+  )
 }
 
 function ResultRow({
@@ -577,6 +644,7 @@ function ResultRow({
   const press = useLongPress(onLongPress)
   const types = useStore((s) => s.types)
   const links = useStore((s) => s.links)
+  const entities = useStore((s) => s.entities)
   const t = typeOf(types, e.typeId)
   const look = lookOf(types, e)
   const nLinks = linkedIds(links, e.id).length
@@ -590,6 +658,10 @@ function ResultRow({
       if (f.system || f.type === 'longtext' || f.type === 'tags') continue
       const v = e.fields[f.key]
       if (f.hidden || isBlankValue(v)) continue
+      if (f.type === 'person') {
+        const p = personOf(entities, v)
+        if (p) parts.push(`${f.label}: ${p.title}`)
+      } else
       parts.push(f.type === 'date' ? `${f.label}: ${format(new Date(String(v) + 'T12:00:00'), 'MMM d')}` : Array.isArray(v) ? listSummary(f.type, asList(v)) : String(v))
       if (parts.length >= 2) break
     }

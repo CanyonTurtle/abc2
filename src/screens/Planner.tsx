@@ -26,7 +26,7 @@ import { createPortal } from 'react-dom'
 import { CalendarIcon } from '../components/Icons'
 import { PeopleStack } from '../components/PeopleStack'
 import { isCheckin } from '../lib/checkins'
-import { stackSize } from '../lib/people'
+import { personOf, stackSize } from '../lib/people'
 import { MonthGrid, StripToggle, WeekStrip, type StripMode } from '../components/DayStrip'
 import {
   PlanItemEditor,
@@ -684,6 +684,8 @@ export function Planner() {
 
   const entityById = (id: string) => entities.find((x) => x.id === id)
   const allDayPeople = (it: Item) => (it.event?.entityIds ?? []).map(entityById).filter((x): x is Entity => x?.typeId === 'person')
+  // a task's assignee shows as their face on it
+  const assigneeOf = (it: Item) => (it.task ? personOf(entities, it.task.fields.assignee) : undefined)
 
   // week row or month grid (remembered on this device)
   const [strip, setStripState] = useState<StripMode>(() => {
@@ -895,6 +897,7 @@ export function Planner() {
               >
                 {it.title}
                 {allDayPeople(it).length >= 2 && <PeopleStack people={allDayPeople(it)} />}
+                {assigneeOf(it) && <PeopleStack people={[assigneeOf(it)!]} />}
               </button>
             ))}
             {pv.rolledUp && (
@@ -1076,7 +1079,11 @@ export function Planner() {
                           </span>
                         )}
                       </span>
-                      {group && <PeopleStack people={people} className="ev-people" />}
+                      {group ? (
+                        <PeopleStack people={people} className="ev-people" />
+                      ) : (
+                        assigneeOf(item) && <PeopleStack people={[assigneeOf(item)!]} className="ev-people" />
+                      )}
                       {(finePointer || armed === item.key) && !item.preview && !item.routine && (
                         <span className="ev-resize" aria-hidden onPointerDown={(e) => beginPointer(e, item, 'resize')} />
                       )}

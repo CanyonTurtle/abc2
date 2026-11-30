@@ -78,6 +78,7 @@ export const BUILTIN_TYPES: EntityType[] = [
       { key: 'done', label: 'Done', type: 'checkbox', system: true },
       { key: 'due', label: 'Due', type: 'date', core: true, hint: 'Today, overdue and the calendar entry for “any time” tasks' },
       { key: 'priority', label: 'Priority', type: 'select', options: ['Low', 'Normal', 'High'], core: true, hint: 'High priority is highlighted' },
+      { key: 'assignee', label: 'Assignee', type: 'person', core: true, hint: 'Who’s doing it: their emoji or initials on the task, and a filter in the Library' },
       { key: 'tags', label: 'Tags', type: 'tags' },
       { key: 'completedAt', label: 'Completed at', type: 'text', system: true },
       { key: 'start', label: 'Scheduled start', type: 'text', system: true },

@@ -26,6 +26,7 @@ import type {
   Space,
   Tombstones,
 } from './types'
+import { EVENTS, EVENTS_LOOK } from './lib/eventsType'
 import { BUILTIN_TYPES, DEMO, STARTER_KINDS, demoData } from './seed'
 import { migrateChoicesToTags, normalizeEntity, normalizeType, normalizeTypes } from './lib/fields'
 import { NOTE, isNote, migrateNotes } from './lib/notes'
@@ -995,16 +996,17 @@ export interface Chip {
   hidden: boolean
 }
 
-/** Built-in views, one per type: everyone and every project. */
-export const SYSTEM_VIEW_TYPES = ['person', 'project', 'note']
+/** Built-in views, one per type (these first, then your own types), and one for events. */
+export const SYSTEM_VIEW_TYPES = ['person', 'project', 'task', 'goal', 'note']
 
 /** The chip bar in display order: saved order first, then anything new, flagged if hidden. */
 export function chipList(s: Pick<Data, 'types' | 'views' | 'chipOrder' | 'hiddenChips'>): Chip[] {
   const all: Chip[] = [
     { id: 'all', kind: 'all', label: 'All', icon: '✱', color: 'var(--accent)', hidden: false },
-    ...SYSTEM_VIEW_TYPES.map((id) => s.types.find((t) => t.id === id))
+    ...[...SYSTEM_VIEW_TYPES.map((id) => s.types.find((t) => t.id === id)), ...s.types.filter((t) => !SYSTEM_VIEW_TYPES.includes(t.id))]
       .filter((t) => !!t)
       .map((t) => ({ id: 'type:' + t.id, kind: 'system' as const, label: t.plural, icon: t.icon, color: t.color, hidden: false })),
+    { id: 'type:' + EVENTS, kind: 'system', label: EVENTS_LOOK.plural, icon: EVENTS_LOOK.icon, color: EVENTS_LOOK.color, hidden: false },
     ...s.views.map((v) => ({ id: 'view:' + v.id, kind: 'view' as const, label: v.name, icon: v.icon, color: v.color, hidden: false })),
   ]
   const byId = new Map(all.map((c) => [c.id, c]))
