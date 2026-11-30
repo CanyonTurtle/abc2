@@ -4794,11 +4794,31 @@ body:has(.bulk-bar) .sync-fab {
   height: 100%;
 }
 .all-day.pane-top {
-  padding: calc(8px * var(--d)) calc(8px * var(--d)) calc(8px * var(--d)) calc(6px * var(--d));
+  display: block;
+  padding: 0;
   border-bottom: none;
   border-left: var(--bw) solid var(--border);
   min-width: 0;
+}
+/* the chips, measured: the row takes the height of the days in view and glides to a new one */
+.pane-top-in {
+  display: flex;
+  flex-wrap: wrap;
   align-content: flex-start;
+  gap: calc(6px * var(--d));
+  padding: calc(8px * var(--d)) calc(8px * var(--d)) calc(8px * var(--d)) calc(6px * var(--d));
+}
+.pane-row > .pane-vp {
+  transition: height 0.22s cubic-bezier(0.2, 0.7, 0.3, 1);
+}
+.pane-row .pane-track {
+  height: 100%;
+  align-items: stretch;
+}
+@media (prefers-reduced-motion: reduce) {
+  .pane-row > .pane-vp {
+    transition: none;
+  }
 }
 .timeline .grid {
   min-width: 0;
@@ -4819,7 +4839,7 @@ body:has(.bulk-bar) .sync-fab {
   color: var(--accent);
 }
 /* three days: narrow columns, so everything a size smaller and the people badges stay out */
-.days-3 .all-day.pane-top {
+.days-3 .pane-top-in {
   gap: 4px;
   padding-left: 4px;
   padding-right: 4px;

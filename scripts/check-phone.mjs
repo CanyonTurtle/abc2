@@ -768,6 +768,88 @@ async function main() {
       await swipe('.week-strip', -250, 0, 160)
       await p.waitForTimeout(450)
       check('swipe: the week strip glides to the next week', (await dayNow()) === (await plus(8)), await dayNow())
+      // frame by frame through a swipe: never the old day back in place once the glide has gone (the jitter)
+      await p.goto(U + '#/planner?d=' + today)
+      await p.waitForTimeout(400)
+      const frames = await p.evaluate(async () => {
+        const log = []
+        let on = true
+        const tick = () => {
+          const t = document.querySelector('.timeline .pane-track')
+          const m = new DOMMatrix(getComputedStyle(t).transform)
+          log.push([document.querySelector('.grid.on-screen')?.dataset.paneDay, Math.round(m.m41), document.querySelector('.timeline .pane-vp').getBoundingClientRect().width])
+          if (on) requestAnimationFrame(tick)
+        }
+        requestAnimationFrame(tick)
+        const el = document.querySelector('.timeline-scroll')
+        const r = el.getBoundingClientRect()
+        const x0 = r.left + r.width / 2, y0 = r.top + 100
+        const tt = (x) => [new Touch({ identifier: 1, target: el, clientX: x, clientY: y0 })]
+        el.dispatchEvent(new TouchEvent('touchstart', { touches: tt(x0), changedTouches: tt(x0), bubbles: true, cancelable: true }))
+        for (let k = 1; k <= 8; k++) {
+          await new Promise((res) => setTimeout(res, 20))
+          el.dispatchEvent(new TouchEvent('touchmove', { touches: tt(x0 - 25 * k), changedTouches: tt(x0 - 25 * k), bubbles: true, cancelable: true }))
+        }
+        el.dispatchEvent(new TouchEvent('touchend', { touches: [], changedTouches: tt(x0 - 200), bubbles: true, cancelable: true }))
+        await new Promise((res) => setTimeout(res, 600))
+        on = false
+        return log
+      })
+      const first = frames[0][0]
+      // the old day drawn at rest (offset back to one screen) after the swipe started moving: a jitter frame
+      const moving = frames.findIndex(([, x], i) => i > 0 && x !== frames[0][1])
+      const jitter = frames.slice(moving).filter(([d, x, w]) => d === first && Math.abs(x - frames[0][1]) < 2 && w > 0)
+      check('swipe: settling draws no frame of the old day (no jitter)', moving > 0 && !jitter.length && frames.at(-1)[0] !== first, `${jitter.length} bad of ${frames.length}`)
+      // the all-day row: a busy day just off screen doesn't jolt the timeline when the days settle; a busier
+      // day coming into view grows the row smoothly
+      await p.evaluate(() => {
+        const x = JSON.parse(localStorage.getItem('casebook-v1'))
+        const plus = (n) => new Date(Date.now() + n * 86400000).toLocaleDateString('sv')
+        const mk = (id, due) => ({ id, typeId: 'task', title: 'Busy ' + id, fields: { done: false, due }, tags: [], createdAt: new Date().toISOString(), updatedAt: new Date().toISOString(), space: 'local' })
+        for (let i = 0; i < 4; i++) x.state.entities.push(mk('b1-' + i, plus(1)))
+        for (let i = 0; i < 12; i++) x.state.entities.push(mk('b2-' + i, plus(2)))
+        localStorage.setItem('casebook-v1', JSON.stringify(x))
+      })
+      await p.goto(U + '#/planner?d=' + today)
+      await p.reload()
+      await p.waitForTimeout(500)
+      const tops = await p.evaluate(async () => {
+        const log = []
+        let on = true
+        const tick = () => {
+          log.push(document.querySelector('.timeline-scroll').getBoundingClientRect().top)
+          if (on) requestAnimationFrame(tick)
+        }
+        requestAnimationFrame(tick)
+        const el = document.querySelector('.timeline-scroll')
+        const r = el.getBoundingClientRect()
+        const x0 = r.left + r.width / 2, y0 = r.top + 100
+        const tt = (x) => [new Touch({ identifier: 1, target: el, clientX: x, clientY: y0 })]
+        el.dispatchEvent(new TouchEvent('touchstart', { touches: tt(x0), changedTouches: tt(x0), bubbles: true, cancelable: true }))
+        for (let k = 1; k <= 8; k++) {
+          await new Promise((res) => setTimeout(res, 20))
+          el.dispatchEvent(new TouchEvent('touchmove', { touches: tt(x0 - 25 * k), changedTouches: tt(x0 - 25 * k), bubbles: true, cancelable: true }))
+        }
+        el.dispatchEvent(new TouchEvent('touchend', { touches: [], changedTouches: tt(x0 - 200), bubbles: true, cancelable: true }))
+        await new Promise((res) => setTimeout(res, 800))
+        on = false
+        return log
+      })
+      const jumps = tops.slice(1).map((t, i) => Math.round(t - tops[i])).filter((d) => Math.abs(d) > 12)
+      check('swipe: the all-day row\'s height glides, the timeline never jumps', !jumps.length && tops.at(-1) > tops[0], `jumps ${jumps.join(',')} · ${Math.round(tops[0])} → ${Math.round(tops.at(-1))}`)
+      // three days: a swipe of about one column moves one day, not three
+      await p.click('.days-toggle >> text=3 days')
+      await p.waitForTimeout(300)
+      const before = await dayNow()
+      const colW = (await p.locator('.timeline .pane-vp').boundingBox()).width / 3
+      await swipe('.timeline-scroll', -colW * 1.1, 0, 200)
+      await p.waitForTimeout(450)
+      const after = await dayNow()
+      check('swipe: with three days, a column\'s swipe moves one day', (Date.parse(after) - Date.parse(before)) / 86400000 === 1, `${before} → ${after}`)
+      await swipe('.timeline-scroll', colW * 2.1, 0, 220)
+      await p.waitForTimeout(450)
+      check('swipe: and two columns back moves two days', (Date.parse(after) - Date.parse(await dayNow())) / 86400000 === 2, await dayNow())
+      await p.click('.days-toggle >> text=Day')
       check('swipe: no page errors', !p.errors.length, p.errors.join('; '))
       await p.context().close()
     }

@@ -175,9 +175,23 @@ function itemsOn(
 
 export function Planner() {
   const [params, setParams] = useSearchParams()
-  const day = params.get('d') ? parseISO(params.get('d')!) : startOfDay(new Date())
-  const dayKey = format(day, 'yyyy-MM-dd')
-  const setDay = (d: Date) => setParams({ d: format(d, 'yyyy-MM-dd') }, { replace: true })
+  // The day shown lives here and in the URL (?d=): the URL updates a moment later than React state, so
+  // reading only the URL drew the old day for a frame when a swipe settled. Links (?d=…) still set it.
+  const paramD = params.get('d')
+  const [dayKey, setDayKey] = useState(() => paramD ?? format(new Date(), 'yyyy-MM-dd'))
+  const lastParam = useRef(paramD)
+  useEffect(() => {
+    if (paramD === lastParam.current) return
+    lastParam.current = paramD
+    if (paramD && paramD !== dayKey) setDayKey(paramD)
+  }, [paramD]) // eslint-disable-line react-hooks/exhaustive-deps
+  const day = parseISO(dayKey)
+  const setDay = (d: Date) => {
+    const k = format(d, 'yyyy-MM-dd')
+    lastParam.current = k
+    setDayKey(k)
+    setParams({ d: k }, { replace: true })
+  }
 
   const events = useOccurrences()
   const routines = useStore((s) => s.routines)
@@ -717,22 +731,35 @@ export function Planner() {
   const keepScroll = useRef(false)
   const [gliding, setGliding] = useState(false)
   const glideTimer = useRef(0)
-  /** Finish a swipe: glide on by a screen of days (dir ±1) or back (0), then show the new days in place. */
-  const settle = (dir: -1 | 0 | 1) => {
-    const w = paneVpRef.current?.getBoundingClientRect().width ?? 0
+  /** Finish a swipe: glide on by `n` days (any number up to a screenful, or back with 0), then show them in place. */
+  const settle = (n: number) => {
+    const paneW = (paneVpRef.current?.getBoundingClientRect().width ?? 0) / visible
     setGliding(true)
-    setSwipeX(dir ? -dir * w : 0)
+    setSwipeX(-n * paneW)
     clearTimeout(glideTimer.current)
     glideTimer.current = window.setTimeout(() => {
       setGliding(false)
       setSwipeX(0)
-      if (dir) {
+      if (n) {
         // swiping keeps the time of day you were looking at
         keepScroll.current = true
-        setDayRef.current(addDays(dayRef.current, dir * step))
+        setDayRef.current(addDays(dayRef.current, n))
       }
     }, 230)
   }
+  /**
+   * How many days a swipe of `dx` px lands on: the nearest day, a quarter of a column past it already
+   * counting (with three days, any day can be the first); a quick flick moves at least one.
+   */
+  const daysFor = (dx: number, fast: boolean) => {
+    const paneW = Math.max(1, (paneVpRef.current?.getBoundingClientRect().width ?? 300) / visible)
+    const raw = -dx / paneW
+    let n = Math.trunc(raw) + (Math.abs(raw % 1) > 0.25 ? Math.sign(raw) : 0)
+    if (!n && fast && Math.abs(dx) > 30) n = dx < 0 ? 1 : -1
+    return Math.max(-step, Math.min(step, n))
+  }
+  const daysForRef = useRef(daysFor)
+  daysForRef.current = daysFor
   const dayRef = useRef(day)
   dayRef.current = day
   const setDayRef = useRef(setDay)
@@ -768,10 +795,8 @@ export function Planner() {
         sw = null
         return
       }
-      const w = paneVpRef.current?.getBoundingClientRect().width ?? 300
       const speed = Math.abs(sw.dx) / Math.max(1, Date.now() - sw.t0)
-      const far = Math.abs(sw.dx) > w * 0.25 || (speed > 0.45 && Math.abs(sw.dx) > 30)
-      settleRef.current(far ? (sw.dx < 0 ? 1 : -1) : 0)
+      settleRef.current(daysForRef.current(sw.dx, speed > 0.45))
       suppressClickUntil.current = Date.now() + 300
       sw = null
     }
@@ -785,8 +810,7 @@ export function Planner() {
       setSwipeX(wheel)
       clearTimeout(wheelTimer)
       wheelTimer = window.setTimeout(() => {
-        const w = paneVpRef.current?.getBoundingClientRect().width ?? 300
-        settleRef.current(Math.abs(wheel) > Math.min(120, w * 0.2) ? (wheel < 0 ? 1 : -1) : 0)
+        settleRef.current(daysForRef.current(wheel, false))
         wheel = 0
       }, 120)
     }
@@ -809,6 +833,34 @@ export function Planner() {
     transform: `translateX(calc(${(-100 * step) / visible}% + ${swipeX}px))`,
     transition: gliding ? 'transform 0.22s cubic-bezier(0.2, 0.7, 0.3, 1)' : 'none',
   }
+  /*
+   * The all-day row is as tall as the days in view need (those on screen, and any sliding in during a
+   * swipe), and its height glides when that changes, instead of jumping as the days settle.
+   */
+  const topVpRef = useRef<HTMLDivElement>(null)
+  const [topH, setTopH] = useState<number | null>(null)
+  const [, setTopTick] = useState(0)
+  useLayoutEffect(() => {
+    const vp = topVpRef.current
+    if (!vp) return
+    const paneW = vp.getBoundingClientRect().width / visible
+    let h = 0
+    views.forEach((pv, i) => {
+      const left = (i - step) * paneW + swipeX
+      if (left + paneW <= 1 || left >= vp.getBoundingClientRect().width - 1) return
+      const el = vp.querySelector<HTMLElement>(`[data-top="${pv.key}"]`)
+      if (el) h = Math.max(h, el.offsetHeight)
+    })
+    if (h && h !== topH) setTopH(h)
+  })
+  // a chip added, ticked or wrapping differently: measure again
+  useEffect(() => {
+    const vp = topVpRef.current
+    if (!vp || typeof ResizeObserver === 'undefined') return
+    const ro = new ResizeObserver(() => setTopTick((t) => t + 1))
+    vp.querySelectorAll('.pane-top-in').forEach((el) => ro.observe(el))
+    return () => ro.disconnect()
+  }, [dayKey, visible])
   const shownKeys = new Set(shownDays.map((d) => format(d, 'yyyy-MM-dd')))
   const onScreen = (key: string) => shownKeys.has(key)
   // days drawn ahead for a swipe aren't there yet for screen readers or the keyboard
@@ -1069,7 +1121,7 @@ export function Planner() {
           {/* each day's all-day row (and, with several days, its name); the hours column's width on the left */}
           <div className="pane-row">
             <div className="hours-gap" />
-            <div className="pane-vp">
+            <div className="pane-vp" ref={topVpRef} style={topH !== null ? { height: topH } : undefined}>
               <div className="pane-track" style={trackStyle}>
                 {views.map((pv) => (
                   <div
@@ -1078,7 +1130,9 @@ export function Planner() {
                     style={paneStyle}
                     {...offScreenProps(pv.key)}
                   >
-                    {renderTop(pv)}
+                    <div className="pane-top-in" data-top={pv.key}>
+                      {renderTop(pv)}
+                    </div>
                   </div>
                 ))}
               </div>
