@@ -113,7 +113,7 @@ every demo record and nothing else. **Start fresh** erases everything.
 ## Appearance
 
 Settings → *Appearance* (kept per device): a colour theme (Casebook, Ocean, Plum, Graphite;
-each with light and dark palettes) and Auto / Light / Dark; a bezel style (Rounded, Sharp, Bevel)
+each with light and dark palettes) and Auto / Light / Dark; a bezel style (Rounded, Sharp, Bevel, Liquid Glass: see-through frosted surfaces over a wash of the theme's colours, a bright rim, a floating tab bar; solid again with Reduce transparency)
 for the shape of buttons, cards and fields; and a density (Compact, Comfortable). The stylesheet only
 uses tokens (colours, `--r-*` radii, `--bw` border width, `--d` density multiplier, `--fs` font size); themes,
 bezels and densities in `src/lib/theme.ts` are just values for them, applied on `<html>` before the first paint.

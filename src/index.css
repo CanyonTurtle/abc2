@@ -4980,3 +4980,155 @@ button.result {
 .result-list + .result-list.events {
   margin-top: 0;
 }
+
+/* ---------- Liquid Glass bezel ----------
+   Surfaces turn see-through and frosted over a soft wash of the theme's colours, with a bright rim
+   on top (light catching the glass edge). Floating chrome (tab bar, sheets, toasts) blurs what's
+   behind it; list rows stay unblurred (many backdrop blurs at once are slow on phones). The bezel
+   preview in Settings gets the same look through .glass-preview. Turns solid again for
+   "Reduce transparency". */
+:root[data-bezel='glass'],
+.glass-preview {
+  --glass: color-mix(in srgb, var(--surface) 58%, transparent);
+  --glass-strong: color-mix(in srgb, var(--surface) 82%, transparent);
+  --glass-rim: rgb(255 255 255 / 0.65);
+  --glass-edge: color-mix(in srgb, var(--text) 10%, transparent);
+  --glass-blur: blur(22px) saturate(1.8);
+  --border: color-mix(in srgb, var(--text) 9%, transparent);
+}
+:root[data-bezel='glass'][data-mode='dark'] {
+  --glass: color-mix(in srgb, var(--surface) 52%, transparent);
+  --glass-strong: color-mix(in srgb, var(--surface) 80%, transparent);
+  --glass-rim: rgb(255 255 255 / 0.16);
+  --glass-edge: rgb(255 255 255 / 0.08);
+}
+/* the colour the glass sits on: soft pools of the accent over the background */
+:root[data-bezel='glass'] body {
+  background: transparent;
+}
+:root[data-bezel='glass'] body::before {
+  content: '';
+  position: fixed;
+  inset: 0;
+  z-index: -1;
+  pointer-events: none;
+  background:
+    radial-gradient(60% 45% at 12% 8%, color-mix(in srgb, var(--accent) 22%, transparent), transparent 70%),
+    radial-gradient(55% 40% at 95% 30%, color-mix(in srgb, var(--accent-soft) 80%, transparent), transparent 70%),
+    radial-gradient(70% 50% at 30% 100%, color-mix(in srgb, var(--warn) 12%, transparent), transparent 70%),
+    var(--bg);
+}
+/* surfaces: see-through with a rim */
+:root[data-bezel='glass'] :is(.card, .result, .bezel-opt, .theme-card, .seg, .toast, .bulk-bar, .sync-fab:not(.urgent)),
+:root[data-bezel='glass'] :is(.btn:not(.primary):not(.ghost):not(.danger), .fchip, input:not([type='checkbox']):not([type='range']):not([type='color']), select, textarea),
+.glass-preview :is(.btn:not(.primary), .fchip) {
+  background: var(--glass);
+  border-color: var(--glass-edge);
+  box-shadow: inset 0 1px 0.5px var(--glass-rim), 0 2px 12px rgb(0 0 0 / 0.05);
+}
+:root[data-bezel='glass'] .card {
+  backdrop-filter: var(--glass-blur);
+  -webkit-backdrop-filter: var(--glass-blur);
+}
+:root[data-bezel='glass'] .btn.danger:not(.ghost) {
+  background: var(--glass);
+  border-color: var(--glass-edge);
+}
+:root[data-bezel='glass'] :is(.btn:not(.primary):not(.ghost), .fchip):hover:not(:disabled) {
+  background: var(--glass-strong);
+}
+/* tinted glass for the main action */
+:root[data-bezel='glass'] .btn.primary,
+.glass-preview .btn.primary {
+  background: linear-gradient(rgb(255 255 255 / 0.22), rgb(255 255 255 / 0) 60%), color-mix(in srgb, var(--accent) 88%, transparent);
+  border-color: color-mix(in srgb, var(--accent) 60%, rgb(255 255 255 / 0.4));
+  box-shadow: inset 0 1px 0.5px rgb(255 255 255 / 0.5), 0 4px 14px color-mix(in srgb, var(--accent) 30%, transparent);
+}
+:root[data-bezel='glass'] .fchip.sel {
+  background: color-mix(in srgb, var(--c) 22%, var(--glass));
+  border-color: color-mix(in srgb, var(--c) 45%, transparent);
+}
+/* floating chrome: frosted */
+:root[data-bezel='glass'] :is(.modal, .toast, .bulk-bar, .sync-fab, .menu-pop, .picker-menu) {
+  backdrop-filter: var(--glass-blur);
+  -webkit-backdrop-filter: var(--glass-blur);
+}
+:root[data-bezel='glass'] .modal {
+  background: var(--glass-strong);
+  border-color: var(--glass-edge);
+  box-shadow: inset 0 1px 0.5px var(--glass-rim), 0 -10px 40px rgb(0 0 0 / 0.18);
+}
+:root[data-bezel='glass'] .modal-backdrop {
+  background: rgb(0 0 0 / 0.22);
+}
+:root[data-bezel='glass'] :is(.modal-foot, .modal::before) {
+  border-color: var(--glass-edge);
+}
+/* the tab bar floats as a capsule over the page on phones */
+@media (max-width: 767px) {
+  :root[data-bezel='glass'] .nav {
+    left: 12px;
+    right: 12px;
+    bottom: calc(6px + env(safe-area-inset-bottom));
+    padding: 5px;
+    border: var(--bw) solid var(--glass-edge);
+    border-radius: 30px;
+    background: var(--glass);
+    backdrop-filter: var(--glass-blur);
+    -webkit-backdrop-filter: var(--glass-blur);
+    box-shadow: inset 0 1px 0.5px var(--glass-rim), 0 8px 30px rgb(0 0 0 / 0.14);
+  }
+  :root[data-bezel='glass'] .nav-item {
+    min-height: 50px;
+    border-radius: 25px;
+  }
+}
+@media (min-width: 768px) {
+  :root[data-bezel='glass'] .nav {
+    margin: 10px;
+    height: calc(100dvh - 20px);
+    top: 10px;
+    border: var(--bw) solid var(--glass-edge);
+    border-radius: var(--r-xl);
+    background: var(--glass);
+    backdrop-filter: var(--glass-blur);
+    -webkit-backdrop-filter: var(--glass-blur);
+    box-shadow: inset 0 1px 0.5px var(--glass-rim), 0 8px 30px rgb(0 0 0 / 0.1);
+  }
+}
+:root[data-bezel='glass'] .nav-item.active {
+  background: color-mix(in srgb, var(--accent) 16%, var(--glass-strong));
+  box-shadow: inset 0 1px 0.5px var(--glass-rim);
+}
+@media (prefers-reduced-transparency: reduce) {
+  :root[data-bezel='glass'] {
+    --glass: var(--surface);
+    --glass-strong: var(--surface);
+  }
+  :root[data-bezel='glass'] * {
+    backdrop-filter: none !important;
+    -webkit-backdrop-filter: none !important;
+  }
+}
+/* the build's CSS minifier keeps only the -webkit- form of backdrop-filter where a rule has both,
+   which Chrome ignores: the standard one goes here, on its own */
+@supports (backdrop-filter: blur(1px)) {
+  .nav {
+    backdrop-filter: saturate(1.4) blur(12px);
+  }
+  :root[data-bezel='glass'] :is(.card, .nav, .modal, .toast, .bulk-bar, .sync-fab, .picker-menu) {
+    backdrop-filter: var(--glass-blur);
+  }
+}
+@media (min-width: 768px) {
+  :root:not([data-bezel='glass']) .nav {
+    backdrop-filter: none;
+  }
+}
+@media (prefers-reduced-transparency: reduce) {
+  @supports (backdrop-filter: blur(1px)) {
+    :root[data-bezel='glass'] * {
+      backdrop-filter: none !important;
+    }
+  }
+}

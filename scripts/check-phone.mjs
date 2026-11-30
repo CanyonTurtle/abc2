@@ -235,7 +235,7 @@ async function main() {
       const p = await page(browser, devices['iPhone SE'])
       const wide = []
       for (const density of ['compact', 'comfortable'])
-        for (const bezel of ['sharp', 'bevel']) {
+        for (const bezel of ['sharp', 'bevel', 'glass']) {
           await p.evaluate(
             ([density, bezel]) => {
               const x = JSON.parse(localStorage.getItem('casebook-v1'))

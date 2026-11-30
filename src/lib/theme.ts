@@ -8,7 +8,7 @@
  */
 
 export type Mode = 'auto' | 'light' | 'dark'
-export type BezelId = 'rounded' | 'sharp' | 'bevel'
+export type BezelId = 'rounded' | 'sharp' | 'bevel' | 'glass'
 export type DensityId = 'compact' | 'comfortable'
 
 export interface Appearance {
@@ -112,6 +112,22 @@ export const BEZELS: Bezel[] = [
       '--btn-sheen': 'linear-gradient(rgb(255 255 255 / 0.16), rgb(0 0 0 / 0.06))',
       '--row-shadow': 'inset 0 1px 0 rgb(255 255 255 / 0.08), 0 1px 2px rgb(0 0 0 / 0.14)',
       '--shadow': 'inset 0 1px 0 rgb(255 255 255 / 0.08), 0 2px 6px rgb(0 0 0 / 0.14)',
+    },
+  },
+  {
+    // the rest (see-through surfaces, blur, the colour behind, the floating tab bar) is CSS under
+    // [data-bezel='glass'] in src/index.css, since it isn't only tokens
+    id: 'glass',
+    name: 'Liquid Glass',
+    hint: 'See-through, frosted surfaces with a bright rim, and a floating tab bar',
+    vars: {
+      '--r-xs': '6px',
+      '--r-sm': '14px',
+      '--r-md': '18px',
+      '--r-lg': '22px',
+      '--r-xl': '28px',
+      '--btn-shadow': 'inset 0 1px 0.5px rgb(255 255 255 / 0.55), inset 0 -1px 1px rgb(255 255 255 / 0.12), 0 2px 8px rgb(0 0 0 / 0.08)',
+      '--row-shadow': 'inset 0 1px 0.5px rgb(255 255 255 / 0.5), 0 2px 10px rgb(0 0 0 / 0.05)',
     },
   },
 ]

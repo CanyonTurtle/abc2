@@ -68,7 +68,7 @@ export function AppearanceSettings() {
                 type="button"
                 role="radio"
                 aria-checked={on}
-                className={'bezel-opt' + (on ? ' sel' : '')}
+                className={'bezel-opt' + (on ? ' sel' : '') + (b.id === 'glass' ? ' glass-preview' : '')}
                 // each option previews itself in its own style
                 style={bezelVars(b.id) as CSSProperties}
                 onClick={() => set({ bezel: b.id })}
