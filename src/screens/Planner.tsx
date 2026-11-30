@@ -45,7 +45,7 @@ import { DEFAULT_PLANNER_HOURS, linkedIds, lookOf, typeOf, useOccurrences, useSt
 import { eventStatus, kindOf, OUTCOME_LABEL, OUTCOME_MARK } from '../lib/outcomes'
 import { occurrences } from '../lib/routines'
 import { upcomingOccasions, yearsLabel } from '../lib/occasions'
-import type { CalEvent, Entity, Routine } from '../types'
+import type { CalEvent, Entity, EventKind, Routine } from '../types'
 
 const HOUR_PX = 52
 const SNAP_MIN = 15
@@ -133,6 +133,44 @@ interface Drag {
   end: number
 }
 
+/** A day's timeline items: events, tasks with a time slot, planning routines, and later repeats of repeating tasks. */
+function itemsOn(
+  midnight: number,
+  dayEndFull: number,
+  ctx: { events: CalEvent[]; entities: Entity[]; routines: Routine[]; eventKinds: EventKind[] },
+): Item[] {
+  const out: Item[] = []
+  for (const ev of ctx.events) {
+    // check-ins stay off the schedule (they're tallied on Today)
+    if (isCheckin(ev, ctx.eventKinds)) continue
+    const s = new Date(ev.start).getTime()
+    const e = new Date(ev.end).getTime()
+    if (s <= dayEndFull && e >= midnight) out.push({ key: 'e:' + ev.id, kind: 'event', id: ev.id, title: ev.title, start: s, end: e, event: ev })
+  }
+  for (const t of ctx.entities) {
+    if (t.typeId !== 'task') continue
+    const times = taskTimes(t)
+    if (!times) continue
+    const s = times.start.getTime()
+    const e = times.end.getTime()
+    if (s <= dayEndFull && e >= midnight) out.push({ key: 't:' + t.id, kind: 'task', id: t.id, title: t.title, start: s, end: e, task: t })
+  }
+  // planning routines, at their time
+  for (const r of ctx.routines)
+    for (const d of occurrences(r, new Date(midnight), new Date(dayEndFull))) {
+      const s = d.getTime()
+      out.push({ key: 'r:' + r.id + s, kind: 'event', id: r.id, title: r.name || 'Planning', start: s, end: s + (r.minutes ?? 30) * 60000, routine: r, period: format(d, 'yyyy-MM-dd') })
+    }
+  // later repeats of repeating tasks that have a time of day
+  for (const t of ctx.entities) {
+    if (t.typeId !== 'task' || !t.repeat || (!t.repeat.time && !t.fields.start)) continue
+    const dur = (t.repeat.duration ?? (Number(t.fields.duration) || 30)) * 60000
+    for (const d of taskPreviews(t, new Date(midnight), new Date(dayEndFull)))
+      out.push({ key: 'p:' + t.id + d.getTime(), kind: 'task', id: t.id, title: t.title, start: d.getTime(), end: d.getTime() + dur, task: t, preview: true })
+  }
+  return out
+}
+
 export function Planner() {
   const [params, setParams] = useSearchParams()
   const day = params.get('d') ? parseISO(params.get('d')!) : startOfDay(new Date())
@@ -166,44 +204,37 @@ export function Planner() {
   }, [linkedEvent]) // eslint-disable-line react-hooks/exhaustive-deps
   const scrollRef = useRef<HTMLDivElement>(null)
 
-  const midnight = startOfDay(day).getTime()
-  const dayEndFull = endOfDay(day).getTime()
-  const dayNoteList = notesOnDay(entities, day)
-
-  const items = useMemo(() => {
-    const out: Item[] = []
-    for (const ev of events) {
-      // check-ins stay off the schedule (they're tallied on Today)
-      if (isCheckin(ev, eventKinds)) continue
-      const s = new Date(ev.start).getTime()
-      const e = new Date(ev.end).getTime()
-      if (s <= dayEndFull && e >= midnight)
-        out.push({ key: 'e:' + ev.id, kind: 'event', id: ev.id, title: ev.title, start: s, end: e, event: ev })
+  // how many days side by side: 1 or 3 (pinch sideways, or the toggle; remembered on this device)
+  const [visible, setVisibleState] = useState<1 | 3>(() => {
+    try {
+      return localStorage.getItem('casebook-days') === '3' ? 3 : 1
+    } catch {
+      return 1
     }
-    for (const t of entities) {
-      if (t.typeId !== 'task') continue
-      const times = taskTimes(t)
-      if (!times) continue
-      const s = times.start.getTime()
-      const e = times.end.getTime()
-      if (s <= dayEndFull && e >= midnight)
-        out.push({ key: 't:' + t.id, kind: 'task', id: t.id, title: t.title, start: s, end: e, task: t })
+  })
+  const setVisible = (n: 1 | 3) => {
+    setVisibleState(n)
+    try {
+      localStorage.setItem('casebook-days', String(n))
+    } catch {
+      /* private mode: just this session */
     }
-    // planning routines, at their time
-    for (const r of routines)
-      for (const d of occurrences(r, new Date(midnight), new Date(dayEndFull))) {
-        const s = d.getTime()
-        out.push({ key: 'r:' + r.id + s, kind: 'event', id: r.id, title: r.name || 'Planning', start: s, end: s + (r.minutes ?? 30) * 60000, routine: r, period: format(d, 'yyyy-MM-dd') })
-      }
-    // later repeats of repeating tasks that have a time of day
-    for (const t of entities) {
-      if (t.typeId !== 'task' || !t.repeat || (!t.repeat.time && !t.fields.start)) continue
-      const dur = (t.repeat.duration ?? (Number(t.fields.duration) || 30)) * 60000
-      for (const d of taskPreviews(t, new Date(midnight), new Date(dayEndFull)))
-        out.push({ key: 'p:' + t.id + d.getTime(), kind: 'task', id: t.id, title: t.title, start: d.getTime(), end: d.getTime() + dur, task: t, preview: true })
-    }
-    return out
-  }, [events, entities, routines, midnight, dayEndFull, eventKinds])
+  }
+  // The days drawn: those on screen with as many again either side, so a swipe finds them ready.
+  const step = visible
+  const paneDays = useMemo(() => Array.from({ length: visible + 2 * step }, (_, i) => addDays(day, i - step)), [dayKey, visible]) // eslint-disable-line react-hooks/exhaustive-deps
+  const shownDays = paneDays.slice(step, step + visible)
+  const panes = useMemo(
+    () =>
+      paneDays.map((d) => {
+        const midnight = startOfDay(d).getTime()
+        const dayEndFull = endOfDay(d).getTime()
+        return { day: d, key: format(d, 'yyyy-MM-dd'), midnight, dayEndFull, items: itemsOn(midnight, dayEndFull, { events, entities, routines, eventKinds }), notes: notesOnDay(entities, d) }
+      }),
+    [paneDays, events, entities, routines, eventKinds],
+  )
+  // the first day on screen (for scrolling to a useful spot)
+  const items = panes[step].items
 
   // The hours shown: your planner day (Settings), stretched to fit anything scheduled outside it.
   // Based on the saved items (not a drag in progress), so the timeline doesn't jump mid-drag.
@@ -211,27 +242,32 @@ export function Planner() {
   const { firstH, lastH } = useMemo(() => {
     let firstH = hoursPref?.start ?? DEFAULT_PLANNER_HOURS.start
     let lastH = hoursPref?.end ?? DEFAULT_PLANNER_HOURS.end
-    for (const i of items) {
-      if (i.event?.allDay) continue
-      const s = Math.max(i.start, midnight)
-      const e = Math.min(i.end, dayEndFull + 1)
-      firstH = Math.min(firstH, Math.floor((s - midnight) / 3600000))
-      lastH = Math.max(lastH, Math.ceil((e - midnight) / 3600000))
-    }
-    // notes too, so a note written late (or early) still has its marker
-    for (const n of dayNoteList) {
-      const h = (noteAt(n).getTime() - midnight) / 3600000
-      firstH = Math.min(firstH, Math.floor(h))
-      lastH = Math.max(lastH, Math.floor(h) + 1)
+    // the same hours for every drawn day, so they line up (and a swipe doesn't jump)
+    for (const p of panes) {
+      for (const i of p.items) {
+        if (i.event?.allDay) continue
+        const s = Math.max(i.start, p.midnight)
+        const e = Math.min(i.end, p.dayEndFull + 1)
+        firstH = Math.min(firstH, Math.floor((s - p.midnight) / 3600000))
+        lastH = Math.max(lastH, Math.ceil((e - p.midnight) / 3600000))
+      }
+      // notes too, so a note written late (or early) still has its marker
+      for (const n of p.notes) {
+        const h = (noteAt(n).getTime() - p.midnight) / 3600000
+        firstH = Math.min(firstH, Math.floor(h))
+        lastH = Math.max(lastH, Math.floor(h) + 1)
+      }
     }
     return { firstH: Math.max(0, firstH), lastH: Math.min(24, Math.max(lastH, firstH + 1)) }
-  }, [items, hoursPref, midnight, dayEndFull, dayNoteList.map((n) => n.fields.at).join()]) // eslint-disable-line react-hooks/exhaustive-deps
-  const dayStart = midnight + firstH * 3600000
-  const dayEnd = midnight + lastH * 3600000 - 1
+  }, [panes, hoursPref])
+  const paneRange = (d: Date) => {
+    const m = startOfDay(d).getTime()
+    return { start: m + firstH * 3600000, end: m + lastH * 3600000 - 1 }
+  }
 
   /* ---------- drag & resize ---------- */
   const dragRef = useRef<Drag | null>(null)
-  const [preview, setPreview] = useState<{ key: string; start: number; end: number; mode: Drag['mode'] } | null>(null)
+  const [preview, setPreview] = useState<{ key: string; start: number; end: number; mode: Drag['mode']; item: Item } | null>(null)
   const suppressClickUntil = useRef(0)
   // a drag is under way (for the strip's drop targets), and the day it would land on
   const [dragActive, setDragActive] = useState(false)
@@ -280,47 +316,38 @@ export function Planner() {
     cancel: () => handlers.current.cancel(),
   }).current
 
-  const allDay = items.filter((i) => i.event?.allDay)
-  // birthdays show up automatically, unless there's already an all-day birthday event for that person
-  // birthdays and important dates show up on their day, unless there's already an all-day event for it
-  const birthdays = useMemo(
-    () =>
-      upcomingOccasions(entities, types, day, 0).filter(
-        (o) => !allDay.some((i) => i.event?.entityIds.includes(o.entity.id) && i.title.toLowerCase().includes(o.text.toLowerCase())),
-      ),
-    [entities, types, day, allDay],
-  )
-  const timed = useMemo(
-    () =>
-      layout(
-        items
-          .filter((i) => !i.event?.allDay)
-          .map((i) => (preview && preview.key === i.key ? { ...i, start: preview.start, end: preview.end } : i)),
-        dayStart,
-        dayEnd,
-      ),
-    [items, preview, dayStart, dayEnd],
-  )
-
-  const computeTimes = (d: Drag, clientY: number) => {
+  const paneVpRef = useRef<HTMLDivElement>(null)
+  /** The day on screen under x (with several days side by side). */
+  const dayAtX = (x: number): Date => {
+    const vp = paneVpRef.current?.getBoundingClientRect()
+    if (!vp || visible === 1) return shownDays[0]
+    const i = Math.floor((x - vp.left) / (vp.width / visible))
+    return shownDays[Math.max(0, Math.min(visible - 1, i))]
+  }
+  const computeTimes = (d: Drag, clientX: number, clientY: number) => {
     const scroll = scrollRef.current?.scrollTop ?? 0
     const dy = clientY - d.y0 + (scroll - d.scroll0)
     const deltaMin = Math.round(((dy / HOUR_PX) * 60) / SNAP_MIN) * SNAP_MIN
     const delta = deltaMin * 60000
+    const itemDay = startOfDay(new Date(d.item.start))
     if (d.mode === 'move') {
+      // the day under the finger (another column, or another day the carousel turned to)
+      const target = dayAtX(clientX)
+      const r = paneRange(target)
       const dur = d.item.end - d.item.start
-      let start = d.item.start + delta
-      start = Math.max(dayStart, Math.min(start, dayEnd + 1 - dur))
+      let start = addDays(new Date(d.item.start + delta), differenceInCalendarDays(target, itemDay)).getTime()
+      start = Math.max(r.start, Math.min(start, r.end + 1 - dur))
       return { start, end: start + dur }
     }
-    const end = Math.max(d.item.start + MIN_DUR * 60000, Math.min(d.item.end + delta, dayEnd + 1))
+    const r = paneRange(itemDay)
+    const end = Math.max(d.item.start + MIN_DUR * 60000, Math.min(d.item.end + delta, r.end + 1))
     return { start: d.item.start, end }
   }
 
   const activate = (d: Drag) => {
     d.active = true
     setDragActive(true)
-    if (d.mode !== 'day') setPreview({ key: d.item.key, start: d.item.start, end: d.item.end, mode: d.mode })
+    if (d.mode !== 'day') setPreview({ key: d.item.key, start: d.item.start, end: d.item.end, mode: d.mode, item: d.item })
     if (d.pointerType !== 'mouse') navigator.vibrate?.(12)
   }
 
@@ -360,6 +387,7 @@ export function Planner() {
               ...d.item.task.fields,
               start: new Date(d.start).toISOString(),
               duration: Math.round((d.end - d.start) / 60000),
+              due: format(new Date(d.start), 'yyyy-MM-dd'),
             },
           })
         }
@@ -394,7 +422,7 @@ export function Planner() {
       if (d.mode === 'move' && (d.start !== d.item.start || d.end !== d.item.end)) {
         d.start = d.item.start
         d.end = d.item.end
-        setPreview({ key: d.item.key, start: d.start, end: d.end, mode: d.mode })
+        setPreview({ key: d.item.key, start: d.start, end: d.end, mode: d.mode, item: d.item })
       }
       return
     }
@@ -405,11 +433,11 @@ export function Planner() {
       if (e.clientY < r.top + 40) sc.scrollTop -= 12
       else if (e.clientY > r.bottom - 40) sc.scrollTop += 12
     }
-    const t = computeTimes(d, e.clientY)
+    const t = computeTimes(d, e.clientX, e.clientY)
     if (t.start !== d.start || t.end !== d.end) {
       d.start = t.start
       d.end = t.end
-      setPreview({ key: d.item.key, start: t.start, end: t.end, mode: d.mode })
+      setPreview({ key: d.item.key, start: t.start, end: t.end, mode: d.mode, item: d.item })
     }
   }
   handlers.current.up = () => endDrag(true)
@@ -427,7 +455,7 @@ export function Planner() {
       // the series keeps its own time of day unless the change is for the following ones too
       const keep = rule.time ? rule : { ...rule, time: format(d.item.start, 'HH:mm'), duration: Math.round((d.item.end - d.item.start) / 60000) }
       updateEntity(t.id, {
-        fields: { ...t.fields, start: new Date(d.start).toISOString(), duration: minutes },
+        fields: { ...t.fields, start: new Date(d.start).toISOString(), duration: minutes, due: format(new Date(d.start), 'yyyy-MM-dd') },
         repeat: scope === 'this' ? keep : { ...rule, time: format(d.start, 'HH:mm'), duration: minutes },
       })
     }
@@ -504,6 +532,43 @@ export function Planner() {
     }
   }
 
+  // Pinch sideways on the timeline: fingers together shows three days, apart shows one.
+  const setVisibleRef = useRef(setVisible)
+  setVisibleRef.current = setVisible
+  useEffect(() => {
+    const el = bodyRef.current
+    if (!el) return
+    let pinch: { w0: number; done: boolean } | null = null
+    const width = (e: globalThis.TouchEvent) => Math.abs(e.touches[0].clientX - e.touches[1].clientX)
+    const start = (e: globalThis.TouchEvent) => {
+      if (e.touches.length === 2) pinch = { w0: Math.max(20, width(e)), done: false }
+    }
+    const move = (e: globalThis.TouchEvent) => {
+      if (!pinch || e.touches.length !== 2) return
+      e.preventDefault()
+      const ratio = width(e) / pinch.w0
+      if (pinch.done) return
+      if (ratio < 0.7) setVisibleRef.current(3)
+      else if (ratio > 1.4) setVisibleRef.current(1)
+      else return
+      pinch.done = true
+      navigator.vibrate?.(8)
+    }
+    const end = (e: globalThis.TouchEvent) => {
+      if (e.touches.length < 2) pinch = null
+    }
+    el.addEventListener('touchstart', start, { passive: true })
+    el.addEventListener('touchmove', move, { passive: false })
+    el.addEventListener('touchend', end)
+    el.addEventListener('touchcancel', end)
+    return () => {
+      el.removeEventListener('touchstart', start)
+      el.removeEventListener('touchmove', move)
+      el.removeEventListener('touchend', end)
+      el.removeEventListener('touchcancel', end)
+    }
+  }, [])
+
   // While dragging on touch, stop the browser from scrolling the page/timeline.
   useEffect(() => {
     const el = bodyRef.current
@@ -517,12 +582,14 @@ export function Planner() {
   useEffect(() => () => endDrag(false), []) // eslint-disable-line react-hooks/exhaustive-deps
 
   /* ---------- misc ---------- */
-  // open the timeline at a useful spot: an hour before now (today), else just before the first item
+  // open the timeline at a useful spot: an hour before now (today on screen), else just before the first item
   useEffect(() => {
-    const firstItem = items.filter((i) => !i.event?.allDay).sort((a, b) => a.start - b.start)[0]
-    const at = isToday(day) ? Date.now() - 3600000 : firstItem ? firstItem.start - 1800000 : dayStart
-    scrollRef.current?.scrollTo({ top: Math.max(0, ((at - dayStart) / 3600000) * HOUR_PX) })
-  }, [dayKey]) // eslint-disable-line react-hooks/exhaustive-deps
+    const first = panes[step]
+    const firstItem = items.filter((it) => !it.event?.allDay).sort((a, b) => a.start - b.start)[0]
+    const nowH = (Date.now() - startOfDay(new Date()).getTime()) / 3600000
+    const h = shownDays.some((d) => isToday(d)) ? nowH - 1 : firstItem ? (firstItem.start - first.midnight) / 3600000 - 0.5 : firstH
+    scrollRef.current?.scrollTo({ top: Math.max(0, (h - firstH) * HOUR_PX) })
+  }, [dayKey, visible]) // eslint-disable-line react-hooks/exhaustive-deps
 
   const [now, setNow] = useState(new Date())
   useEffect(() => {
@@ -530,16 +597,16 @@ export function Planner() {
     return () => clearInterval(t)
   }, [])
 
-  const onGridClick = (e: MouseEvent<HTMLDivElement>) => {
+  const onGridClick = (e: MouseEvent<HTMLDivElement>, paneStart: number, paneKey: string) => {
     if (Date.now() < suppressClickUntil.current) return
-    if ((e.target as HTMLElement).closest('.event')) return
+    if ((e.target as HTMLElement).closest('.event, .note-mark')) return
     const rect = e.currentTarget.getBoundingClientRect()
     const y = e.clientY - rect.top
     const halfHours = Math.floor(y / (HOUR_PX / 2))
-    const start = new Date(dayStart + halfHours * 30 * 60000)
-    setSlotMenu({ start, x: e.clientX, y: e.clientY, top: halfHours * (HOUR_PX / 2) })
+    const start = new Date(paneStart + halfHours * 30 * 60000)
+    setSlotMenu({ start, x: e.clientX, y: e.clientY, top: halfHours * (HOUR_PX / 2), pane: paneKey })
   }
-  const [slotMenu, setSlotMenu] = useState<{ start: Date; x: number; y: number; top: number } | null>(null)
+  const [slotMenu, setSlotMenu] = useState<{ start: Date; x: number; y: number; top: number; pane: string } | null>(null)
 
   const openItem = (item: Item) => {
     if (Date.now() < suppressClickUntil.current) return
@@ -566,13 +633,26 @@ export function Planner() {
       /* private mode: just this session */
     }
   }
-  // tasks without a time live in the all-day row: due this day (and, today, any still open from before)
-  const dayTasks = tasksForDay(entities, day)
-  const overdueTasks = dayTasks.filter((t) => !t.fields.done && String(t.fields.due) < dayKey)
-  const rolledUp = overdueTasks.length >= 3
-  const dayPreviews = entities.filter(
-    (t) => t.typeId === 'task' && t.repeat && !t.repeat.time && !t.fields.start && !t.fields.done && taskPreviews(t, startOfDay(day), endOfDay(day)).length > 0,
-  )
+  /** One drawn day: its all-day row (events, birthdays, tasks, repeats ahead) and its timed items, laid out. */
+  const views = panes.map((p) => {
+    const allDay = p.items.filter((i) => i.event?.allDay)
+    // birthdays and important dates show up on their day, unless there's already an all-day event for it
+    const birthdays = upcomingOccasions(entities, types, p.day, 0).filter(
+      (o) => !allDay.some((i) => i.event?.entityIds.includes(o.entity.id) && i.title.toLowerCase().includes(o.text.toLowerCase())),
+    )
+    // tasks without a time live in the all-day row: due this day (and, today, any still open from before)
+    const tasks = tasksForDay(entities, p.day)
+    const overdue = tasks.filter((t) => !t.fields.done && String(t.fields.due) < p.key)
+    const previews = entities.filter(
+      (t) => t.typeId === 'task' && t.repeat && !t.repeat.time && !t.fields.start && !t.fields.done && taskPreviews(t, startOfDay(p.day), endOfDay(p.day)).length > 0,
+    )
+    const r = paneRange(p.day)
+    // the item being dragged is drawn where it would land (maybe another day's column)
+    const timedItems = p.items.filter((i) => !i.event?.allDay && i.key !== preview?.key)
+    if (preview && preview.mode !== 'day' && preview.start >= p.midnight && preview.start <= p.dayEndFull) timedItems.push({ ...preview.item, start: preview.start, end: preview.end })
+    return { ...p, allDay, birthdays, tasks, overdue, rolledUp: overdue.length >= 3, previews, dayStart: r.start, dayEnd: r.end, timed: layout(timedItems, r.start, r.end) }
+  })
+  type View = (typeof views)[number]
   const taskColor = (t: Entity) => {
     const lead = linkedIds(links, t.id).map(entityById).find((x) => x && x.typeId !== 'task' && !isNote(x))
     return t.color || (lead ? lookOf(types, lead).color : typeOf(types, 'task').color)
@@ -594,38 +674,35 @@ export function Planner() {
     if (Math.abs(dx) > 70 && Math.abs(dx) > Math.abs(dy) * 2) setDay(addDays(day, dx < 0 ? 1 : -1))
   }
 
-  return (
-    <div className="screen planner">
-      <div className="planner-bar">
-        <label className={'date-jump btn' + (isToday(day) ? ' is-today' : '')} title="Pick a day">
-          <CalendarIcon />
-          <span>{isToday(day) ? 'Today' : format(day, day.getFullYear() === new Date().getFullYear() ? 'EEE, MMM d' : 'EEE, MMM d, yyyy')}</span>
-          <input type="date" aria-label="Pick a day" value={dayKey} onChange={(e) => e.target.value && setDay(parseISO(e.target.value))} />
-        </label>
-        <StripToggle mode={strip} onChange={setStrip} />
-      </div>
-
-      {strip === 'month' ? (
-        <MonthGrid day={day} onPick={setDay} dragging={dragActive} dropDay={dropHint?.day} anchor={stripAnchor} />
-      ) : (
-        <WeekStrip day={day} onPick={setDay} dragging={dragActive} dropDay={dropHint?.day} anchor={stripAnchor} />
+  const [swipeX] = useState(0)
+  // the drawn days side by side: the track is shifted so the days on screen show (plus a swipe in progress)
+  const paneStyle = { flex: `0 0 ${100 / visible}%` }
+  const trackStyle = { transform: `translateX(calc(${(-100 * step) / visible}% + ${swipeX}px))` }
+  const shownKeys = new Set(shownDays.map((d) => format(d, 'yyyy-MM-dd')))
+  const onScreen = (key: string) => shownKeys.has(key)
+  // days drawn ahead for a swipe aren't there yet for screen readers or the keyboard
+  const offScreenProps = (key: string) => (onScreen(key) ? {} : { 'aria-hidden': true, inert: true })
+  const renderTop = (pv: View) => (
+    <>
+      {visible > 1 && (
+        <button
+          className="pane-head"
+          onClick={() => {
+            setDay(pv.day)
+            setVisible(1)
+          }}
+          aria-label={`Show ${format(pv.day, 'EEEE MMMM d')} on its own`}
+        >
+          {format(pv.day, 'EEE d')}
+        </button>
       )}
-      {dropHint && (
-        <div className="drop-hint" style={{ left: dropHint.x, top: dropHint.y }} aria-hidden>
-          Move {dropHint.n ? `${dropHint.n} tasks ` : ''}to {format(parseISO(dropHint.day), 'EEE, MMM d')}
-        </div>
-      )}
-
-      <div className="planner-body" ref={bodyRef} onTouchStart={onTouchStart} onTouchEnd={onTouchEnd}>
-        <section className="timeline-card card">
-          <div className="all-day">
-            {birthdays.map((o) => (
+            {pv.birthdays.map((o) => (
               <Link key={'oc:' + o.key} className="all-day-ev birthday" to={`/entities/${o.entity.id}`} style={{ '--c': lookOf(types, o.entity).color } as CSSProperties}>
                 {o.icon} {o.birthday ? o.entity.title : `${o.text} · ${o.entity.title}`}
                 {yearsLabel(o) ? <span className="muted"> · {yearsLabel(o)}</span> : null}
               </Link>
             ))}
-            {allDay.map((it) => (
+            {pv.allDay.map((it) => (
               <button
                 key={it.key}
                 className="all-day-ev"
@@ -637,29 +714,29 @@ export function Planner() {
                 {allDayPeople(it).length >= 2 && <PeopleStack people={allDayPeople(it)} />}
               </button>
             ))}
-            {rolledUp && (
+            {pv.rolledUp && (
               <button
                 className={'all-day-task overdue rollup' + (overdueOpen ? ' open' : '')}
                 aria-expanded={overdueOpen}
-                aria-label={`${overdueTasks.length} overdue tasks: ${overdueOpen ? 'hide' : 'show'} them`}
+                aria-label={`${pv.overdue.length} overdue tasks: ${overdueOpen ? 'hide' : 'show'} them`}
                 onClick={() => Date.now() >= suppressClickUntil.current && setOverdueOpen((o) => !o)}
                 onPointerDown={(e) =>
-                  beginPointer(e, { key: 'overdue', kind: 'task', id: 'overdue', title: `${overdueTasks.length} overdue`, start: midnight, end: midnight, group: overdueTasks }, 'day')
+                  beginPointer(e, { key: 'overdue', kind: 'task', id: 'overdue', title: `${pv.overdue.length} overdue`, start: pv.midnight, end: pv.midnight, group: pv.overdue }, 'day')
                 }
                 onContextMenu={(e) => e.preventDefault()}
               >
-                ⚠ {overdueTasks.length} overdue <span aria-hidden>{overdueOpen ? '▾' : '▸'}</span>
+                ⚠ {pv.overdue.length} overdue <span aria-hidden>{overdueOpen ? '▾' : '▸'}</span>
               </button>
             )}
-            {dayTasks.map((t) => {
-              const overdue = !t.fields.done && String(t.fields.due) < dayKey
-              if (overdue && rolledUp && !overdueOpen) return null
+            {pv.tasks.map((t) => {
+              const overdue = !t.fields.done && String(t.fields.due) < pv.key
+              if (overdue && pv.rolledUp && !overdueOpen) return null
               return (
                 <span
                   key={t.id}
                   className={'all-day-task' + (t.fields.done ? ' done' : '') + (overdue ? ' overdue' : '')}
                   style={{ '--c': taskColor(t) } as CSSProperties}
-                  onPointerDown={(e) => beginPointer(e, { key: 'u:' + t.id, kind: 'task', id: t.id, title: t.title, start: midnight, end: midnight, task: t }, 'day')}
+                  onPointerDown={(e) => beginPointer(e, { key: 'u:' + t.id, kind: 'task', id: t.id, title: t.title, start: pv.midnight, end: pv.midnight, task: t }, 'day')}
                   onContextMenu={(e) => e.preventDefault()}
                 >
                   <input
@@ -669,7 +746,7 @@ export function Planner() {
                     onChange={() => toggleTask(t.id)}
                     aria-label={`Mark ${t.title} ${t.fields.done ? 'not done' : 'done'}`}
                   />
-                  <button onClick={() => Date.now() >= suppressClickUntil.current && setEditing(taskTarget(t, day))}>
+                  <button onClick={() => Date.now() >= suppressClickUntil.current && setEditing(taskTarget(t, pv.day))}>
                     {t.icon && <span aria-hidden>{t.icon} </span>}
                     {t.title}
                     {overdue && <span className="all-day-due"> · {format(parseISO(String(t.fields.due)), 'MMM d')}</span>}
@@ -677,45 +754,38 @@ export function Planner() {
                 </span>
               )
             })}
-            {dayPreviews.map((t) => (
+            {pv.previews.map((t) => (
               <button
                 key={'p' + t.id}
                 className="all-day-task preview"
-                onClick={() => setEditing(taskTarget(t, day))}
+                onClick={() => setEditing(taskTarget(t, pv.day))}
                 title="A later repeat: opens the current task; this one is created when it's ticked off"
               >
                 <span aria-hidden>↻</span> {t.title}
               </button>
             ))}
-            <button className="all-day-add" onClick={() => setEditing({ ...draftTarget(startOfDay(day), 30, [], 'task'), anyTime: true })}>
+            <button className="all-day-add" onClick={() => setEditing({ ...draftTarget(startOfDay(pv.day), 30, [], 'task'), anyTime: true })}>
               ＋ Task
             </button>
-          </div>
-          <div className={'timeline-scroll' + (preview ? ' dragging' : '')} ref={scrollRef}>
-            <div className="timeline" style={{ height: HOUR_PX * (lastH - firstH) }}>
-              <div className="hours">
-                {Array.from({ length: lastH - firstH }, (_, i) => (
-                  <div key={i} className="hour-label" style={{ top: i * HOUR_PX }}>
-                    {i === 0 ? '' : format(new Date(2000, 0, 1, firstH + i), 'h a')}
-                  </div>
-                ))}
-              </div>
-              <div className="grid" onClick={onGridClick}>
-                {slotMenu && <div className="slot-ghost" style={{ top: slotMenu.top, height: HOUR_PX }} aria-hidden />}
+    </>
+  )
+  const renderGrid = (pv: View) => (
+    <>
+                {slotMenu?.pane === pv.key && <div className="slot-ghost" style={{ top: slotMenu.top, height: HOUR_PX }} aria-hidden />}
                 {Array.from({ length: lastH - firstH }, (_, i) => (
                   <div key={i} className="hour-line" style={{ top: i * HOUR_PX }} />
                 ))}
-                {isToday(day) && now.getTime() >= dayStart && now.getTime() <= dayEnd && (
-                  <div className="now-line" style={{ top: ((now.getTime() - dayStart) / 3600000) * HOUR_PX }} />
+                {isToday(pv.day) && now.getTime() >= pv.dayStart && now.getTime() <= pv.dayEnd && (
+                  <div className="now-line" style={{ top: ((now.getTime() - pv.dayStart) / 3600000) * HOUR_PX }} />
                 )}
-                {dayNoteList.map((n) => {
+                {pv.notes.map((n) => {
                   const t = noteAt(n).getTime()
-                  if (t < dayStart || t > dayEnd) return null
+                  if (t < pv.dayStart || t > pv.dayEnd) return null
                   return (
                     <button
                       key={n.id}
                       className="note-mark"
-                      style={{ top: ((t - dayStart) / 3600000) * HOUR_PX }}
+                      style={{ top: ((t - pv.dayStart) / 3600000) * HOUR_PX }}
                       title={`${format(t, 'h:mm a')} · ${noteLine(n)}`}
                       aria-label={`Note at ${format(t, 'h:mm a')}: ${noteLine(n)}`}
                       onClick={(e) => {
@@ -727,7 +797,7 @@ export function Planner() {
                     </button>
                   )
                 })}
-                {timed.map(({ item, top, height, col, cols }) => {
+                {pv.timed.map(({ item, top, height, col, cols }) => {
                   const isTask = item.kind === 'task'
                   const linkIds = item.event ? item.event.entityIds : linkedIds(links, item.id)
                   const linked = linkIds
@@ -830,6 +900,83 @@ export function Planner() {
                     </div>
                   )
                 })}
+    </>
+  )
+
+  return (
+    <div className="screen planner">
+      <div className="planner-bar">
+        <label className={'date-jump btn' + (isToday(day) ? ' is-today' : '')} title="Pick a day">
+          <CalendarIcon />
+          <span>{isToday(day) ? 'Today' : format(day, day.getFullYear() === new Date().getFullYear() ? 'EEE, MMM d' : 'EEE, MMM d, yyyy')}</span>
+          <input type="date" aria-label="Pick a day" value={dayKey} onChange={(e) => e.target.value && setDay(parseISO(e.target.value))} />
+        </label>
+        <StripToggle mode={strip} onChange={setStrip} />
+        <div className="seg days-toggle" role="radiogroup" aria-label="Days shown">
+          <button role="radio" aria-checked={visible === 1} className={visible === 1 ? 'sel' : ''} onClick={() => setVisible(1)}>
+            Day
+          </button>
+          <button role="radio" aria-checked={visible === 3} className={visible === 3 ? 'sel' : ''} onClick={() => setVisible(3)}>
+            3 days
+          </button>
+        </div>
+      </div>
+
+      {strip === 'month' ? (
+        <MonthGrid day={day} onPick={setDay} dragging={dragActive} dropDay={dropHint?.day} anchor={stripAnchor} range={[...shownKeys]} />
+      ) : (
+        <WeekStrip day={day} onPick={setDay} dragging={dragActive} dropDay={dropHint?.day} anchor={stripAnchor} range={[...shownKeys]} />
+      )}
+      {dropHint && (
+        <div className="drop-hint" style={{ left: dropHint.x, top: dropHint.y }} aria-hidden>
+          Move {dropHint.n ? `${dropHint.n} tasks ` : ''}to {format(parseISO(dropHint.day), 'EEE, MMM d')}
+        </div>
+      )}
+
+      <div className="planner-body" ref={bodyRef} onTouchStart={onTouchStart} onTouchEnd={onTouchEnd}>
+        <section className={'timeline-card card days-' + visible}>
+          {/* each day's all-day row (and, with several days, its name); the hours column's width on the left */}
+          <div className="pane-row">
+            <div className="hours-gap" />
+            <div className="pane-vp">
+              <div className="pane-track" style={trackStyle}>
+                {views.map((pv) => (
+                  <div
+                    key={pv.key}
+                    className={'all-day pane-top' + (isToday(pv.day) ? ' is-today' : '') + (onScreen(pv.key) ? ' on-screen' : ' off-screen')}
+                    style={paneStyle}
+                    {...offScreenProps(pv.key)}
+                  >
+                    {renderTop(pv)}
+                  </div>
+                ))}
+              </div>
+            </div>
+          </div>
+          <div className={'timeline-scroll' + (preview ? ' dragging' : '')} ref={scrollRef}>
+            <div className="timeline" style={{ height: HOUR_PX * (lastH - firstH) }}>
+              <div className="hours">
+                {Array.from({ length: lastH - firstH }, (_, i) => (
+                  <div key={i} className="hour-label" style={{ top: i * HOUR_PX }}>
+                    {i === 0 ? '' : format(new Date(2000, 0, 1, firstH + i), 'h a')}
+                  </div>
+                ))}
+              </div>
+              <div className="pane-vp" ref={paneVpRef}>
+                <div className="pane-track" style={trackStyle}>
+                  {views.map((pv) => (
+                    <div
+                      key={pv.key}
+                      className={'grid' + (onScreen(pv.key) ? ' on-screen' : ' off-screen')}
+                      data-pane-day={pv.key}
+                      style={paneStyle}
+                      onClick={(e) => onGridClick(e, pv.dayStart, pv.key)}
+                      {...offScreenProps(pv.key)}
+                    >
+                      {renderGrid(pv)}
+                    </div>
+                  ))}
+                </div>
               </div>
             </div>
           </div>

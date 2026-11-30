@@ -110,6 +110,8 @@ interface DropProps {
   dropDay?: string | null
   /** during a drag, the week or month shown (turned by holding the item over the ‹ › edges) */
   anchor?: Date | null
+  /** the days on screen in the Planner (several, in its 3-day view) */
+  range?: string[]
 }
 
 /** While dragging: hold the item over an edge to turn to the previous or next week (or month). */
@@ -127,7 +129,7 @@ function FlipEdges({ show }: { show?: boolean }) {
   )
 }
 
-export function WeekStrip({ day, onPick, dragging, dropDay, anchor }: { day: Date; onPick: (d: Date) => void } & DropProps) {
+export function WeekStrip({ day, onPick, dragging, dropDay, anchor, range }: { day: Date; onPick: (d: Date) => void } & DropProps) {
   const start = startOfWeek(anchor ?? day, WEEK_OPTS)
   const days = useMemo(() => Array.from({ length: 7 }, (_, i) => addDays(start, i)), [start.getTime()]) // eslint-disable-line react-hooks/exhaustive-deps
   const minis = useMinis(days)
@@ -139,7 +141,7 @@ export function WeekStrip({ day, onPick, dragging, dropDay, anchor }: { day: Dat
         return (
           <button
             key={key(d)}
-            className={'wk-day' + (isSameDay(d, day) ? ' sel' : '') + (isToday(d) ? ' today' : '') + (dropDay === key(d) ? ' drop' : '')}
+            className={'wk-day' + (isSameDay(d, day) ? ' sel' : range?.includes(key(d)) ? ' in-range' : '') + (isToday(d) ? ' today' : '') + (dropDay === key(d) ? ' drop' : '')}
             data-day={key(d)}
             onClick={() => onPick(d)}
             aria-label={format(d, 'EEEE MMMM d') + busyLabel(m)}
@@ -155,7 +157,7 @@ export function WeekStrip({ day, onPick, dragging, dropDay, anchor }: { day: Dat
 }
 
 /** The whole month (Monday-first weeks); swipe sideways to change month. */
-export function MonthGrid({ day: selected, onPick, dragging, dropDay, anchor }: { day: Date; onPick: (d: Date) => void } & DropProps) {
+export function MonthGrid({ day: selected, onPick, dragging, dropDay, anchor, range }: { day: Date; onPick: (d: Date) => void } & DropProps) {
   // the month shown: the selected day's, or the one turned to during a drag
   const day = anchor ?? selected
   const first = startOfWeek(startOfMonth(day), WEEK_OPTS)
@@ -197,7 +199,7 @@ export function MonthGrid({ day: selected, onPick, dragging, dropDay, anchor }: 
         return (
           <button
             key={key(d)}
-            className={'mo-day' + (isSameDay(d, selected) ? ' sel' : '') + (isToday(d) ? ' today' : '') + (isSameMonth(d, day) ? '' : ' other') + (dropDay === key(d) ? ' drop' : '')}
+            className={'mo-day' + (isSameDay(d, selected) ? ' sel' : range?.includes(key(d)) ? ' in-range' : '') + (isToday(d) ? ' today' : '') + (isSameMonth(d, day) ? '' : ' other') + (dropDay === key(d) ? ' drop' : '')}
             data-day={key(d)}
             onClick={() => onPick(d)}
             aria-label={format(d, 'EEEE MMMM d') + busyLabel(m)}

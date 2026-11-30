@@ -4758,3 +4758,97 @@ body:has(.bulk-bar) .sync-fab {
 .debrief-toast {
   z-index: 96;
 }
+/* ---------- the timeline as day panes: 1 or 3 days side by side, neighbours drawn either side ---------- */
+.pane-row {
+  display: flex;
+  border-bottom: var(--bw) solid var(--border);
+}
+.hours-gap {
+  width: 50px;
+  flex-shrink: 0;
+}
+.pane-vp {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  position: relative;
+}
+.pane-track {
+  display: flex;
+  width: 100%;
+  will-change: transform;
+}
+.timeline .pane-vp,
+.timeline .pane-track {
+  height: 100%;
+}
+.all-day.pane-top {
+  padding: calc(8px * var(--d)) calc(8px * var(--d)) calc(8px * var(--d)) calc(6px * var(--d));
+  border-bottom: none;
+  border-left: var(--bw) solid var(--border);
+  min-width: 0;
+  align-content: flex-start;
+}
+.timeline .grid {
+  min-width: 0;
+}
+.pane-head {
+  flex-basis: 100%;
+  border: none;
+  background: none;
+  padding: 0;
+  text-align: left;
+  font: inherit;
+  font-size: 0.78rem;
+  font-weight: 700;
+  color: var(--muted);
+  cursor: pointer;
+}
+.pane-top.is-today .pane-head {
+  color: var(--accent);
+}
+/* three days: narrow columns, so everything a size smaller and the people badges stay out */
+.days-3 .all-day.pane-top {
+  gap: 4px;
+  padding-left: 4px;
+  padding-right: 4px;
+}
+.days-3 .all-day-task,
+.days-3 .all-day-ev,
+.days-3 .all-day-add {
+  font-size: 0.72rem;
+  padding: 2px 6px;
+  max-width: 100%;
+}
+.days-3 .all-day-task .task-check {
+  width: 13px;
+  height: 13px;
+}
+.days-3 .event {
+  font-size: 0.7rem;
+  padding: 2px 4px;
+}
+.days-3 .ev-people,
+.days-3 .ev-links {
+  display: none;
+}
+.days-3 .event.has-people .ev-body {
+  padding-right: 0;
+}
+.days-3 .ev-time {
+  font-size: 0.62rem;
+}
+/* the Planner's 3-day view: the other two days on screen, marked in the strip */
+.wk-day.in-range,
+.mo-day.in-range {
+  border-color: color-mix(in srgb, var(--accent) 50%, var(--border));
+}
+.days-toggle {
+  margin: 0 0 0 auto;
+  flex-shrink: 0;
+}
+.days-toggle button {
+  padding: calc(5px * var(--d)) calc(10px * var(--d));
+  font-size: 0.82rem;
+  white-space: nowrap;
+}
