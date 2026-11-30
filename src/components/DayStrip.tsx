@@ -131,27 +131,76 @@ function FlipEdges({ show }: { show?: boolean }) {
 
 export function WeekStrip({ day, onPick, dragging, dropDay, anchor, range }: { day: Date; onPick: (d: Date) => void } & DropProps) {
   const start = startOfWeek(anchor ?? day, WEEK_OPTS)
-  const days = useMemo(() => Array.from({ length: 7 }, (_, i) => addDays(start, i)), [start.getTime()]) // eslint-disable-line react-hooks/exhaustive-deps
+  // the week on screen with the one before and after drawn either side, so a swipe finds them ready
+  const days = useMemo(() => Array.from({ length: 21 }, (_, i) => addDays(start, i - 7)), [start.getTime()]) // eslint-disable-line react-hooks/exhaustive-deps
   const minis = useMinis(days)
+  const [dx, setDx] = useState(0)
+  const [gliding, setGliding] = useState(false)
+  const sw = useRef<{ x0: number; y0: number; t0: number; axis: 'x' | 'y' | null } | null>(null)
+  const ref = useRef<HTMLDivElement>(null)
+  const settle = (dir: -1 | 0 | 1) => {
+    const w = ref.current?.getBoundingClientRect().width ?? 0
+    setGliding(true)
+    setDx(dir ? -dir * w : 0)
+    window.setTimeout(() => {
+      setGliding(false)
+      setDx(0)
+      // the same weekday, a week on or back
+      if (dir) onPick(addDays(day, dir * 7))
+    }, 230)
+  }
+  const weeks = [0, 1, 2].map((w) => days.slice(w * 7, w * 7 + 7))
   return (
-    <div className={'week-strip' + (dragging ? ' dragging' : '')}>
+    <div
+      ref={ref}
+      className={'week-strip' + (dragging ? ' dragging' : '')}
+      onTouchStart={(e: TouchEvent) => {
+        if (dragging || e.touches.length !== 1) return
+        sw.current = { x0: e.touches[0].clientX, y0: e.touches[0].clientY, t0: Date.now(), axis: null }
+      }}
+      onTouchMove={(e: TouchEvent) => {
+        const s = sw.current
+        if (!s || dragging) return
+        const x = e.touches[0].clientX - s.x0
+        const y = e.touches[0].clientY - s.y0
+        if (!s.axis) {
+          if (Math.hypot(x, y) < 8) return
+          s.axis = Math.abs(x) > Math.abs(y) ? 'x' : 'y'
+        }
+        if (s.axis === 'x') setDx(x)
+      }}
+      onTouchEnd={() => {
+        const s = sw.current
+        sw.current = null
+        if (!s || s.axis !== 'x') return
+        const w = ref.current?.getBoundingClientRect().width ?? 300
+        const speed = Math.abs(dx) / Math.max(1, Date.now() - s.t0)
+        settle(Math.abs(dx) > w * 0.25 || (speed > 0.45 && Math.abs(dx) > 30) ? (dx < 0 ? 1 : -1) : 0)
+      }}
+    >
       <FlipEdges show={dragging} />
-      {days.map((d) => {
-        const m = minis.get(key(d))
-        return (
-          <button
-            key={key(d)}
-            className={'wk-day' + (isSameDay(d, day) ? ' sel' : range?.includes(key(d)) ? ' in-range' : '') + (isToday(d) ? ' today' : '') + (dropDay === key(d) ? ' drop' : '')}
-            data-day={key(d)}
-            onClick={() => onPick(d)}
-            aria-label={format(d, 'EEEE MMMM d') + busyLabel(m)}
-          >
-            <Mini m={m} />
-            <span className="wk-dow">{format(d, 'EEE')}</span>
-            <span className="wk-num">{format(d, 'd')}</span>
-          </button>
-        )
-      })}
+      <div className="wk-track" style={{ transform: `translateX(calc(-100% + ${dx}px))`, transition: gliding ? 'transform 0.22s cubic-bezier(0.2, 0.7, 0.3, 1)' : 'none' }}>
+        {weeks.map((week, wi) => (
+          <div key={key(week[0])} className={'wk-week' + (wi === 1 ? ' on-screen' : ' off-screen')} {...(wi === 1 ? {} : { 'aria-hidden': true, inert: true })}>
+            {week.map((d) => {
+              const m = minis.get(key(d))
+              return (
+                <button
+                  key={key(d)}
+                  className={'wk-day' + (isSameDay(d, day) ? ' sel' : range?.includes(key(d)) ? ' in-range' : '') + (isToday(d) ? ' today' : '') + (dropDay === key(d) ? ' drop' : '')}
+                  data-day={key(d)}
+                  onClick={() => Math.abs(dx) < 4 && onPick(d)}
+                  aria-label={format(d, 'EEEE MMMM d') + busyLabel(m)}
+                >
+                  <Mini m={m} />
+                  <span className="wk-dow">{format(d, 'EEE')}</span>
+                  <span className="wk-num">{format(d, 'd')}</span>
+                </button>
+              )
+            })}
+          </div>
+        ))}
+      </div>
     </div>
   )
 }

@@ -19,7 +19,6 @@ import {
   useState,
   type MouseEvent,
   type PointerEvent as ReactPointerEvent,
-  type TouchEvent,
   type CSSProperties,
 } from 'react'
 import { Link, useNavigate, useSearchParams } from 'react-router-dom'
@@ -584,6 +583,10 @@ export function Planner() {
   /* ---------- misc ---------- */
   // open the timeline at a useful spot: an hour before now (today on screen), else just before the first item
   useEffect(() => {
+    if (keepScroll.current) {
+      keepScroll.current = false
+      return
+    }
     const first = panes[step]
     const firstItem = items.filter((it) => !it.event?.allDay).sort((a, b) => a.start - b.start)[0]
     const nowH = (Date.now() - startOfDay(new Date()).getTime()) / 3600000
@@ -658,26 +661,103 @@ export function Planner() {
     return t.color || (lead ? lookOf(types, lead).color : typeOf(types, 'task').color)
   }
 
-  // swipe horizontally to move between days
-  const touch = useRef<{ x: number; y: number } | null>(null)
-  const onTouchStart = (e: TouchEvent) => {
-    const t = e.touches[0]
-    touch.current = { x: t.clientX, y: t.clientY }
+  /* ---------- swipe between days: the timeline follows the finger, then glides to the next days ---------- */
+  const [swipeX, setSwipeX] = useState(0)
+  const keepScroll = useRef(false)
+  const [gliding, setGliding] = useState(false)
+  const glideTimer = useRef(0)
+  /** Finish a swipe: glide on by a screen of days (dir ±1) or back (0), then show the new days in place. */
+  const settle = (dir: -1 | 0 | 1) => {
+    const w = paneVpRef.current?.getBoundingClientRect().width ?? 0
+    setGliding(true)
+    setSwipeX(dir ? -dir * w : 0)
+    clearTimeout(glideTimer.current)
+    glideTimer.current = window.setTimeout(() => {
+      setGliding(false)
+      setSwipeX(0)
+      if (dir) {
+        // swiping keeps the time of day you were looking at
+        keepScroll.current = true
+        setDayRef.current(addDays(dayRef.current, dir * step))
+      }
+    }, 230)
   }
-  const onTouchEnd = (e: TouchEvent) => {
-    if (!touch.current) return
-    const t = e.changedTouches[0]
-    const dx = t.clientX - touch.current.x
-    const dy = t.clientY - touch.current.y
-    touch.current = null
-    if (Date.now() < suppressClickUntil.current) return
-    if (Math.abs(dx) > 70 && Math.abs(dx) > Math.abs(dy) * 2) setDay(addDays(day, dx < 0 ? 1 : -1))
-  }
-
-  const [swipeX] = useState(0)
+  const dayRef = useRef(day)
+  dayRef.current = day
+  const setDayRef = useRef(setDay)
+  setDayRef.current = setDay
+  const settleRef = useRef(settle)
+  settleRef.current = settle
+  useEffect(() => {
+    const el = bodyRef.current
+    if (!el) return
+    let sw: { x0: number; y0: number; t0: number; axis: 'x' | 'y' | null; dx: number } | null = null
+    const start = (e: globalThis.TouchEvent) => {
+      sw = e.touches.length === 1 ? { x0: e.touches[0].clientX, y0: e.touches[0].clientY, t0: Date.now(), axis: null, dx: 0 } : null
+    }
+    const move = (e: globalThis.TouchEvent) => {
+      if (!sw || e.touches.length !== 1 || dragRef.current?.active) {
+        sw = null
+        return
+      }
+      const dx = e.touches[0].clientX - sw.x0
+      const dy = e.touches[0].clientY - sw.y0
+      // sideways or up-and-down: decided once, after a few pixels
+      if (!sw.axis) {
+        if (Math.hypot(dx, dy) < 8) return
+        sw.axis = Math.abs(dx) > Math.abs(dy) ? 'x' : 'y'
+      }
+      if (sw.axis !== 'x') return
+      e.preventDefault()
+      sw.dx = dx
+      setSwipeX(dx)
+    }
+    const end = () => {
+      if (!sw || sw.axis !== 'x') {
+        sw = null
+        return
+      }
+      const w = paneVpRef.current?.getBoundingClientRect().width ?? 300
+      const speed = Math.abs(sw.dx) / Math.max(1, Date.now() - sw.t0)
+      const far = Math.abs(sw.dx) > w * 0.25 || (speed > 0.45 && Math.abs(sw.dx) > 30)
+      settleRef.current(far ? (sw.dx < 0 ? 1 : -1) : 0)
+      suppressClickUntil.current = Date.now() + 300
+      sw = null
+    }
+    // a trackpad's sideways swipe does the same
+    let wheel = 0
+    let wheelTimer = 0
+    const onWheel = (e: WheelEvent) => {
+      if (Math.abs(e.deltaX) <= Math.abs(e.deltaY) || dragRef.current?.active) return
+      e.preventDefault()
+      wheel -= e.deltaX
+      setSwipeX(wheel)
+      clearTimeout(wheelTimer)
+      wheelTimer = window.setTimeout(() => {
+        const w = paneVpRef.current?.getBoundingClientRect().width ?? 300
+        settleRef.current(Math.abs(wheel) > Math.min(120, w * 0.2) ? (wheel < 0 ? 1 : -1) : 0)
+        wheel = 0
+      }, 120)
+    }
+    el.addEventListener('touchstart', start, { passive: true })
+    el.addEventListener('touchmove', move, { passive: false })
+    el.addEventListener('touchend', end)
+    el.addEventListener('touchcancel', end)
+    el.addEventListener('wheel', onWheel, { passive: false })
+    return () => {
+      el.removeEventListener('touchstart', start)
+      el.removeEventListener('touchmove', move)
+      el.removeEventListener('touchend', end)
+      el.removeEventListener('touchcancel', end)
+      el.removeEventListener('wheel', onWheel)
+    }
+  }, [])
   // the drawn days side by side: the track is shifted so the days on screen show (plus a swipe in progress)
   const paneStyle = { flex: `0 0 ${100 / visible}%` }
-  const trackStyle = { transform: `translateX(calc(${(-100 * step) / visible}% + ${swipeX}px))` }
+  const trackStyle = {
+    transform: `translateX(calc(${(-100 * step) / visible}% + ${swipeX}px))`,
+    transition: gliding ? 'transform 0.22s cubic-bezier(0.2, 0.7, 0.3, 1)' : 'none',
+  }
   const shownKeys = new Set(shownDays.map((d) => format(d, 'yyyy-MM-dd')))
   const onScreen = (key: string) => shownKeys.has(key)
   // days drawn ahead for a swipe aren't there yet for screen readers or the keyboard
@@ -933,7 +1013,7 @@ export function Planner() {
         </div>
       )}
 
-      <div className="planner-body" ref={bodyRef} onTouchStart={onTouchStart} onTouchEnd={onTouchEnd}>
+      <div className="planner-body" ref={bodyRef}>
         <section className={'timeline-card card days-' + visible}>
           {/* each day's all-day row (and, with several days, its name); the hours column's width on the left */}
           <div className="pane-row">

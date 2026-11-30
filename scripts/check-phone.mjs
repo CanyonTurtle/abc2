@@ -468,7 +468,7 @@ async function main() {
       await p.waitForTimeout(500)
       // another day in this week's strip
       const today = await p.evaluate(() => new Date().toLocaleDateString('sv'))
-      const days = await p.locator('.week-strip [data-day]').evaluateAll((els) => els.map((e) => e.dataset.day))
+      const days = await p.locator('.week-strip .on-screen [data-day]').evaluateAll((els) => els.map((e) => e.dataset.day))
       const [target, target2] = days.filter((d) => d !== today)
       const centre = async (loc) => {
         const b = await loc.boundingBox()
@@ -479,13 +479,13 @@ async function main() {
       const ev = p.locator('.on-screen .event', { hasText: 'Drag me' })
       await ev.scrollIntoViewIfNeeded()
       let from = await centre(ev)
-      let to = await centre(p.locator(`.week-strip [data-day="${target}"]`))
+      let to = await centre(p.locator(`.week-strip .on-screen [data-day="${target}"]`))
       await p.mouse.move(from.x, from.y)
       await p.mouse.down()
       await p.mouse.move(from.x, from.y - 20, { steps: 3 })
       await p.mouse.move(to.x, to.y, { steps: 8 })
       const hint = await p.locator('.drop-hint').textContent().catch(() => '')
-      const lit = await p.locator(`.week-strip [data-day="${target}"].drop`).count()
+      const lit = await p.locator(`.week-strip .on-screen [data-day="${target}"].drop`).count()
       await p.mouse.up()
       await p.waitForTimeout(200)
       let moved = (await st()).events.find((e) => e.id === 'drag-ev')
@@ -505,7 +505,7 @@ async function main() {
       const ev2 = p.locator('.on-screen .event', { hasText: 'Touch me' })
       await ev2.scrollIntoViewIfNeeded()
       from = await centre(ev2)
-      to = await centre(p.locator(`.week-strip [data-day="${target2}"]`))
+      to = await centre(p.locator(`.week-strip .on-screen [data-day="${target2}"]`))
       const fire = (type, x, y, target) =>
         p.evaluate(([type, x, y, target]) => {
           const ev = new PointerEvent(type, { pointerId: 7, pointerType: 'touch', clientX: x, clientY: y, bubbles: true, button: 0, isPrimary: true })
@@ -538,16 +538,16 @@ async function main() {
       const edge = await centre(p.locator('.strip-flip.next'))
       await p.mouse.move(edge.x, edge.y, { steps: 6 })
       await p.waitForTimeout(650)
-      const shown = await p.locator('.week-strip [data-day]').evaluateAll((els) => els.map((e) => e.dataset.day))
+      const shown = await p.locator('.week-strip .on-screen [data-day]').evaluateAll((els) => els.map((e) => e.dataset.day))
       const nextWeek = shown[2]
       check('drag to a day: holding at the edge turns to next week', !shown.includes(today) && nextWeek > today, shown.join(' '))
-      to = await centre(p.locator(`.week-strip [data-day="${nextWeek}"]`))
+      to = await centre(p.locator(`.week-strip .on-screen [data-day="${nextWeek}"]`))
       await p.mouse.move(to.x, to.y, { steps: 6 })
       await p.mouse.up()
       await p.waitForTimeout(200)
       moved = (await st()).events.find((e) => e.id === 'drag-ev3')
       check('drag to a day: and drops on a day there', new Date(moved.start).toLocaleDateString('sv') === nextWeek && new Date(moved.start).getHours() === 13)
-      check('drag to a day: the strip goes back to this week', (await p.locator(`.week-strip [data-day="${today}"]`).count()) === 1)
+      check('drag to a day: the strip goes back to this week', (await p.locator(`.week-strip .on-screen [data-day="${today}"]`).count()) === 1)
       // a task ticked off today and since moved to a later day doesn't stay on today
       await p.evaluate(() => {
         const x = JSON.parse(localStorage.getItem('casebook-v1'))
@@ -594,10 +594,10 @@ async function main() {
       await roll.click()
       await p.waitForTimeout(150)
       check('overdue: and tapping again hides them', !(await p.locator('.on-screen .all-day-task', { hasText: 'Late 1' }).count()))
-      const days = await p.locator('.week-strip [data-day]').evaluateAll((els) => els.map((e) => e.dataset.day))
+      const days = await p.locator('.week-strip .on-screen [data-day]').evaluateAll((els) => els.map((e) => e.dataset.day))
       const target = days.find((d) => d !== today)
       const b1 = await roll.boundingBox()
-      const b2 = await p.locator(`.week-strip [data-day="${target}"]`).boundingBox()
+      const b2 = await p.locator(`.week-strip .on-screen [data-day="${target}"]`).boundingBox()
       await p.mouse.move(b1.x + b1.width / 2, b1.y + b1.height / 2)
       await p.mouse.down()
       await p.mouse.move(b1.x + b1.width / 2 + 10, b1.y + b1.height / 2, { steps: 3 })
@@ -713,6 +713,62 @@ async function main() {
       check('3 days: pinching together shows three again', (await shown()).length === 3)
       await p.click('.days-toggle >> text=Day')
       check('3 days: no page errors', !p.errors.length, p.errors.join('; '))
+      await p.context().close()
+    }
+
+    // 17. swiping: the timeline follows the finger and glides to the next day; the week strip to the next week
+    {
+      const p = await page(browser, {})
+      const today = await p.evaluate(() => new Date().toLocaleDateString('sv'))
+      const plus = (n) => p.evaluate((n) => new Date(Date.now() + n * 86400000).toLocaleDateString('sv'), n)
+      await p.goto(U + '#/planner?d=' + today)
+      await p.waitForTimeout(400)
+      const dayNow = () => p.evaluate(() => new URLSearchParams(location.hash.split('?')[1]).get('d'))
+      // a one-finger swipe on an element, dx/dy over `ms` milliseconds; returns the track's offset mid-swipe
+      const swipe = (sel, dx, dy, ms) =>
+        p.evaluate(async ([sel, dx, dy, ms]) => {
+          const el = document.querySelector(sel)
+          const r = el.getBoundingClientRect()
+          const x0 = r.left + r.width / 2
+          const y0 = r.top + Math.min(r.height / 2, 120)
+          const t = (x, y) => [new Touch({ identifier: 1, target: el, clientX: x, clientY: y })]
+          const fire = (type, x, y) => el.dispatchEvent(new TouchEvent(type, { touches: type === 'touchend' ? [] : t(x, y), changedTouches: t(x, y), bubbles: true, cancelable: true }))
+          fire('touchstart', x0, y0)
+          let mid = ''
+          for (let k = 1; k <= 8; k++) {
+            await new Promise((res) => setTimeout(res, ms / 8))
+            fire('touchmove', x0 + (dx * k) / 8, y0 + (dy * k) / 8)
+            if (k === 6) {
+              await new Promise((res) => setTimeout(res, 30))
+              mid = document.querySelector('.timeline .pane-track')?.style.transform ?? ''
+            }
+          }
+          fire('touchend', x0 + dx, y0 + dy)
+          return mid
+        }, [sel, dx, dy, ms])
+      const mid = await swipe('.timeline-scroll', -220, 4, 160)
+      await p.waitForTimeout(450)
+      check('swipe: the timeline follows the finger', /[-+] -?1\d\dpx/.test(mid), mid)
+      check('swipe: a long swipe left glides to the next day', (await dayNow()) === (await plus(1)))
+      await swipe('.timeline-scroll', -40, 0, 400)
+      await p.waitForTimeout(450)
+      check('swipe: a short, slow one slides back', (await dayNow()) === (await plus(1)))
+      await swipe('.timeline-scroll', 10, 200, 200)
+      await p.waitForTimeout(450)
+      check('swipe: scrolling up and down doesn\'t change the day', (await dayNow()) === (await plus(1)))
+      await swipe('.timeline-scroll', 220, 0, 160)
+      await p.waitForTimeout(450)
+      check('swipe: right goes back a day', (await dayNow()) === today)
+      // a trackpad's sideways scroll
+      await p.locator('.timeline-scroll').hover()
+      for (let i = 0; i < 6; i++) await p.mouse.wheel(40, 0)
+      await p.waitForTimeout(500)
+      check('swipe: a sideways trackpad scroll moves a day', (await dayNow()) === (await plus(1)), await dayNow())
+      // the week strip: a week at a time
+      await swipe('.week-strip', -250, 0, 160)
+      await p.waitForTimeout(450)
+      check('swipe: the week strip glides to the next week', (await dayNow()) === (await plus(8)), await dayNow())
+      check('swipe: no page errors', !p.errors.length, p.errors.join('; '))
       await p.context().close()
     }
 

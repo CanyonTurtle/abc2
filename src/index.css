@@ -775,11 +775,22 @@ label.check {
   display: none;
 }
 .week-strip {
+  /* a carousel: the week on screen with the ones before and after either side */
+  overflow: hidden;
+  margin: -3px 0 9px;
+  touch-action: pan-y;
+}
+.wk-track {
+  display: flex;
+  width: 100%;
+  will-change: transform;
+}
+.wk-week {
+  flex: 0 0 100%;
   display: grid;
   grid-template-columns: repeat(7, 1fr);
   gap: calc(4px * var(--d));
-  margin-bottom: 12px;
-  touch-action: pan-y;
+  padding: 3px 0;
 }
 .wk-day {
   display: flex;
@@ -4851,4 +4862,16 @@ body:has(.bulk-bar) .sync-fab {
   padding: calc(5px * var(--d)) calc(10px * var(--d));
   font-size: 0.82rem;
   white-space: nowrap;
+}
+
+/* the week strip clips its neighbours, so its flip tabs sit just inside it */
+.week-strip .strip-flip.prev {
+  left: 0;
+}
+.week-strip .strip-flip.next {
+  right: 0;
+}
+.week-strip .strip-flip {
+  top: 3px;
+  bottom: 3px;
 }
