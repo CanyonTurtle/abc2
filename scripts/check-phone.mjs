@@ -891,6 +891,34 @@ async function main() {
       await p.context().close()
     }
 
+    // 19. colours: every hue in five shades, any colour by hex, and the default
+    {
+      const p = await page(browser, {})
+      const st0 = await p.evaluate(() => JSON.parse(localStorage.getItem('casebook-v1')).state)
+      const sam = st0.entities.find((e) => e.title.startsWith('Sam'))
+      await p.goto(U + '#/entities/' + sam.id)
+      await p.waitForTimeout(300)
+      await p.click('.icon-pick')
+      await p.waitForTimeout(200)
+      const colorOf = () => p.evaluate((id) => JSON.parse(localStorage.getItem('casebook-v1')).state.entities.find((e) => e.id === id).color, sam.id)
+      check('colors: 12 hues in 5 shades', (await p.locator('.color-grid .cg-swatch').count()) === 60)
+      await p.click('.color-grid [aria-label="Blue, darkest"]')
+      await p.waitForTimeout(100)
+      const dark = await colorOf()
+      check('colors: a shade picks that shade', /^#[0-9a-f]{6}$/.test(dark) && dark !== '#2f7dd1', dark)
+      await p.fill('.hex-input', '#3a7bd5')
+      await p.waitForTimeout(100)
+      check('colors: any colour typed as hex', (await colorOf()) === '#3a7bd5')
+      await p.fill('.hex-input', 'f0a')
+      await p.waitForTimeout(100)
+      check('colors: short hex works too', (await colorOf()) === '#ff00aa')
+      await p.click('.color-default')
+      await p.waitForTimeout(100)
+      check('colors: the default swatch goes back to the type\'s colour', !(await colorOf()))
+      check('colors: no page errors', !p.errors.length, p.errors.join('; '))
+      await p.context().close()
+    }
+
     // 8. notes: old-style notes and day notes become Note records; add, edit, see them on the planner
     {
       const ctx = await browser.newContext({ ...iPhone })

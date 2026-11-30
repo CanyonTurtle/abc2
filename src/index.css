@@ -4902,3 +4902,45 @@ body:has(.bulk-bar) .sync-fab {
 .timeline-card.edge-next .timeline .pane-vp {
   box-shadow: inset -10px 0 10px -6px color-mix(in srgb, var(--accent) 70%, transparent);
 }
+/* the colour picker: each hue (column) in five shades (rows), then any colour */
+.color-picker {
+  display: flex;
+  flex-direction: column;
+  gap: calc(8px * var(--d));
+}
+.color-grid {
+  display: grid;
+  grid-template-columns: repeat(12, minmax(0, 1fr));
+  gap: 4px;
+  max-width: 420px;
+}
+.swatch.cg-swatch,
+.appearance .swatch.cg-swatch {
+  width: auto;
+  height: auto;
+  aspect-ratio: 1;
+  border-radius: var(--r-xs);
+  border: none;
+  box-shadow: inset 0 0 0 1px rgb(0 0 0 / 0.08);
+}
+.swatch.cg-swatch.sel {
+  outline-offset: 1px;
+  position: relative;
+  z-index: 1;
+}
+.color-more {
+  display: flex;
+  align-items: center;
+  gap: calc(8px * var(--d));
+}
+.color-default {
+  display: grid;
+  place-items: center;
+  color: #fff;
+  font-weight: 700;
+  text-shadow: 0 1px 2px rgb(0 0 0 / 0.4);
+}
+.hex-input {
+  width: 110px !important;
+  font-family: ui-monospace, monospace;
+}

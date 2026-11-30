@@ -4,6 +4,7 @@ import { Modal } from '../components/ui'
 import { FieldsEditor, finalizeFields } from '../components/FieldsEditor'
 import { TagManager } from '../components/Tags'
 import { COLORS } from '../lib/palette'
+import { ColorPicker } from '../components/ColorPicker'
 import { uid, useStore } from '../store'
 import type { EntityType, EventKind, OutcomeMode } from '../types'
 
@@ -160,17 +161,8 @@ function KindEditor({ initial, onClose }: { initial: EventKind; onClose: () => v
             <input value={k.name} placeholder="e.g. Workout, Food log, Teaching visit" onChange={(e) => setK({ ...k, name: e.target.value })} />
           </label>
         </div>
-        <div className="swatches">
-          {COLORS.map((c) => (
-            <button
-              key={c}
-              type="button"
-              className={'swatch' + (k.color === c ? ' sel' : '')}
-              style={{ background: c }}
-              onClick={() => setK({ ...k, color: c })}
-              aria-label={`Color ${c}`}
-            />
-          ))}
+        <div>
+          <ColorPicker value={k.color} onChange={(c) => c && setK({ ...k, color: c })} />
         </div>
         <label className="check kind-checkin">
           <input type="checkbox" checked={!!k.checkin} onChange={(e) => setK({ ...k, checkin: e.target.checked, ...(e.target.checked ? { outcome: 'log' } : {}) })} />
@@ -272,17 +264,8 @@ function TypeEditor({ initial, onClose }: { initial: EntityType; onClose: () => 
             />
           </label>
         </div>
-        <div className="swatches">
-          {COLORS.map((c) => (
-            <button
-              key={c}
-              type="button"
-              className={'swatch' + (t.color === c ? ' sel' : '')}
-              style={{ background: c }}
-              onClick={() => setT({ ...t, color: c })}
-              aria-label={`Color ${c}`}
-            />
-          ))}
+        <div>
+          <ColorPicker value={t.color} onChange={(c) => c && setT({ ...t, color: c })} />
         </div>
 
         <div className="label">Fields</div>

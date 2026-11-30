@@ -1,5 +1,6 @@
 import { useState, type CSSProperties } from 'react'
-import { COLORS, EMOJI, firstGrapheme } from '../lib/palette'
+import { EMOJI, firstGrapheme } from '../lib/palette'
+import { ColorPicker } from './ColorPicker'
 import { lookOf, typeOf, useStore } from '../store'
 import type { Entity } from '../types'
 import { Modal } from './ui'
@@ -24,7 +25,6 @@ export function LookFields({
   const [custom, setCustom] = useState('')
   const custom1 = firstGrapheme(custom)
   const emoji = defaultIcon ? [defaultIcon, ...EMOJI.filter((e) => e !== defaultIcon)] : EMOJI
-  const colors = defaultColor ? [defaultColor, ...COLORS.filter((c) => c !== defaultColor)] : COLORS
   return (
     <div className="appearance" style={{ '--c': color } as CSSProperties}>
       <div className="label">Icon</div>
@@ -71,23 +71,7 @@ export function LookFields({
       </div>
 
       <div className="label">Color</div>
-      <div className="swatches">
-        {colors.map((c) => (
-          <button
-            key={c}
-            type="button"
-            className={'swatch' + (color === c ? ' sel' : '')}
-            style={{ background: c }}
-            onClick={() => onChange({ color: c === defaultColor ? undefined : c })}
-            aria-label={`Color ${c}${c === defaultColor ? ' (default)' : ''}`}
-            aria-pressed={color === c}
-          />
-        ))}
-        <label className="swatch custom-swatch" title="Custom color" style={{ background: color }}>
-          <span aria-hidden>＋</span>
-          <input type="color" aria-label="Custom color" value={color.startsWith('#') ? color : '#888888'} onChange={(e) => onChange({ color: e.target.value })} />
-        </label>
-      </div>
+      <ColorPicker value={color} defaultColor={defaultColor} onChange={(c) => onChange({ color: c })} />
     </div>
   )
 }

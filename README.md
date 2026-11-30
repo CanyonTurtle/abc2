@@ -37,7 +37,7 @@ and note it's linked to.
   records showing it.
 - **List fields** — ordered, labeled entries (`[{ label: 'mobile', value: '…' }]`): phones, emails, or any labeled
   list. The first entry is the preferred one; a person's page offers Call / Text / Email for it.
-- **Entities** — records of a type. Each can have its own emoji and color (tap the icon on its page); otherwise it uses its type's. That look follows it everywhere: planner events/tasks linked to it, the Library, tags/chips and goal widgets.
+- **Entities** — records of a type. Each can have its own emoji and color (tap the icon on its page: every hue in five shades, any color from the device's picker, or typed as hex); otherwise it uses its type's. That look follows it everywhere: planner events/tasks linked to it, the Library, tags/chips and goal widgets.
 - **Links** — undirected many-to-many links between any two entities (e.g. a task ↔ a friend).
 - **Calendar events** — many-to-many linked to entities via `entityIds`; that's what builds each entity's timeline.
   On the planner an event with two or more people shows each one as their own emoji, or their initials, in their
