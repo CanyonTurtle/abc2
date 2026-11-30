@@ -17,6 +17,7 @@ export const STEP_KINDS: { v: StepKind; label: string; icon: string; hint: strin
   { v: 'review', label: 'Review', icon: '🔎', hint: 'A live list (birthdays, open tasks, a saved view…) with quick actions' },
   { v: 'goals', label: 'Goals', icon: '🎯', hint: 'Each goal’s progress; decide and schedule what you’ll do' },
   { v: 'checklist', label: 'Checklist', icon: '☑️', hint: 'Fixed items to tick off' },
+  { v: 'schedule', label: 'Scheduling', icon: '🗓', hint: 'Plan events, tasks and notes; the step lists what you planned' },
 ]
 const stateLabel = { upcoming: 'Next', due: 'Due now', inProgress: 'In progress', done: 'Done' } as const
 
@@ -289,6 +290,7 @@ function RoutineEditor({ initial, onClose }: { initial: Routine; onClose: () => 
                   onChange={(e) => setStep(i, { items: e.target.value.split('\n') })}
                 />
               )}
+              {s.kind === 'schedule' && <KindChoice value={s.kinds} onChange={(kinds) => setStep(i, { kinds })} />}
               {s.kind === 'review' && s.source && (
                 <div className="row wrap">
                   <select
@@ -372,5 +374,36 @@ function History({ routine, onClose }: { routine: Routine; onClose: () => void }
         ))}
       </ul>
     </Modal>
+  )
+}
+
+/** Which event kinds a Scheduling step offers ready-made (e.g. Groceries, Dinner, Reach out). */
+function KindChoice({ value, onChange }: { value?: string[]; onChange: (v: string[] | undefined) => void }) {
+  const kinds = useStore((s) => s.eventKinds).filter((k) => !k.checkin)
+  if (!kinds.length) return null
+  const all = !value
+  const on = (id: string) => all || value.includes(id)
+  return (
+    <div className="step-kinds">
+      <span className="muted small">Offer these kinds:</span>
+      <div className="filter-chips wrap">
+        {kinds.map((k) => (
+          <button
+            type="button"
+            key={k.id}
+            className={'fchip' + (on(k.id) ? ' sel' : '')}
+            style={{ '--c': k.color } as CSSProperties}
+            aria-pressed={on(k.id)}
+            onClick={() => {
+              const cur = all ? kinds.map((x) => x.id) : value
+              const next = on(k.id) ? cur.filter((x) => x !== k.id) : [...cur, k.id]
+              onChange(next.length === kinds.length ? undefined : next)
+            }}
+          >
+            {k.icon} {k.name}
+          </button>
+        ))}
+      </div>
+    </div>
   )
 }

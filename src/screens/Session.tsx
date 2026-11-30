@@ -2,7 +2,10 @@ import { allOccurrences } from '../lib/repeat'
 import { addDays, format, parseISO } from 'date-fns'
 import { useEffect, useMemo, useRef, useState, type CSSProperties } from 'react'
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom'
-import { draftTarget, eventTarget, PlanItemEditor, type EditTarget } from '../components/EventEditor'
+import { draftTarget, eventTarget, PlanItemEditor, taskTarget, taskTimes, type EditTarget } from '../components/EventEditor'
+import { AddOptions } from '../components/AddMenu'
+import { NewNoteModal, NoteModal } from '../components/Notes'
+import { isNote, noteAt } from '../lib/notes'
 import { DateButton, Empty } from '../components/ui'
 import { goalConfig, goalStats, periodLabel as goalPeriodLabel } from '../lib/goals'
 import { eventStatus, kindOf, OUTCOME_LABEL } from '../lib/outcomes'
@@ -154,6 +157,8 @@ function StepBody({
       return <LastTime routine={routine} session={session} />
     case 'goals':
       return <GoalsStep routine={routine} answer={a} setAnswer={answer} onCreated={onCreated} />
+    case 'schedule':
+      return <ScheduleStep session={session} step={step} answer={answer} onCreated={onCreated} />
     case 'review':
       return <ReviewStep routine={routine} step={step} answer={a} setAnswer={answer} onCreated={onCreated} />
   }
@@ -218,6 +223,170 @@ function QuickTask({ routine, linkTo, onCreated, placeholder }: { routine: Routi
         Add
       </button>
     </form>
+  )
+}
+
+/* ---------- scheduling ---------- */
+
+/** A planned item as the Scheduling step lists it. */
+interface Planned {
+  id: string
+  title: string
+  icon: string
+  at: Date
+  when: string
+  done?: boolean
+  open: () => void
+}
+
+/**
+ * Plan things: the planner's "add at a moment" choices (event, task, note, all-day, each kind), at a
+ * day and time you pick, and a short list of what this step has planned so far (tap to open).
+ */
+function ScheduleStep({
+  session,
+  step,
+  answer,
+  onCreated,
+}: {
+  session: PlanSession
+  step: RoutineStep
+  answer: (p: Partial<StepAnswer>) => void
+  onCreated: (ids: string[]) => void
+}) {
+  const events = useStore((s) => s.events)
+  const entities = useStore((s) => s.entities)
+  const kinds = useStore((s) => s.eventKinds)
+  const [adding, setAdding] = useState(false)
+  const [day, setDay] = useState(() => format(addDays(new Date(), 1), 'yyyy-MM-dd'))
+  const [time, setTime] = useState('10:00')
+  const [target, setTarget] = useState<EditTarget | null>(null)
+  const [newNoteAt, setNewNoteAt] = useState<Date | null>(null)
+  const [openNote, setOpenNote] = useState<string | null>(null)
+  const before = useRef<{ ev: Set<string>; en: Set<string> }>({ ev: new Set(), en: new Set() })
+  const start = new Date(`${day}T${time || '10:00'}`)
+
+  // what's new since the editor opened: events, tasks and notes (not records made on the way, like a new person)
+  const snapshot = () => {
+    const s = useStore.getState()
+    before.current = { ev: new Set(s.events.map((e) => e.id)), en: new Set(s.entities.map((e) => e.id)) }
+  }
+  const collect = () => {
+    const s = useStore.getState()
+    const ids = [
+      ...s.events.filter((e) => !before.current.ev.has(e.id)).map((e) => e.id),
+      ...s.entities.filter((e) => !before.current.en.has(e.id) && (e.typeId === 'task' || isNote(e))).map((e) => e.id),
+    ]
+    if (!ids.length) return
+    const mine = s.sessions.find((x) => x.id === session.id)?.answers[step.id]?.created ?? []
+    answer({ created: [...mine, ...ids.filter((x) => !mine.includes(x))] })
+    onCreated(ids)
+    setAdding(false)
+  }
+
+  const planned: Planned[] = []
+  for (const id of session.answers[step.id]?.created ?? []) {
+    const ev = events.find((e) => e.id === id)
+    if (ev) {
+      const at = new Date(ev.start)
+      planned.push({
+        id,
+        title: ev.title,
+        icon: kindOf(kinds, ev.kind)?.icon ?? '🗓',
+        at,
+        when: format(at, ev.allDay ? 'EEE, MMM d' : 'EEE, MMM d · h:mm a') + (ev.repeat ? ' · repeats' : ''),
+        open: () => setTarget(eventTarget(ev)),
+      })
+      continue
+    }
+    const e = entities.find((x) => x.id === id)
+    if (!e) continue // deleted since
+    if (isNote(e)) {
+      const at = noteAt(e)
+      planned.push({ id, title: e.title, icon: '📝', at, when: format(at, 'EEE, MMM d · h:mm a'), open: () => setOpenNote(id) })
+    } else {
+      const times = taskTimes(e)
+      const at = times?.start ?? new Date(`${e.fields.due}T00:00`)
+      planned.push({
+        id,
+        title: e.title,
+        icon: '📋',
+        at,
+        when: times ? format(at, 'EEE, MMM d · h:mm a') : format(at, 'EEE, MMM d') + ' · any time',
+        done: !!e.fields.done,
+        open: () => setTarget(taskTarget(e)),
+      })
+    }
+  }
+  planned.sort((a, b) => a.at.getTime() - b.at.getTime())
+
+  return (
+    <div className="schedule-step">
+      {planned.length > 0 ? (
+        <ul className="planned-list">
+          {planned.map((p) => (
+            <li key={p.id}>
+              <button type="button" className={'planned' + (p.done ? ' done' : '')} onClick={p.open}>
+                <span aria-hidden className="planned-icon">
+                  {p.icon}
+                </span>
+                <span className="planned-title">{p.title}</span>
+                <span className="muted small planned-when">{p.when}</span>
+              </button>
+            </li>
+          ))}
+        </ul>
+      ) : (
+        <p className="muted small">Nothing planned in this step yet.</p>
+      )}
+      {adding ? (
+        <div className="add-options card" role="menu" aria-label="Plan something">
+          <div className="add-when row">
+            <DateButton value={day} onChange={(v) => v && setDay(v)} label="Day" />
+            <input type="time" aria-label="Time" value={time} onChange={(e) => setTime(e.target.value)} />
+            <span className="spacer" />
+            <button type="button" className="icon-btn" aria-label="Close" onClick={() => setAdding(false)}>
+              ✕
+            </button>
+          </div>
+          <AddOptions
+            start={start}
+            kindIds={step.kinds}
+            onPick={(t) => {
+              snapshot()
+              setTarget(t)
+            }}
+            onNote={(at) => {
+              snapshot()
+              setNewNoteAt(at)
+            }}
+          />
+        </div>
+      ) : (
+        <button type="button" className="btn" onClick={() => setAdding(true)}>
+          ＋ Plan something
+        </button>
+      )}
+      {target && (
+        <PlanItemEditor
+          target={target}
+          onClose={() => {
+            setTarget(null)
+            collect()
+          }}
+        />
+      )}
+      {newNoteAt && (
+        <NewNoteModal
+          at={newNoteAt}
+          onClose={() => {
+            setNewNoteAt(null)
+            collect()
+          }}
+        />
+      )}
+      {openNote && <NoteModal id={openNote} onClose={() => setOpenNote(null)} />}
+    </div>
   )
 }
 

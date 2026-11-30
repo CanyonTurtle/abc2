@@ -1012,6 +1012,59 @@ async function main() {
       await p.context().close()
     }
 
+    // 22. a routine's Scheduling step: plan events, tasks and notes from the planner's menu; it lists them
+    {
+      const p = await page(browser, {})
+      const today = await p.evaluate(() => {
+        const d = new Date()
+        return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`
+      })
+      await p.evaluate((today) => {
+        const x = JSON.parse(localStorage.getItem('casebook-v1'))
+        x.state.routines = [
+          {
+            id: 'r1', name: 'Week ahead', icon: '🗓', color: '#2f7dd1', first: today, repeat: { every: 'week', interval: 1, time: '09:00' },
+            steps: [{ id: 's1', kind: 'schedule', title: 'Scheduling', kinds: ['kind-together'] }],
+          },
+        ]
+        localStorage.setItem('casebook-v1', JSON.stringify(x))
+      }, today)
+      await p.goto(U + '#/routines/r1?period=' + today)
+      await p.reload()
+      await p.waitForTimeout(400)
+      const state = () => p.evaluate(() => JSON.parse(localStorage.getItem('casebook-v1')).state)
+      await p.click('text=Plan something')
+      const opts = await p.locator('.add-options .menu-item').allTextContents()
+      check('scheduling: the planner\'s choices, only the step\'s kinds', opts.some((t) => t.includes('Task for the day')) && opts.some((t) => t.includes('Time together')) && !opts.some((t) => t.includes('Workout')), opts.join(' | '))
+      await p.locator('.add-options .menu-item', { hasText: 'Time together' }).click()
+      await p.waitForTimeout(200)
+      await p.fill('.modal input[placeholder="What\'s happening?"]', 'Dinner with Sam')
+      await p.click('.modal >> text=Save')
+      await p.waitForTimeout(300)
+      await p.click('text=Plan something')
+      await p.locator('.add-options .menu-item', { hasText: 'Task for the day' }).click()
+      await p.waitForTimeout(200)
+      await p.fill('.modal input[placeholder="What needs doing?"]', 'Groceries for the week')
+      await p.click('.modal >> text=Save')
+      await p.waitForTimeout(300)
+      const rows = await p.locator('.planned-list .planned-title').allTextContents()
+      check('scheduling: lists what was planned', rows.length === 2 && rows.includes('Dinner with Sam') && rows.includes('Groceries for the week'), rows.join(' | '))
+      const st = await state()
+      const sess = st.sessions.find((x) => x.routineId === 'r1')
+      const dinner = st.events.find((e) => e.title === 'Dinner with Sam')
+      check('scheduling: the event has the kind and starts tomorrow at 10', dinner?.kind === 'kind-together' && new Date(dinner.start).getHours() === 10 && new Date(dinner.start).getDate() !== new Date().getDate())
+      check('scheduling: the session remembers them (for Last time)', sess.created.length === 2 && sess.answers.s1.created.length === 2)
+      await p.locator('.planned', { hasText: 'Dinner with Sam' }).click()
+      await p.waitForTimeout(200)
+      check('scheduling: tapping one opens it', (await p.locator('.modal', { hasText: 'Edit event' }).count()) === 1)
+      await p.keyboard.press('Escape')
+      // the planner's own menu still offers the same
+      await p.goto(U + '#/planner')
+      await p.waitForTimeout(400)
+      check('scheduling: no page errors', !p.errors.length, p.errors.join('; '))
+      await p.context().close()
+    }
+
     // 8. notes: old-style notes and day notes become Note records; add, edit, see them on the planner
     {
       const ctx = await browser.newContext({ ...iPhone })

@@ -39,6 +39,7 @@ import {
 } from '../components/EventEditor'
 import { SpaceBadge } from '../components/Spaces'
 import { NewNoteModal, NoteModal } from '../components/Notes'
+import { AddOptions } from '../components/AddMenu'
 import { isNote, noteAt, noteLine } from '../lib/notes'
 import { DEFAULT_PLANNER_HOURS, linkedIds, lookOf, typeOf, useOccurrences, useStore } from '../store'
 import { eventStatus, kindOf, OUTCOME_LABEL, OUTCOME_MARK } from '../lib/outcomes'
@@ -1220,8 +1221,6 @@ function SlotMenu({
   onPick: (t: EditTarget) => void
   onNote: (at: Date) => void
 }) {
-  // check-in kinds are logged, not scheduled
-  const kinds = useStore((s) => s.eventKinds).filter((k) => !k.checkin)
   const ref = useRef<HTMLDivElement>(null)
   useEffect(() => {
     const close = (e: PointerEvent) => !e.composedPath().includes(ref.current!) && onClose()
@@ -1236,8 +1235,6 @@ function SlotMenu({
     }
   }, [onClose])
   const s = at.start
-  const dayStart = new Date(s)
-  dayStart.setHours(0, 0, 0, 0)
   const time = format(s, 'h:mm a')
   // keep the menu on screen, clear of the bottom tab bar: below the tap if it fits, else above, else as high as needed
   const W = 240
@@ -1252,43 +1249,10 @@ function SlotMenu({
     setTop(Math.max(8, Math.min(t, floor - h)))
   }, [at.y])
   const style: CSSProperties = { left, top }
-  const item = (icon: string, label: string, t: EditTarget, sub?: string) => (
-    <button className="menu-item" onClick={() => onPick(t)}>
-      <span>
-        <span aria-hidden className="slot-icon">
-          {icon}
-        </span>
-        {label}
-      </span>
-      {sub && <span className="muted small">{sub}</span>}
-    </button>
-  )
   return createPortal(
     <div className="dropdown slot-menu" ref={ref} style={style} role="menu" aria-label={`Add at ${time}`}>
       <div className="slot-head muted small">{format(s, 'EEE MMM d')} · {time}</div>
-      {item('🗓', 'Event', draftTarget(s, 60, [], 'event'), time)}
-      {item('📋', 'Task', draftTarget(s, 30, [], 'task'), time)}
-      <button className="menu-item" onClick={() => onNote(s)}>
-        <span>
-          <span aria-hidden className="slot-icon">
-            📝
-          </span>
-          Note
-        </span>
-        <span className="muted small">{time}</span>
-      </button>
-      <div className="slot-sep" />
-      {item('☀️', 'All-day event', { ...draftTarget(dayStart, 60 * 24, [], 'event'), allDay: true })}
-      {item('📝', 'Task for the day', { ...draftTarget(dayStart, 30, [], 'task'), anyTime: true }, 'any time')}
-      {kinds.length > 0 && (
-        <>
-          <div className="slot-sep" />
-          <div className="slot-head muted small">By kind</div>
-          {kinds.map((k) => (
-            <div key={k.id}>{item(k.icon, k.name, { ...draftTarget(s, 60, [], 'event'), eventKind: k.id, allowKindSwitch: false }, time)}</div>
-          ))}
-        </>
-      )}
+      <AddOptions start={s} onPick={onPick} onNote={onNote} />
     </div>,
     document.body,
   )

@@ -415,7 +415,7 @@ export type ReviewSource =
   | { type: 'upcoming'; days: number }
   | { type: 'deadlines'; days: number }
 
-export type StepKind = 'reflect' | 'checklist' | 'review' | 'goals' | 'lastTime'
+export type StepKind = 'reflect' | 'checklist' | 'review' | 'goals' | 'lastTime' | 'schedule'
 
 export interface RoutineStep {
   id: string
@@ -427,6 +427,8 @@ export interface RoutineStep {
   items?: string[]
   /** review: what to list */
   source?: ReviewSource
+  /** scheduling: the event kinds it offers (all when unset) */
+  kinds?: string[]
 }
 
 export interface Routine {
@@ -458,6 +460,8 @@ export interface StepAnswer {
   handled?: string[]
   /** goals: what you'll do this period, per goal */
   notes?: Record<string, string>
+  /** scheduling: the events, tasks and notes planned in this step */
+  created?: string[]
 }
 
 /** One run of a routine for one period; resumable until finished. */

@@ -5133,3 +5133,72 @@ button.result {
     }
   }
 }
+
+/* ---------- routine step: Scheduling ---------- */
+.schedule-step {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: calc(10px * var(--d));
+}
+.planned-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  width: 100%;
+}
+.planned {
+  display: flex;
+  align-items: baseline;
+  gap: calc(8px * var(--d));
+  width: 100%;
+  padding: calc(8px * var(--d)) 2px;
+  border: none;
+  border-top: var(--bw) solid var(--border);
+  background: none;
+  text-align: left;
+  cursor: pointer;
+}
+.planned-list li:first-child .planned {
+  border-top: none;
+}
+.planned-icon {
+  flex: none;
+  width: 22px;
+}
+.planned-title {
+  flex: 1;
+  min-width: 0;
+  font-weight: 500;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.planned.done .planned-title {
+  text-decoration: line-through;
+  color: var(--muted);
+}
+.planned-when {
+  flex: none;
+}
+.add-options {
+  width: 100%;
+  max-width: 360px;
+  padding: calc(6px * var(--d));
+}
+.add-options .menu-item {
+  padding: calc(9px * var(--d)) calc(10px * var(--d));
+}
+.add-when {
+  gap: calc(8px * var(--d));
+  padding: calc(4px * var(--d)) calc(4px * var(--d)) calc(8px * var(--d));
+  align-items: center;
+}
+.add-when input[type='time'] {
+  width: auto;
+}
+.step-kinds {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
