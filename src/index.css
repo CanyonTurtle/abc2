@@ -4737,3 +4737,24 @@ body:has(.bulk-bar) .sync-fab {
   cursor: pointer;
   padding-left: calc(10px * var(--d));
 }
+/* the sync debrief: what other devices and people changed */
+.debrief-from {
+  margin-top: 0;
+}
+.debrief-list li {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 6px 0;
+  border-top: var(--bw) solid var(--border);
+}
+.debrief-list li:first-child {
+  border-top: none;
+}
+.debrief-icon {
+  width: 22px;
+  text-align: center;
+}
+.debrief-toast {
+  z-index: 96;
+}

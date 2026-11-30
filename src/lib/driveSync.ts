@@ -2,6 +2,7 @@ import { useStore } from '../store'
 import type { Space } from '../types'
 import { gapi, GoogleError } from './google'
 import { buildSpaceFile, fileFingerprint, mergeSpaceFile, type SpaceFile } from './spaceFile'
+import { noteRemote } from './debrief'
 
 /**
  * Records sync through one JSON file per space, in that Google account's hidden Drive app folder
@@ -85,7 +86,10 @@ export async function syncSpaceData(spaceId: string): Promise<{ spaceId: string;
       }
       await adoptSpaceInfo(spaceId, remote.space, email)
       const { patch, changed } = mergeSpaceFile(useStore.getState(), remote, spaceId)
+      const before = useStore.getState()
       if (Object.keys(patch).length) useStore.getState().applyRemote(patch)
+      // what came in from other devices and people (not on this space's first sync: that's everything)
+      if (space.lastDataSync) noteRemote(before, useStore.getState(), `${space.icon} ${space.name}`)
       pulled ||= changed
     }
 

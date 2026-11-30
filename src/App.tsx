@@ -2,6 +2,7 @@ import { useState } from 'react'
 import { HashRouter, NavLink, Navigate, Route, Routes, useLocation } from 'react-router-dom'
 import { PwaStatus } from './components/PwaStatus'
 import { SyncFab } from './components/SyncFab'
+import { SyncDebrief } from './components/SyncDebrief'
 import { GoalsIcon, LibraryIcon, PlannerIcon, SettingsIcon, TodayIcon } from './components/Icons'
 import { Modal } from './components/ui'
 import { isIOS } from './lib/calendarSync'
@@ -38,6 +39,7 @@ export default function App({ openedFromLink = null }: { openedFromLink?: DeepLi
           </Routes>
         </main>
         <PwaStatus />
+        <SyncDebrief />
         <SyncFab />
       </div>
       {/* last, so it stacks above anything the link opened */}

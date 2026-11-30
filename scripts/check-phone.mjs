@@ -623,6 +623,39 @@ async function main() {
       await p.context().close()
     }
 
+    // 15. sync debrief: what another device changed, in a popup when you come back, a toast while you're here
+    {
+      const p = await page(browser, {})
+      const change = (away) =>
+        p.evaluate((away) => {
+          const s = JSON.parse(localStorage.getItem('casebook-v1')).state
+          const t = new Date(Date.now() + 1000).toISOString()
+          const open = s.entities.find((e) => e.typeId === 'task' && !e.fields.done)
+          const entities = s.entities.map((e) => (e.id === open.id ? { ...e, fields: { ...e.fields, done: true }, updatedAt: t } : e))
+          entities.push({ id: 'remote-task-' + away, typeId: 'task', title: 'From the other phone', fields: { done: false, due: new Date().toLocaleDateString('sv') }, tags: [], createdAt: t, updatedAt: t, space: 'local' })
+          entities.push({ id: 'remote-proj-' + away, typeId: 'project', title: 'Kitchen remodel', fields: {}, tags: [], createdAt: t, updatedAt: t, space: 'local' })
+          const [first, second, ...rest] = s.events.filter((e) => !e.seriesId && !e.repeat)
+          const events = [{ ...first, title: first.title + ' (moved)', updatedAt: t }, ...rest, { id: 'remote-ev-' + away, title: 'Dinner', start: t, end: t, entityIds: [], space: 'local', updatedAt: t }]
+          const keep = s.events.filter((e) => e.seriesId || e.repeat)
+          window.__casebookTest.remoteChange({ entities, events: [...keep, ...events] }, { away })
+          return second.id
+        }, away)
+      await change(true)
+      await p.waitForTimeout(300)
+      const modal = p.locator('.modal', { hasText: 'While you were away' })
+      const text = (await modal.count()) ? await modal.textContent() : ''
+      check('debrief: coming back shows a popup', !!text)
+      check('debrief: with tasks completed and added, events, and the new project', /1 task completed/.test(text) && /1 task added/.test(text) && /Events: 1 added · 1 changed · 1 removed/.test(text) && /1 new project/.test(text), text.replace(/\s+/g, ' ').slice(0, 300))
+      await p.click('.modal >> text=Got it')
+      await p.waitForTimeout(200)
+      await change(false)
+      await p.waitForTimeout(300)
+      const toast = await p.locator('.debrief-toast').textContent().catch(() => '')
+      check('debrief: while you\'re here it\'s a toast, not a popup', /Updated from Test space/.test(toast) && !(await p.locator('.modal', { hasText: 'While you were away' }).count()), toast)
+      check('debrief: no page errors', !p.errors.length, p.errors.join('; '))
+      await p.context().close()
+    }
+
     // 8. notes: old-style notes and day notes become Note records; add, edit, see them on the planner
     {
       const ctx = await browser.newContext({ ...iPhone })

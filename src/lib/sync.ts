@@ -6,6 +6,7 @@ import { isApplyingRemote, spaceOf, uid, useStore, type Data } from '../store'
 import type { Space } from '../types'
 import { exportItems, stillExists, type ExportItem } from './calendarSync'
 import { pullCalendar, snapOf } from './calendarPull'
+import { noteRemote, syncFinished } from './debrief'
 import { readSpaceFile, syncSpaceData } from './driveSync'
 import { canRenew, currentToken, gapi, GoogleError, onTokenChange, renewToken, signIn, signInWithRedirect, signOut } from './google'
 
@@ -201,7 +202,10 @@ async function syncCalendar(spaceId: string) {
   const space0 = s0.spaces.find((x) => x.id === spaceId)!
   const { id: calId } = await ensureCalendar(space0)
   // Google → Casebook first, so the write below carries both sides' changes
+  const beforePull = useStore.getState()
   const pulled = await pullCalendar(spaceId, calId)
+  // edits made in Google Calendar are news like any other device's (not on a calendar's first sync)
+  if (space0.lastCalSync) noteRemote(beforePull, useStore.getState(), `${space0.icon} ${space0.name}`)
   if (pulled.rewrite.length || pulled.forget.length)
     useStore.getState().patchSpace(spaceId, (sp) => {
       const m = { ...(sp.calSynced ?? {}) }
@@ -335,6 +339,15 @@ function explain(e: unknown): string {
 }
 
 async function doSyncAll(interactive: boolean) {
+  try {
+    await syncEachSpace(interactive)
+  } finally {
+    // say what other devices and people changed (a popup when you've just come back, else a toast)
+    syncFinished()
+  }
+}
+
+async function syncEachSpace(interactive: boolean) {
   let renewed = false
   for (const space of googleSpaces(useStore.getState())) {
     const id = space.id

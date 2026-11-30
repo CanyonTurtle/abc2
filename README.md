@@ -137,6 +137,12 @@ still be linked to a shared person, and the link stays private. Shared calendars
 Each editor has a space switcher (shown once you have more than one space), records show a small space badge,
 and Library filters can pick spaces.
 
+**What changed elsewhere.** When a sync brings in changes made on another device or by someone you share with (a
+space's Drive file, or edits made in Google Calendar), Casebook says so: coming back to the app (it opens, or
+returns from the background) shows a *While you were away* popup with counts by kind (tasks completed and added,
+events added, changed and removed, new projects, people, notes…, check-ins); while you're using it, a toast
+says the same. A space's first sync isn't announced. See `src/lib/debrief.ts`.
+
 **How sync works.** Each space is one JSON file. Every record carries `updatedAt`; merging keeps the newest
 version of each record, and deletions are remembered (as tombstones) so they reach other devices instead of
 coming back. Sync runs a few seconds after changes, every few minutes while open, on reconnect and on reopen.

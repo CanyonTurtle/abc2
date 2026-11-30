@@ -9,6 +9,7 @@ import { useStore } from './store'
 import { applyDeepLink, listenForLaunches, parseDeepLink } from './lib/deeplink'
 import { completeRedirectSignIn, takeSignInError } from './lib/google'
 import { finishAddingAccount, startAutoSync, syncAll } from './lib/sync'
+import { simulateRemote } from './lib/debrief'
 
 // back from Google's full-page sign-in? take the token out of the URL before the router sees it
 const fromGoogle = completeRedirectSignIn()
@@ -33,6 +34,15 @@ createRoot(document.getElementById('root')!).render(
 )
 
 startAutoSync()
+
+// for the phone checks (scripts/check-phone.mjs): apply data as if a sync brought it from another device
+;(window as unknown as { __casebookTest?: object }).__casebookTest = {
+  remoteChange: (patch: Partial<import('./store').Data>, opts: { away?: boolean } = {}) => {
+    const before = useStore.getState()
+    useStore.getState().applyRemote(patch)
+    simulateRemote(before, useStore.getState(), 'Test space', opts)
+  },
+}
 // a redirect sign-in finishes once we know which account it was
 fromGoogle?.then((r) => {
   // a sign-in that didn't work says why
