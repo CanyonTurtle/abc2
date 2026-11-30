@@ -5028,8 +5028,8 @@ button.result {
   box-shadow: inset 0 1px 0.5px var(--glass-rim), 0 2px 12px rgb(0 0 0 / 0.05);
 }
 :root[data-bezel='glass'] .card {
-  backdrop-filter: blur(10px) saturate(1.6);
-  -webkit-backdrop-filter: blur(10px) saturate(1.6);
+  backdrop-filter: blur(6px) saturate(1.5);
+  -webkit-backdrop-filter: blur(6px) saturate(1.5);
 }
 :root[data-bezel='glass'] .btn.danger:not(.ghost) {
   background: var(--glass);
@@ -5051,8 +5051,8 @@ button.result {
 }
 /* floating chrome: frosted */
 :root[data-bezel='glass'] :is(.modal, .toast, .bulk-bar, .sync-fab, .menu-pop, .picker-menu) {
-  backdrop-filter: blur(10px) saturate(1.6);
-  -webkit-backdrop-filter: blur(10px) saturate(1.6);
+  backdrop-filter: blur(6px) saturate(1.5);
+  -webkit-backdrop-filter: blur(6px) saturate(1.5);
 }
 :root[data-bezel='glass'] .modal {
   background: var(--glass-strong);
@@ -5075,8 +5075,8 @@ button.result {
     border: var(--bw) solid var(--glass-edge);
     border-radius: 30px;
     background: var(--glass);
-    backdrop-filter: blur(10px) saturate(1.6);
-    -webkit-backdrop-filter: blur(10px) saturate(1.6);
+    backdrop-filter: blur(6px) saturate(1.5);
+    -webkit-backdrop-filter: blur(6px) saturate(1.5);
     box-shadow: inset 0 1px 0.5px var(--glass-rim), 0 8px 30px rgb(0 0 0 / 0.14);
   }
   :root[data-bezel='glass'] .nav-item {
@@ -5092,8 +5092,8 @@ button.result {
     border: var(--bw) solid var(--glass-edge);
     border-radius: var(--r-xl);
     background: var(--glass);
-    backdrop-filter: blur(10px) saturate(1.6);
-    -webkit-backdrop-filter: blur(10px) saturate(1.6);
+    backdrop-filter: blur(6px) saturate(1.5);
+    -webkit-backdrop-filter: blur(6px) saturate(1.5);
     box-shadow: inset 0 1px 0.5px var(--glass-rim), 0 8px 30px rgb(0 0 0 / 0.1);
   }
 }
@@ -5118,7 +5118,7 @@ button.result {
     backdrop-filter: saturate(1.4) blur(12px);
   }
   :root[data-bezel='glass'] :is(.card, .nav, .modal, .toast, .bulk-bar, .sync-fab, .picker-menu) {
-    backdrop-filter: blur(10px) saturate(1.6);
+    backdrop-filter: blur(6px) saturate(1.5);
   }
 }
 @media (min-width: 768px) {
