@@ -3716,7 +3716,8 @@ html.ios-standalone .screen.planner {
 .mo-day {
   position: relative;
   overflow: hidden;
-  height: 40px;
+  /* short, so more weeks fit; the width stays a seventh of the row */
+  height: 28px;
   border-radius: var(--r-sm);
   border: var(--bw) solid var(--border);
   background: var(--surface);
@@ -3744,11 +3745,11 @@ html.ios-standalone .screen.planner {
   opacity: 0.45;
 }
 .mo-day .day-mini {
-  inset: 3px 3px 3px 16px;
+  inset: 2px 3px 2px 18px;
 }
 @media (min-width: 768px) {
   .mo-day {
-    height: 56px;
+    height: 40px;
   }
 }
 .month-grid.from-right {
