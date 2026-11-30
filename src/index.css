@@ -4875,3 +4875,10 @@ body:has(.bulk-bar) .sync-fab {
   top: 3px;
   bottom: 3px;
 }
+/* dragging an event to the timeline's edge: that side glows while the days turn under it */
+.timeline-card.edge-prev .timeline .pane-vp {
+  box-shadow: inset 10px 0 10px -6px color-mix(in srgb, var(--accent) 70%, transparent);
+}
+.timeline-card.edge-next .timeline .pane-vp {
+  box-shadow: inset -10px 0 10px -6px color-mix(in srgb, var(--accent) 70%, transparent);
+}

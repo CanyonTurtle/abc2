@@ -772,6 +772,43 @@ async function main() {
       await p.context().close()
     }
 
+    // 18. hold a dragged event at the timeline's edge: the days turn under it; drop it on another day at a time
+    {
+      const p = await page(browser, {})
+      const today = await p.evaluate(() => new Date().toLocaleDateString('sv'))
+      await p.evaluate(() => {
+        const x = JSON.parse(localStorage.getItem('casebook-v1'))
+        const d = new Date(); d.setHours(10, 0, 0, 0)
+        x.state.events.push({ id: 'edge-ev', title: 'Edge me', start: d.toISOString(), end: new Date(d.getTime() + 3600000).toISOString(), entityIds: [], space: 'local' })
+        localStorage.setItem('casebook-v1', JSON.stringify(x))
+      })
+      await p.goto(U + '#/planner?d=' + today)
+      await p.reload()
+      await p.waitForTimeout(400)
+      const ev = p.locator('.on-screen .event', { hasText: 'Edge me' })
+      await ev.scrollIntoViewIfNeeded()
+      const b1 = await ev.boundingBox()
+      const vp = await p.locator('.timeline .pane-vp').boundingBox()
+      await p.mouse.move(b1.x + 30, b1.y + 10)
+      await p.mouse.down()
+      await p.mouse.move(b1.x + 30, b1.y + 4, { steps: 3 })
+      await p.mouse.move(vp.x + vp.width - 8, b1.y + 10, { steps: 8 })
+      const glow = await p.locator('.timeline-card.edge-next').count()
+      // held still: two turns (after 0.45 s, then 0.7 s later)
+      await p.waitForTimeout(1500)
+      const shownDay = await p.evaluate(() => new URLSearchParams(location.hash.split('?')[1]).get('d'))
+      await p.mouse.move(vp.x + vp.width / 2, b1.y + 10, { steps: 6 })
+      await p.mouse.up()
+      await p.waitForTimeout(300)
+      const moved = await p.evaluate(() => JSON.parse(localStorage.getItem('casebook-v1')).state.events.find((e) => e.id === 'edge-ev'))
+      const two = await p.evaluate(() => new Date(Date.now() + 2 * 86400000).toLocaleDateString('sv'))
+      check('edge: the edge glows while it waits to turn', glow === 1)
+      check('edge: holding there turns the days, one at a time', shownDay === two, shownDay)
+      check('edge: and the event lands on that day at the time you drop it', new Date(moved.start).toLocaleDateString('sv') === two && new Date(moved.start).getHours() === 10, moved.start)
+      check('edge: no page errors', !p.errors.length, p.errors.join('; '))
+      await p.context().close()
+    }
+
     // 8. notes: old-style notes and day notes become Note records; add, edit, see them on the planner
     {
       const ctx = await browser.newContext({ ...iPhone })

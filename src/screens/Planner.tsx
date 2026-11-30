@@ -117,6 +117,9 @@ function layout(items: Item[], dayStart: number, dayEnd: number): Placed[] {
 
 interface Drag {
   item: Item
+  /** the last pointer position (to place the item again after the days turn under a still finger) */
+  lastX?: number
+  lastY?: number
   /** move/resize on the timeline; 'day': a chip from the all-day row, which only drops onto a day */
   mode: 'move' | 'resize' | 'day'
   /** the day (yyyy-MM-dd) under the pointer in the week strip or month grid: dropping reschedules there */
@@ -361,6 +364,7 @@ export function Planner() {
     setDragActive(false)
     setDropHint(null)
     stopFlip()
+    stopEdge()
     setStripAnchor(null)
     if (d.active) {
       suppressClickUntil.current = Date.now() + 400
@@ -395,9 +399,48 @@ export function Planner() {
     setPreview(null)
   }
 
+  /* ---------- hold a dragged event at the timeline's edge: the days turn under it, one at a time ---------- */
+  const edgeRef = useRef<{ dir: number; timer: number } | null>(null)
+  const [edge, setEdge] = useState(0)
+  const stopEdge = () => {
+    if (edgeRef.current) clearTimeout(edgeRef.current.timer)
+    edgeRef.current = null
+    setEdge(0)
+  }
+  const startEdge = (dir: number) => {
+    if (edgeRef.current?.dir === dir) return
+    stopEdge()
+    setEdge(dir)
+    const turn = (delay: number) => {
+      const timer = window.setTimeout(() => {
+        const d = dragRef.current
+        if (!d) return stopEdge()
+        // glide by one day, then show the days in place and put the item under the finger again
+        const w = (paneVpRef.current?.getBoundingClientRect().width ?? 0) / visible
+        setGliding(true)
+        setSwipeX(-dir * w)
+        window.setTimeout(() => {
+          setGliding(false)
+          setSwipeX(0)
+          keepScroll.current = true
+          setDayRef.current(addDays(dayRef.current, dir))
+          if (d.pointerType !== 'mouse') navigator.vibrate?.(8)
+          window.setTimeout(() => {
+            if (dragRef.current === d && d.lastX !== undefined) handlers.current.move({ pointerId: d.pointerId, clientX: d.lastX, clientY: d.lastY } as PointerEvent)
+          }, 40)
+        }, 230)
+        turn(700) // and again while it's held there
+      }, delay)
+      edgeRef.current = { dir, timer }
+    }
+    turn(450)
+  }
+
   handlers.current.move = (e: PointerEvent) => {
     const d = dragRef.current
     if (!d || e.pointerId !== d.pointerId) return
+    d.lastX = e.clientX
+    d.lastY = e.clientY
     if (!d.active) {
       const dist = Math.hypot(e.clientX - d.x0, e.clientY - d.y0)
       if (d.pointerType === 'mouse') {
@@ -418,12 +461,20 @@ export function Planner() {
     d.dropDay = over?.dataset.day ?? null
     setDropHint(d.dropDay ? { day: d.dropDay, x: e.clientX, y: e.clientY, n: d.item.group?.length } : null)
     if (d.dropDay || flip || d.mode === 'day') {
+      stopEdge()
       if (d.mode === 'move' && (d.start !== d.item.start || d.end !== d.item.end)) {
         d.start = d.item.start
         d.end = d.item.end
         setPreview({ key: d.item.key, start: d.start, end: d.end, mode: d.mode, item: d.item })
       }
       return
+    }
+    // at the timeline's left or right edge: the days turn under the dragged item
+    if (d.mode === 'move') {
+      const vp = paneVpRef.current?.getBoundingClientRect()
+      if (vp && e.clientX < vp.left + 26) startEdge(-1)
+      else if (vp && e.clientX > vp.right - 26) startEdge(1)
+      else stopEdge()
     }
     // auto-scroll near the edges of the timeline
     const sc = scrollRef.current
@@ -1014,7 +1065,7 @@ export function Planner() {
       )}
 
       <div className="planner-body" ref={bodyRef}>
-        <section className={'timeline-card card days-' + visible}>
+        <section className={'timeline-card card days-' + visible + (edge ? (edge < 0 ? ' edge-prev' : ' edge-next') : '')}>
           {/* each day's all-day row (and, with several days, its name); the hours column's width on the left */}
           <div className="pane-row">
             <div className="hours-gap" />
