@@ -10,6 +10,7 @@ import { applyDeepLink, listenForLaunches, parseDeepLink } from './lib/deeplink'
 import { completeRedirectSignIn, takeSignInError } from './lib/google'
 import { finishAddingAccount, startAutoSync, syncAll } from './lib/sync'
 import { simulateRemote } from './lib/debrief'
+import { initReach } from './lib/reach'
 
 // back from Google's full-page sign-in? take the token out of the URL before the router sees it
 const fromGoogle = completeRedirectSignIn()
@@ -34,6 +35,8 @@ createRoot(document.getElementById('root')!).render(
 )
 
 startAutoSync()
+// after a Call / Text / Email from a person's page: ask on return whether you reached them
+initReach()
 
 // for the phone checks (scripts/check-phone.mjs): apply data as if a sync brought it from another device
 ;(window as unknown as { __casebookTest?: object }).__casebookTest = {

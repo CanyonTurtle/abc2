@@ -1,4 +1,5 @@
 import { useId } from 'react'
+import { startReach, type Channel } from '../lib/reach'
 import { asList, entryHref, NO_YEAR } from '../lib/fields'
 import type { FieldDef, ListEntry } from '../types'
 
@@ -102,7 +103,9 @@ export function ListDisplay({ def, value }: { def: FieldDef; value: unknown }) {
 }
 
 /** Call / Text / Email using each list's preferred (first) entry. */
-export function ReachButtons({ fields, defs }: { fields: Record<string, unknown>; defs: FieldDef[] }) {
+/** Call / Text / Email for a record's first phone and email; tapping one asks afterwards whether you reached them. */
+export function ReachButtons({ fields, defs, entityId }: { fields: Record<string, unknown>; defs: FieldDef[]; entityId?: string }) {
+  const tap = (channel: Channel) => () => entityId && startReach(entityId, channel)
   const first = (type: string) => {
     for (const d of defs) if (d.type === type && !d.hidden) {
       const x = asList(fields[d.key] as ListEntry[]).find((e) => e.value.trim())
@@ -118,16 +121,16 @@ export function ReachButtons({ fields, defs }: { fields: Record<string, unknown>
     <div className="reach">
       {phone && (
         <>
-          <a className="btn small" href={`tel:${tel}`}>
+          <a className="btn small" href={`tel:${tel}`} onClick={tap('call')}>
             📞 Call{phone.label ? <span className="muted"> · {phone.label}</span> : null}
           </a>
-          <a className="btn small" href={`sms:${tel}`}>
+          <a className="btn small" href={`sms:${tel}`} onClick={tap('text')}>
             💬 Text
           </a>
         </>
       )}
       {email && (
-        <a className="btn small" href={`mailto:${email.value.trim()}`}>
+        <a className="btn small" href={`mailto:${email.value.trim()}`} onClick={tap('email')}>
           ✉️ Email{email.label ? <span className="muted"> · {email.label}</span> : null}
         </a>
       )}

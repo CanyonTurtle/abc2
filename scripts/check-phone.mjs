@@ -919,6 +919,46 @@ async function main() {
       await p.context().close()
     }
 
+    // 20. reaching out: Call / Text / Email from a person's page asks on return, and a yes logs it with them
+    {
+      const p = await page(browser, {})
+      const st0 = await p.evaluate(() => JSON.parse(localStorage.getItem('casebook-v1')).state)
+      const sam = st0.entities.find((e) => e.title.startsWith('Sam'))
+      await p.goto(U + '#/entities/' + sam.id)
+      await p.waitForTimeout(300)
+      const away = () => p.evaluate(() => (window.dispatchEvent(new Event('blur')), window.dispatchEvent(new Event('focus'))))
+      const reachEvents = () => p.evaluate((id) => JSON.parse(localStorage.getItem('casebook-v1')).state.events.filter((e) => e.kind === 'kind-reachout' && e.entityIds.includes(id)), sam.id)
+      await p.locator('.reach a', { hasText: 'Call' }).click()
+      await away()
+      await p.waitForTimeout(300)
+      check('reach out: coming back from a call asks whether you reached them', (await p.locator('.modal', { hasText: 'Did you reach Sam?' }).count()) === 1)
+      await p.fill('.modal input', 'Job interviews')
+      await p.click('.modal >> text=We talked')
+      await p.waitForTimeout(200)
+      let evs = await reachEvents()
+      check('reach out: "We talked" logs it with them', evs.length === 1 && evs[0].title === '📞 Called Sam' && evs[0].description === 'Job interviews' && evs[0].fields.channel === 'Call', JSON.stringify(evs[0]?.title))
+      check('reach out: on their timeline', (await p.locator('.timeline-list', { hasText: 'Called Sam' }).count()) >= 1)
+      await p.locator('.reach a', { hasText: 'Text' }).click()
+      await away()
+      await p.waitForTimeout(300)
+      await p.click('.modal >> text=No')
+      await p.waitForTimeout(200)
+      check('reach out: "No" logs nothing', (await reachEvents()).length === 1)
+      // the phone closed the app meanwhile: asked when it opens again
+      await p.locator('.reach a', { hasText: 'Text' }).click()
+      await p.reload()
+      await p.waitForTimeout(1000)
+      check('reach out: asked again after the app was closed', (await p.locator('.modal', { hasText: 'Did you text Sam?' }).count()) === 1)
+      await p.click('.modal >> text=Yes, I texted')
+      await p.waitForTimeout(200)
+      evs = await reachEvents()
+      check('reach out: a text logged', evs.some((e) => e.title === '💬 Texted Sam'))
+      await p.goto(U + '#/library?chip=type:person&q=Sam')
+      await p.waitForTimeout(300)
+      check('reach out: no page errors', !p.errors.length, p.errors.join('; '))
+      await p.context().close()
+    }
+
     // 8. notes: old-style notes and day notes become Note records; add, edit, see them on the planner
     {
       const ctx = await browser.newContext({ ...iPhone })

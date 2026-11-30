@@ -4944,3 +4944,11 @@ body:has(.bulk-bar) .sync-fab {
   width: 110px !important;
   font-family: ui-monospace, monospace;
 }
+/* "Did you reach Sam?": the answers fill the sheet's footer */
+.reach-answers {
+  display: flex;
+  flex-wrap: wrap;
+  gap: calc(8px * var(--d));
+  width: 100%;
+  justify-content: flex-end;
+}

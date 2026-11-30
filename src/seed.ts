@@ -116,6 +116,15 @@ export const STARTER_KINDS: EventKind[] = [
     ],
   },
   { id: 'kind-together', name: 'Time together', icon: '☕', color: '#d1702f', outcome: 'auto', fields: [] },
+  // calls, texts and emails from a person's page, logged when you come back and say you reached them
+  {
+    id: 'kind-reachout',
+    name: 'Reach out',
+    icon: '💬',
+    color: '#4a8fa8',
+    outcome: 'log',
+    fields: [{ key: 'channel', label: 'How', type: 'select', options: ['Call', 'Text', 'Email', 'Message left'] }],
+  },
   {
     id: 'kind-food',
     name: 'Food log',

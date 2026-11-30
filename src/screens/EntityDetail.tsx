@@ -104,7 +104,7 @@ function Detail({ entity }: { entity: Entity }) {
         </button>
       </header>
 
-      <ReachButtons fields={entity.fields} defs={fields} />
+      <ReachButtons fields={entity.fields} defs={fields} entityId={entity.id} />
       {entity.typeId === 'task' && <TaskSchedule task={entity} />}
       {isNote(entity) && <NoteHead note={entity} />}
       {styling && <AppearancePicker entity={entity} onClose={() => setStyling(false)} />}
