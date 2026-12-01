@@ -330,7 +330,12 @@ html {
 }
 .nav-item.active {
   color: var(--accent);
-  background: var(--accent-soft);
+}
+/* tabs sit above the selection pill */
+.nav-item,
+.brand {
+  position: relative;
+  z-index: 1;
 }
 .main {
   min-width: 0;
@@ -808,10 +813,7 @@ label.check {
   color: var(--accent);
 }
 /* the day you're looking at: outlined in the accent, not filled, so it doesn't shout */
-.wk-day.sel {
-  border-color: var(--accent);
-  box-shadow: inset 0 0 0 1px var(--accent);
-}
+/* the day you're looking at: outlined in the accent (by .day-sel, which glides between days) */
 .wk-dow {
   font-size: 0.62rem;
   text-transform: uppercase;
@@ -3748,10 +3750,6 @@ html.ios-standalone .screen.planner {
 .mo-day.today .mo-num {
   color: var(--accent);
 }
-.mo-day.sel {
-  border-color: var(--accent);
-  box-shadow: inset 0 0 0 1px var(--accent);
-}
 .mo-day.other {
   opacity: 0.45;
 }
@@ -4870,7 +4868,6 @@ body:has(.bulk-bar) .sync-fab {
   font-size: 0.62rem;
 }
 /* the Planner's 3-day view: the other two days on screen, marked in the strip */
-.wk-day.in-range,
 .mo-day.in-range {
   border-color: color-mix(in srgb, var(--accent) 50%, var(--border));
 }
@@ -5097,7 +5094,7 @@ button.result {
     box-shadow: inset 0 1px 0.5px var(--glass-rim), 0 8px 30px rgb(0 0 0 / 0.1);
   }
 }
-:root[data-bezel='glass'] .nav-item.active {
+:root[data-bezel='glass'] .nav-pill {
   background: color-mix(in srgb, var(--accent) 16%, var(--glass-strong));
   box-shadow: inset 0 1px 0.5px var(--glass-rim);
 }
@@ -5209,4 +5206,189 @@ button.result {
 }
 .tag-chip.tag-link:hover {
   filter: brightness(0.95);
+}
+
+/* ---------- motion: the tab bar ----------
+   One pill marks the tab you're on (see useNavPill in App.tsx). Moving, its leading edge springs
+   ahead and the trailing one follows a beat later, so it stretches toward the new tab and settles
+   with a little overshoot; the bar flexes like something soft as it lands. */
+:root {
+  --spring: cubic-bezier(0.34, 1.56, 0.64, 1);
+  --spring-soft: cubic-bezier(0.3, 1.3, 0.5, 1);
+  --ease-out: cubic-bezier(0.2, 0.7, 0.3, 1);
+}
+.nav-pill {
+  position: absolute;
+  z-index: 0;
+  border-radius: var(--r-md);
+  background: var(--accent-soft);
+  pointer-events: none;
+}
+@media (max-width: 767px) {
+  :root[data-bezel='glass'] .nav-pill {
+    border-radius: 25px;
+  }
+}
+.nav-pill.moving.fwd {
+  transition:
+    right 0.36s var(--spring),
+    bottom 0.36s var(--spring),
+    left 0.5s var(--spring-soft) 0.05s,
+    top 0.5s var(--spring-soft) 0.05s;
+}
+.nav-pill.moving.back {
+  transition:
+    left 0.36s var(--spring),
+    top 0.36s var(--spring),
+    right 0.5s var(--spring-soft) 0.05s,
+    bottom 0.5s var(--spring-soft) 0.05s;
+}
+.nav-item.active .nav-icon {
+  animation: nav-pop 0.45s var(--spring);
+}
+@keyframes nav-pop {
+  0% {
+    scale: 0.82;
+  }
+  60% {
+    scale: 1.12;
+  }
+  100% {
+    scale: 1;
+  }
+}
+/* the bar's springy flex (two names, so each change starts it afresh); `scale`, not transform, so
+   it adds to the Home Screen app's offset instead of replacing it */
+.nav.flex-a {
+  animation: nav-flex-a 0.5s ease-out;
+}
+.nav.flex-b {
+  animation: nav-flex-b 0.5s ease-out;
+}
+.nav {
+  transform-origin: 50% 100%;
+}
+@keyframes nav-flex-a {
+  0% { scale: 1 1; }
+  25% { scale: 1.018 0.94; }
+  55% { scale: 0.994 1.025; }
+  80% { scale: 1.003 0.995; }
+  100% { scale: 1 1; }
+}
+@keyframes nav-flex-b {
+  0% { scale: 1 1; }
+  25% { scale: 1.018 0.94; }
+  55% { scale: 0.994 1.025; }
+  80% { scale: 1.003 0.995; }
+  100% { scale: 1 1; }
+}
+@media (min-width: 768px) {
+  /* the side rail flexes sideways, from its edge */
+  .nav {
+    transform-origin: 0 50%;
+  }
+  @keyframes nav-flex-a {
+    0% { scale: 1 1; }
+    25% { scale: 0.96 1.006; }
+    55% { scale: 1.015 0.998; }
+    100% { scale: 1 1; }
+  }
+  @keyframes nav-flex-b {
+    0% { scale: 1 1; }
+    25% { scale: 0.96 1.006; }
+    55% { scale: 1.015 0.998; }
+    100% { scale: 1 1; }
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .nav-pill.moving.fwd,
+  .nav-pill.moving.back {
+    transition: none;
+  }
+  .nav.flex-a,
+  .nav.flex-b,
+  .nav-item.active .nav-icon {
+    animation: none;
+  }
+}
+
+/* ---------- motion: screens ----------
+   A new screen slides a little way in from the side it comes from and fades up (RouteView in
+   App.tsx). Short, and the class comes off when it's done, so nothing stays transformed (a transform
+   would pin fixed-position things, like sheets, to the screen instead of the window). */
+.route-view.enter-right {
+  animation: view-in-right 0.34s var(--ease-out) both;
+}
+.route-view.enter-left {
+  animation: view-in-left 0.34s var(--ease-out) both;
+}
+@keyframes view-in-right {
+  from {
+    opacity: 0;
+    translate: 28px 0;
+  }
+  to {
+    opacity: 1;
+    translate: 0 0;
+  }
+}
+@keyframes view-in-left {
+  from {
+    opacity: 0;
+    translate: -28px 0;
+  }
+  to {
+    opacity: 1;
+    translate: 0 0;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .route-view.enter-right,
+  .route-view.enter-left {
+    animation: view-fade 0.2s ease-out both;
+  }
+  @keyframes view-fade {
+    from {
+      opacity: 0;
+    }
+  }
+}
+
+/* ---------- motion: the day highlight ----------
+   One outline that moves between days (SelBox in DayStrip.tsx): a spring when you pick a day,
+   following the timeline as you swipe it, gliding with it as it settles; across the three days of
+   the 3-day view in the week strip. */
+.wk-track,
+.month-grid {
+  position: relative;
+}
+.day-sel {
+  position: absolute;
+  z-index: 2;
+  pointer-events: none;
+  border-radius: var(--r-md);
+  border: calc(var(--bw) + 1px) solid var(--accent);
+}
+.month-grid .day-sel {
+  border-radius: var(--r-sm);
+}
+.day-sel.spring {
+  transition:
+    left 0.46s var(--spring-soft),
+    top 0.46s var(--spring-soft),
+    width 0.46s var(--spring-soft);
+}
+.day-sel.follow {
+  transition: left 0.05s linear, width 0.05s linear;
+}
+.day-sel.glide {
+  transition:
+    left 0.22s cubic-bezier(0.2, 0.7, 0.3, 1),
+    width 0.22s cubic-bezier(0.2, 0.7, 0.3, 1);
+}
+@media (prefers-reduced-motion: reduce) {
+  .day-sel.spring,
+  .day-sel.glide {
+    transition: none;
+  }
 }

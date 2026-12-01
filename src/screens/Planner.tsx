@@ -865,6 +865,9 @@ export function Planner() {
     return () => ro.disconnect()
   }, [dayKey, visible])
   const shownKeys = new Set(shownDays.map((d) => format(d, 'yyyy-MM-dd')))
+  // how far the timeline has been swiped, in days, for the strip's highlight to follow
+  const vpW = paneVpRef.current?.getBoundingClientRect().width ?? 0
+  const stripShift = { days: swipeX && vpW ? -swipeX / (vpW / visible) : 0, gliding }
   const onScreen = (key: string) => shownKeys.has(key)
   // days drawn ahead for a swipe aren't there yet for screen readers or the keyboard
   const offScreenProps = (key: string) => (onScreen(key) ? {} : { 'aria-hidden': true, inert: true })
@@ -1114,9 +1117,9 @@ export function Planner() {
       </div>
 
       {strip === 'month' ? (
-        <MonthGrid day={day} onPick={setDay} dragging={dragActive} dropDay={dropHint?.day} anchor={stripAnchor} range={[...shownKeys]} />
+        <MonthGrid day={day} onPick={setDay} dragging={dragActive} dropDay={dropHint?.day} anchor={stripAnchor} range={[...shownKeys]} shift={stripShift} />
       ) : (
-        <WeekStrip day={day} onPick={setDay} dragging={dragActive} dropDay={dropHint?.day} anchor={stripAnchor} range={[...shownKeys]} />
+        <WeekStrip day={day} onPick={setDay} dragging={dragActive} dropDay={dropHint?.day} anchor={stripAnchor} range={[...shownKeys]} shift={stripShift} />
       )}
       {dropHint && (
         <div className="drop-hint" style={{ left: dropHint.x, top: dropHint.y }} aria-hidden>

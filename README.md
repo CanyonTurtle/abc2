@@ -121,6 +121,13 @@ the old named themes became their accents); and a density (Compact, Comfortable)
 (colours, `--r-*` radii, `--bw` border width, `--d` density multiplier, `--fs` font size); `src/lib/theme.ts`
 computes them and applies them on `<html>` before the first paint.
 
+**Motion.** The tab bar's selection is one pill that springs from tab to tab (its leading edge sets off
+first, so it stretches on the way and overshoots a little as it lands) while the bar gives a soft flex; each
+screen slides in from the side it comes from. In the Planner, the outline on the day you're looking at is
+one element too: it springs to a day you tap, follows the timeline while you swipe it (spanning the three
+days in the 3-day view), and the week strip and month slide in when the swipe carries into a new one; a
+month follows your finger when you swipe it. Reduce Motion turns the springs and slides off.
+
 ## Spaces: sync across devices and share with family
 
 **Shared / Just me.** With one shared Google account and one of your own (the usual household setup), every record
